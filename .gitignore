@@ -1,0 +1,8 @@
+models/
+checkpoints/
+*.safetensors
+*.bin
+.env
+__pycache__/
+.venv/
+node_modules/
