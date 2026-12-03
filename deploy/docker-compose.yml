@@ -1,0 +1,136 @@
+# AccessOS Assistant - servidor de inferência (vLLM)
+#
+# Subir e recriar SEMPRE por scripts/subir.sh, que roda o preflight antes (o
+# .env é revalidado a cada recriação). Parar/remover com o nome de projeto
+# dedicado, que nunca colide com as stacks existentes no host (FindFace etc.):
+#   ./scripts/subir.sh               # primeira subida
+#   ./scripts/subir.sh --recriar     # depois de editar o .env
+#   docker compose -p accessos-assistant down
+#
+# Regras duras (ver RUNBOOK.md):
+# - GPU fixada por UUID (VLLM_GPU_UUID no .env). O runtime padrão do Docker no
+#   host é "nvidia" e a imagem do vLLM traz NVIDIA_VISIBLE_DEVICES=all: sem a
+#   variável abaixo o container enxergaria todas as GPUs, inclusive a do FindFace.
+# - O entrypoint confere, ANTES de carregar torch/vLLM, que o container enxerga
+#   exatamente VLLM_GPU_UUID e nunca GPU_PROIBIDA_UUID (GPU 0); senão aborta.
+# - Sem reinício automático na fase de validação: uma falha não vira um loop de
+#   subidas, e nada volta sozinho sem passar pelo preflight.
+# - CPU fixada no nó NUMA1 (mesmo nó das GPUs 2, 3 e 4).
+# - Porta publicada só em 127.0.0.1.
+# - Nada de "privileged", "network_mode: host" ou volumes do Docker socket.
+
+name: accessos-assistant
+
+services:
+  vllm:
+    image: ${VLLM_IMAGE:-vllm/vllm-openai:v0.34.0@sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1}
+    container_name: accessos-assistant-vllm
+    pull_policy: missing
+    restart: "no"
+    entrypoint: ["/bin/bash", "/opt/accessos/entrypoint.sh"]
+
+    # --- Isolamento de GPU (as duas formas apontam para o MESMO UUID) ---
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${VLLM_GPU_UUID:?defina VLLM_GPU_UUID no deploy/.env (UUID de nvidia-smi -L, nunca a GPU 0)}"]
+              capabilities: [gpu]
+
+    # --- Isolamento de CPU e memória ---
+    cpuset: "${VLLM_CPUSET:-16-31,48-63}"
+    mem_limit: ${VLLM_MEM_LIMIT:-48g}
+    shm_size: ${VLLM_SHM_SIZE:-8g}
+    # Sob pressão de memória do host, o kernel mata este container antes dos
+    # serviços de produção.
+    oom_score_adj: 500
+    security_opt:
+      - no-new-privileges:true
+
+    environment:
+      NVIDIA_VISIBLE_DEVICES: "${VLLM_GPU_UUID:?defina VLLM_GPU_UUID no deploy/.env}"
+      NVIDIA_DRIVER_CAPABILITIES: "compute,utility"
+      # Conferidos pelo vllm/entrypoint.sh antes de qualquer import de torch/vLLM.
+      VLLM_GPU_UUID_ESPERADA: "${VLLM_GPU_UUID:?defina VLLM_GPU_UUID no deploy/.env}"
+      GPU_PROIBIDA_UUID: "${GPU_PROIBIDA_UUID:?defina GPU_PROIBIDA_UUID no deploy/.env (UUID da GPU 0, primeira linha de nvidia-smi -L)}"
+      # Sem telemetria e sem acesso ao Hugging Face em execução.
+      VLLM_NO_USAGE_STATS: "1"
+      DO_NOT_TRACK: "1"
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      # Troca de adaptador LoRA em tempo de execução (/v1/load_lora_adapter).
+      # Desligado por padrão; ver scripts/load_adapter.sh.
+      VLLM_ALLOW_RUNTIME_LORA_UPDATING: "${VLLM_ALLOW_RUNTIME_LORA_UPDATING:-0}"
+      # Vazio = sem autenticação (a porta só existe em 127.0.0.1).
+      VLLM_API_KEY: "${VLLM_API_KEY:-}"
+      # Parâmetros lidos por vllm/entrypoint.sh.
+      VLLM_SERVED_MODEL_NAME: "${VLLM_SERVED_MODEL_NAME:-accessos-assistant}"
+      VLLM_QUANTIZATION: "${VLLM_QUANTIZATION:-fp8_per_tensor}"
+      VLLM_KV_CACHE_DTYPE: "${VLLM_KV_CACHE_DTYPE:-auto}"
+      VLLM_MAX_MODEL_LEN: "${VLLM_MAX_MODEL_LEN:-32768}"
+      VLLM_GPU_MEMORY_UTILIZATION: "${VLLM_GPU_MEMORY_UTILIZATION:-0.85}"
+      VLLM_MAX_NUM_SEQS: "${VLLM_MAX_NUM_SEQS:-16}"
+      VLLM_MAX_CUDAGRAPH_CAPTURE_SIZE: "${VLLM_MAX_CUDAGRAPH_CAPTURE_SIZE:-32}"
+      VLLM_TOOL_CALL_PARSER: "${VLLM_TOOL_CALL_PARSER:-qwen3_coder}"
+      VLLM_REASONING_PARSER: "${VLLM_REASONING_PARSER:-qwen3}"
+      VLLM_MAX_LORA_RANK: "${VLLM_MAX_LORA_RANK:-16}"
+      LORA_NAME: "${LORA_NAME:-accessos-lora-v1}"
+      LORA_ADAPTER_VERSION: "${LORA_ADAPTER_VERSION:-v1}"
+      VLLM_EXTRA_ARGS: "${VLLM_EXTRA_ARGS:-}"
+      # DEBUG só no teste de carga do adaptador (RUNBOOK, seção 11).
+      VLLM_LOGGING_LEVEL: "${VLLM_LOGGING_LEVEL:-INFO}"
+
+    volumes:
+      # Snapshot BF16 do modelo base, baixado com a revisão fixada (somente leitura).
+      - type: bind
+        source: ${ASSISTANT_DATA_DIR:?defina ASSISTANT_DATA_DIR no deploy/.env}/models/${BASE_MODEL_DIRNAME:-Qwen3.5-9B}
+        target: /models/base
+        read_only: true
+      # Adaptadores LoRA versionados: ./adapters/v1, ./adapters/v2, ...
+      - type: bind
+        source: ${ADAPTERS_DIR:-./adapters}
+        target: /adapters
+        read_only: true
+      # Cache do Hugging Face (fica offline; mantido por compatibilidade).
+      - type: bind
+        source: ${ASSISTANT_DATA_DIR}/cache/huggingface
+        target: /root/.cache/huggingface
+      # Cache do vLLM (torch.compile, kernels): acelera os reinícios.
+      - type: bind
+        source: ${ASSISTANT_DATA_DIR}/cache/vllm
+        target: /root/.cache/vllm
+      - type: bind
+        source: ./vllm/entrypoint.sh
+        target: /opt/accessos/entrypoint.sh
+        read_only: true
+
+    # Só no loopback do host. Dentro da rede do projeto o vLLM escuta em 0.0.0.0.
+    ports:
+      - "127.0.0.1:${VLLM_HOST_PORT:-8000}:8000"
+    networks:
+      - interna
+
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "5", "http://127.0.0.1:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      # Primeira subida: carga dos pesos + torch.compile + captura de CUDA graphs.
+      start_period: 20m
+      start_interval: 15s
+
+    stop_grace_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+    labels:
+      br.com.accessos.componente: "assistant-vllm"
+
+networks:
+  interna:
+    name: accessos-assistant-interna
+    driver: bridge

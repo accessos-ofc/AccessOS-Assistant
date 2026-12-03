@@ -1,0 +1,33 @@
+# OPCIONAL. O treino usa a imagem pronta da Unsloth (UNSLOTH_IMAGE no deploy/.env,
+# fixada por digest) sem modificações. Use este Dockerfile SÓ se
+# "training/run_train.sh ambiente" mostrar fla ou causal_conv1d AUSENTE: sem esses
+# kernels o transformers cai no caminho em PyTorch puro do Gated DeltaNet, que é
+# lento e gasta muito mais memória.
+#
+# Build no servidor (precisa de rede só no build; não usa GPU):
+#   docker build -f training/Dockerfile.train \
+#     --build-arg BASE_IMAGE="$UNSLOTH_IMAGE" \
+#     --build-arg FLA_VERSION=<versão fixa> \
+#     --build-arg CAUSAL_CONV1D_VERSION=<versão fixa> \
+#     --label com.docker.compose.project=accessos-assistant-treino \
+#     -t accessos-assistant-treino:local training/
+#   docker image inspect -f '{{.Id}}' accessos-assistant-treino:local
+# e coloque o ID (sha256:...) em UNSLOTH_IMAGE no deploy/.env.
+#
+# Escolha versões compatíveis com o torch/CUDA da imagem base (veja a saída de
+# "run_train.sh ambiente") e registre-as no TREINO.md do experimento.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+
+ARG FLA_VERSION
+ARG CAUSAL_CONV1D_VERSION
+# L4 e RTX 4000 Ada: Ada Lovelace, sm_89.
+ENV TORCH_CUDA_ARCH_LIST="8.9"
+
+USER root
+RUN test -n "${FLA_VERSION}" && test -n "${CAUSAL_CONV1D_VERSION}" \
+    || { echo "Informe FLA_VERSION e CAUSAL_CONV1D_VERSION (versões fixas)."; exit 1; }
+RUN python -m pip install --no-cache-dir --no-build-isolation \
+      "flash-linear-attention==${FLA_VERSION}" \
+      "causal-conv1d==${CAUSAL_CONV1D_VERSION}" \
+ && python -c "import fla, causal_conv1d; print('kernels OK')"

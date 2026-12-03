@@ -3,7 +3,7 @@
 Assistente em linguagem natural do AccessOS. Um LLM servido por vLLM, rodando
 apenas em GPUs ociosas de um servidor local, responde perguntas do PWA
 ("quantas vezes a placa ABC1D23 passou pela entrada principal?", "última
-passagem do Ulisses") chamando ferramentas somente leitura que executam no
+passagem da Marina Quintela") chamando ferramentas somente leitura que executam no
 backend do AccessOS com as permissões do usuário.
 
 Arquitetura completa: [docs/ARQUITETURA.md](docs/ARQUITETURA.md).

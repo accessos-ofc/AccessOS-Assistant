@@ -1,0 +1,21 @@
+# Plano B: TRL + PEFT com FSDP2 em 2 GPUs (TRAIN_GPU_UUID + TRAIN_GPU_UUID_2, ambas no NUMA1).
+# Usado por run_train.sh quando TREINO_BACKEND=trl e TRAIN_GPU_UUID_2 está preenchido.
+# Ainda não testado no servidor: validar com "run_train.sh smoke" antes do treino completo.
+compute_environment: LOCAL_MACHINE
+distributed_type: FSDP
+mixed_precision: bf16
+num_machines: 1
+machine_rank: 0
+num_processes: 2
+rdzv_backend: static
+same_network: true
+use_cpu: false
+fsdp_config:
+  fsdp_version: 2
+  fsdp_auto_wrap_policy: TRANSFORMER_BASED_WRAP
+  fsdp_cpu_ram_efficient_loading: true
+  fsdp_offload_params: false
+  fsdp_reshard_after_forward: true
+  fsdp_state_dict_type: FULL_STATE_DICT
+  # Com FSDP o checkpointing de ativações vem daqui (train.py não liga o do Trainer).
+  fsdp_activation_checkpointing: true

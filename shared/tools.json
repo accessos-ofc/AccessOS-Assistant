@@ -1,0 +1,688 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "resolver_entidade",
+      "description": "Converte um nome ou texto citado pelo usuário (pessoa, veículo, unidade, local, dispositivo, câmera ou site) em candidatos com ID. USE antes de qualquer ferramenta que precise de pessoa_id, local_id, dispositivo_id, camera_id ou site_id quando o usuário citou só o nome (ex.: 'a Marina', 'portaria social', 'câmera da garagem', 'bloco B 204'). Se voltar mais de um candidato (ambiguo=true), pergunte ao usuário qual é antes de seguir. NÃO USE quando o usuário já deu uma placa completa (as ferramentas aceitam 'placa' direto) nem para responder perguntas sobre eventos: esta ferramenta só identifica cadastros.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "pessoa",
+              "veiculo",
+              "unidade",
+              "local",
+              "dispositivo",
+              "camera",
+              "site"
+            ],
+            "description": "Tipo de cadastro procurado. pessoa: moradores, funcionários, visitantes cadastrados. veiculo: veículos e tags do estacionamento (busca por placa parcial, TAG ou descrição). unidade: apartamento/sala/bloco. local: portaria, portão, área (locais do site). dispositivo: leitora, catraca, cancela. camera: câmera de vídeo. site: condomínio/empresa/unidade operacional à qual o usuário tem acesso."
+          },
+          "termo": {
+            "type": "string",
+            "description": "Texto como o usuário escreveu, com pelo menos 2 caracteres (nome, parte do nome, CPF parcial, placa parcial, número da unidade). Não invente nem complete o termo.",
+            "minLength": 2,
+            "maxLength": 255
+          },
+          "site_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Site onde procurar. Omita para usar o site ativo. Ignorado quando tipo='site'."
+          }
+        },
+        "required": [
+          "tipo",
+          "termo"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "buscar_passagens",
+      "description": "Lista eventos de acesso (passagens) em leitoras, catracas, portões e cancelas, com decisão (concedido/negado), motivo, local, dispositivo e pessoa ou veículo. Fonte: Logs de acesso. USE para 'quem passou na portaria hoje', 'acessos negados do bloco A ontem', 'por onde a pessoa X passou', 'passagens da placa ABC1D23 nesta semana'. Devolve no máximo 50 itens, mais recentes primeiro, e o total real do filtro. NÃO USE para contar (use contar_passagens), para só a última passagem (use ultima_passagem), nem para leituras de câmera LPR sem decisão de acesso (use observacoes_lpr).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "inicio": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Início do período em ISO-8601 com fuso, ex.: 2026-12-03T00:00:00-03:00. Resolva 'hoje', 'ontem', 'esta semana', 'este mês' a partir da data/hora atual e do fuso do prompt de sistema. Se omitido junto com fim: últimas 24 horas."
+          },
+          "fim": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fim do período em ISO-8601 com fuso, ex.: 2026-12-03T23:59:59-03:00. Se omitido: agora."
+          },
+          "pessoa_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "ID da pessoa obtido com resolver_entidade(tipo='pessoa')."
+          },
+          "placa": {
+            "type": "string",
+            "pattern": "^[A-Za-z]{3}-?[0-9][A-Za-z0-9][0-9]{2}$",
+            "description": "Placa completa no padrão antigo (ABC1234) ou Mercosul (ABC1D23), com ou sem hífen. Restringe a eventos de veículo com essa placa."
+          },
+          "unidade": {
+            "type": "string",
+            "description": "Texto da unidade (ex.: 'Bloco A 101', 'apto 204'). Filtra eventos de pessoas e veículos vinculados à unidade. Máximo 384 caracteres.",
+            "minLength": 1,
+            "maxLength": 384
+          },
+          "local_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "ID do local (portaria, portão) obtido com resolver_entidade(tipo='local')."
+          },
+          "dispositivo_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "ID da leitora/catraca/cancela obtido com resolver_entidade(tipo='dispositivo')."
+          },
+          "concedido": {
+            "type": "boolean",
+            "description": "true: só acessos liberados. false: só acessos negados (exclui decisão desconhecida). Omita para ambos."
+          },
+          "motivo": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$",
+            "description": "Código exato do motivo registrado no evento, em maiúsculas. Negativas comuns: OUTSIDE_SCHEDULE (fora do horário), BLOCKED_PERSON, EXPIRED_CREDENTIAL, INVALID_CREDENTIAL, UNKNOWN_CREDENTIAL, NOT_AUTHORIZED, ANTIPASSBACK, INTERLOCK_ACTIVE, FACE_RECOGNITION_FAILED (face não reconhecida), DENIED. Placas: INTELLIGENCE_PLATE_BLACKLISTED, ALPHADIGI_PLATE_BLACKLISTED, HEIMDALL_PLATE_BLACKLISTED, INTELLIGENCE_PLATE_NOT_REGISTERED, ALPHADIGI_PLATE_NOT_REGISTERED. Use só quando o usuário pedir um motivo específico."
+          },
+          "tipo_sujeito": {
+            "type": "string",
+            "enum": [
+              "PERSON",
+              "VEHICLE",
+              "UNKNOWN"
+            ],
+            "description": "PERSON: só pessoas. VEHICLE: só veículos. UNKNOWN: credencial sem cadastro identificado."
+          },
+          "site_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Site consultado. Omita para usar o site ativo."
+          },
+          "limite": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20,
+            "description": "Quantidade máxima de itens devolvidos (1 a 50). O total real vem no campo total."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "contar_passagens",
+      "description": "Conta eventos de acesso com os mesmos filtros de buscar_passagens e devolve total, concedidos, negados, eventos de pessoa e de veículo; opcionalmente agrupa por dia, local, dispositivo ou motivo. Fonte: Logs de acesso. USE para 'quantas vezes', 'quantos acessos negados', 'quantas entradas por dia nesta semana', 'qual portão teve mais negativas'. NÃO USE para listar quem passou (use buscar_passagens) nem para leituras de câmera LPR (use observacoes_lpr).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "inicio": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Início do período em ISO-8601 com fuso. Se omitido junto com fim: últimas 24 horas."
+          },
+          "fim": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fim do período em ISO-8601 com fuso. Se omitido: agora."
+          },
+          "pessoa_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "ID da pessoa obtido com resolver_entidade(tipo='pessoa')."
+          },
+          "placa": {
+            "type": "string",
+            "pattern": "^[A-Za-z]{3}-?[0-9][A-Za-z0-9][0-9]{2}$",
+            "description": "Placa completa (ABC1234 ou ABC1D23)."
+          },
+          "unidade": {
+            "type": "string",
+            "description": "Texto da unidade (ex.: 'Bloco A 101'). Máximo 384 caracteres.",
+            "minLength": 1,
+            "maxLength": 384
+          },
+          "local_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "ID do local obtido com resolver_entidade(tipo='local')."
+          },
+          "dispositivo_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "ID do dispositivo obtido com resolver_entidade(tipo='dispositivo')."
+          },
+          "concedido": {
+            "type": "boolean",
+            "description": "true: só liberados. false: só negados. Omita para ambos (o resultado já separa concedidos e negados)."
+          },
+          "motivo": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$",
+            "description": "Código exato do motivo (ex.: OUTSIDE_SCHEDULE, FACE_RECOGNITION_FAILED para face não reconhecida). Veja a lista em buscar_passagens."
+          },
+          "tipo_sujeito": {
+            "type": "string",
+            "enum": [
+              "PERSON",
+              "VEHICLE",
+              "UNKNOWN"
+            ],
+            "description": "Restringe a pessoas, veículos ou credenciais não identificadas."
+          },
+          "agrupar_por": {
+            "type": "string",
+            "enum": [
+              "dia",
+              "local",
+              "dispositivo",
+              "motivo"
+            ],
+            "description": "Agrupamento opcional. 'dia' usa o fuso do site. Omita quando só o total importa."
+          },
+          "site_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Site consultado. Omita para usar o site ativo."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "ultima_passagem",
+      "description": "Devolve o último registro conhecido de uma pessoa (acesso em leitora ou localização RTLS) ou de um veículo (último evento de acesso da placa). Fonte: Presença (pessoa) ou Logs de acesso (placa). USE para 'onde está o Fulano', 'última passagem da Marina', 'quando a placa ABC1D23 entrou pela última vez'. Informe exatamente um entre pessoa_id e placa. NÃO USE para histórico ou contagem (use buscar_passagens ou contar_passagens). Uma passagem é evidência de onde a pessoa esteve, não garantia de onde está agora.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "pessoa_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "ID da pessoa obtido com resolver_entidade(tipo='pessoa')."
+          },
+          "placa": {
+            "type": "string",
+            "pattern": "^[A-Za-z]{3}-?[0-9][A-Za-z0-9][0-9]{2}$",
+            "description": "Placa completa (ABC1234 ou ABC1D23)."
+          },
+          "apenas_concedidas": {
+            "type": "boolean",
+            "default": false,
+            "description": "true para ignorar tentativas negadas e devolver a última passagem liberada."
+          },
+          "site_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Site consultado. Omita para usar o site ativo."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "observacoes_lpr",
+      "description": "Lista leituras de placa feitas por câmeras (LPR do AccessOS Intelligence, LPR Heimdall e radar com velocidade). Uma observação significa que a câmera VIU a placa; não diz se o acesso foi liberado. Fonte: Analytics LPR. USE para 'a câmera viu a placa X hoje?', 'quais placas passaram na câmera da entrada', 'veículos acima de 60 km/h ontem'. NÃO USE para saber se um veículo teve acesso liberado ou negado (use buscar_passagens com placa) nem para dados de cadastro do veículo (use veiculo_por_placa).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "placa": {
+            "type": "string",
+            "pattern": "^[A-Za-z]{3}-?[0-9][A-Za-z0-9][0-9]{2}$",
+            "description": "Placa completa (ABC1234 ou ABC1D23). Omita para listar todas as leituras do período."
+          },
+          "camera_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "ID da câmera obtido com resolver_entidade(tipo='camera')."
+          },
+          "inicio": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Início do período em ISO-8601 com fuso. Se omitido junto com fim: últimas 24 horas."
+          },
+          "fim": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fim do período em ISO-8601 com fuso. Se omitido: agora."
+          },
+          "origem": {
+            "type": "string",
+            "enum": [
+              "INTELLIGENCE_LPR",
+              "HEIMDALL_LPR",
+              "HEIMDALL_RADAR"
+            ],
+            "description": "Restringe a um tipo de leitura. HEIMDALL_RADAR é o único que traz velocidade."
+          },
+          "velocidade_min_kmh": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Velocidade mínima em km/h (só leituras de radar)."
+          },
+          "velocidade_max_kmh": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Velocidade máxima em km/h (só leituras de radar)."
+          },
+          "apenas_cadastrados": {
+            "type": "boolean",
+            "description": "true: só placas com veículo cadastrado no site."
+          },
+          "site_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Site consultado. Omita para usar o site ativo."
+          },
+          "limite": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20,
+            "description": "Quantidade máxima de itens (1 a 50)."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "veiculo_por_placa",
+      "description": "Consulta o cadastro de um veículo no estacionamento do site pela placa: se está cadastrado, descrição, TAG, situação, unidade e titular, se está na lista de bloqueio e os alertas de lista de bloqueio das últimas 24 horas. Fonte: Estacionamento. USE para 'de quem é a placa X', 'a placa X é cadastrada?', 'a placa X está bloqueada?'. NÃO USE para histórico de passagens (use buscar_passagens) nem para leituras de câmera (use observacoes_lpr).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "placa": {
+            "type": "string",
+            "pattern": "^[A-Za-z]{3}-?[0-9][A-Za-z0-9][0-9]{2}$",
+            "description": "Placa completa (ABC1234 ou ABC1D23)."
+          },
+          "incluir_alertas": {
+            "type": "boolean",
+            "default": true,
+            "description": "Inclui alertas de lista de bloqueio da placa nas últimas 24 horas."
+          },
+          "site_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Site consultado. Omita para usar o site ativo."
+          }
+        },
+        "required": [
+          "placa"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "eventos_camera",
+      "description": "Consulta eventos de analíticos de vídeo (cerca virtual, intrusão, entrada/saída de região, permanência, aglomeração, objeto abandonado, movimento). modo='lista' devolve os eventos; modo='resumo' devolve contagem por dia e por tipo. Fonte: Analíticos de câmera. USE para 'teve intrusão esta noite?', 'quantos eventos de cerca virtual na semana', 'eventos pendentes de triagem na câmera da garagem'. NÃO USE para leituras de placa (use observacoes_lpr) nem para alarmes já abertos na central (use alarmes).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "modo": {
+            "type": "string",
+            "enum": [
+              "lista",
+              "resumo"
+            ],
+            "default": "lista",
+            "description": "lista: eventos individuais no período. resumo: totais por dia e por tipo nos últimos 'dias' dias."
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "tripwire",
+              "intrusion",
+              "region_entrance",
+              "region_exiting",
+              "loitering",
+              "people_gathering",
+              "unattended_baggage",
+              "motion"
+            ],
+            "description": "Tipo de analítico. tripwire: cerca virtual. intrusion: intrusão. region_entrance/region_exiting: entrada/saída de região. loitering: permanência. people_gathering: aglomeração. unattended_baggage: objeto abandonado. motion: movimento. Só vale em modo='lista'."
+          },
+          "camera_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "ID da câmera obtido com resolver_entidade(tipo='camera')."
+          },
+          "status_triagem": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "NOT_REQUIRED",
+              "FALSE_ALARM",
+              "DISMISSED",
+              "CONFIRMED",
+              "SNOOZED"
+            ],
+            "description": "Situação da triagem: PENDING (pendente), CONFIRMED (confirmado), FALSE_ALARM (falso alarme), DISMISSED (descartado), NOT_REQUIRED (sem triagem), SNOOZED (silenciado). Só vale em modo='lista'."
+          },
+          "inicio": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Início do período em ISO-8601 com fuso (modo='lista'). Se omitido junto com fim: últimas 24 horas."
+          },
+          "fim": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fim do período em ISO-8601 com fuso (modo='lista'). Se omitido: agora."
+          },
+          "dias": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 31,
+            "default": 7,
+            "description": "Janela do resumo em dias, contando hoje (modo='resumo')."
+          },
+          "site_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Site consultado. Omita para usar o site ativo."
+          },
+          "limite": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20,
+            "description": "Quantidade máxima de itens em modo='lista' (1 a 50)."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "ocorrencias",
+      "description": "Consulta ocorrências (incidentes) do site. modo='lista' devolve as ocorrências criadas no período; modo='metricas' devolve abertas agora, abertas e fechadas na janela, tempo médio de resolução e contagem por status. Fonte: Ocorrências. USE para 'quais ocorrências estão abertas', 'quantas ocorrências no mês', 'tempo médio de resolução'. NÃO USE para alarmes da central (use alarmes) nem para anotações do livro do posto (use resumo_turno).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "modo": {
+            "type": "string",
+            "enum": [
+              "lista",
+              "metricas"
+            ],
+            "default": "lista",
+            "description": "lista: ocorrências individuais. metricas: números agregados da janela."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "IN_PROGRESS",
+              "DISPATCHED",
+              "ON_HOLD",
+              "CLOSED"
+            ],
+            "description": "OPEN (aberta), IN_PROGRESS (em andamento), DISPATCHED (equipe acionada), ON_HOLD (paralisada), CLOSED (encerrada). Só vale em modo='lista'."
+          },
+          "minhas": {
+            "type": "boolean",
+            "description": "true: só ocorrências em que o usuário atual é participante. Só vale em modo='lista'."
+          },
+          "inicio": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Criadas a partir deste instante, ISO-8601 com fuso (modo='lista'). Para 'ocorrências abertas' sem período, omita inicio e fim e use status. Lista sem inicio/fim: com status ou minhas=true não há filtro de período (situação atual); sem nenhum dos dois, últimas 24 horas."
+          },
+          "fim": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Criadas até este instante, ISO-8601 com fuso (modo='lista')."
+          },
+          "janela_dias": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365,
+            "default": 30,
+            "description": "Janela das métricas em dias (modo='metricas')."
+          },
+          "site_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Site consultado. Omita para usar o site ativo."
+          },
+          "limite": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20,
+            "description": "Quantidade máxima de itens em modo='lista' (1 a 50)."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "alarmes",
+      "description": "Consulta alarmes da Central de Alarmes. modo='lista' devolve alarmes com status, severidade, origem e horários; modo='metricas' devolve total, ativos, escalados, tempo médio até reconhecimento (MTTA) e até resolução (MTTR), violações de SLA e distribuições por severidade, origem e status. Fonte: Central de alarmes. USE para 'tem alarme crítico aberto?', 'quantos alarmes de acesso hoje', 'qual o MTTA do mês'. NÃO USE para eventos brutos de câmera (use eventos_camera) nem para ocorrências (use ocorrencias).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "modo": {
+            "type": "string",
+            "enum": [
+              "lista",
+              "metricas"
+            ],
+            "default": "lista",
+            "description": "lista: alarmes individuais. metricas: números agregados da janela."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "ACKNOWLEDGED",
+              "IN_PROGRESS",
+              "RESOLVED",
+              "CLOSED"
+            ],
+            "description": "OPEN (aberto), ACKNOWLEDGED (reconhecido), IN_PROGRESS (em atendimento), RESOLVED (resolvido), CLOSED (encerrado). 'Ativos' = OPEN, ACKNOWLEDGED e IN_PROGRESS: para isso omita status e leia o campo ativo de cada item, ou use modo='metricas'. Só vale em modo='lista'."
+          },
+          "severidade": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "CRITICAL"
+            ],
+            "description": "LOW (baixa), MEDIUM (média), HIGH (alta), CRITICAL (crítica). Só vale em modo='lista'."
+          },
+          "origem": {
+            "type": "string",
+            "enum": [
+              "ACCESS_CONTROL",
+              "CAMERA_ANALYTICS",
+              "CAMERA_SIGHTINGS",
+              "DEVICE_HEALTH",
+              "RTLS",
+              "AJAX",
+              "EVENT_CENTER",
+              "BRAVAS"
+            ],
+            "description": "Módulo que gerou o alarme: ACCESS_CONTROL (controle de acesso), CAMERA_ANALYTICS (analíticos de vídeo), CAMERA_SIGHTINGS (avistamentos), DEVICE_HEALTH (saúde de dispositivos), RTLS (localização), AJAX (central de intrusão), EVENT_CENTER (central de eventos), BRAVAS. Só vale em modo='lista'."
+          },
+          "minha_fila": {
+            "type": "boolean",
+            "description": "true: só alarmes da fila do usuário atual. Só vale em modo='lista'."
+          },
+          "inicio": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Alarmes com última ocorrência a partir deste instante, ISO-8601 com fuso (modo='lista'). Se omitido junto com fim: últimas 24 horas."
+          },
+          "fim": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Alarmes com última ocorrência até este instante, ISO-8601 com fuso (modo='lista')."
+          },
+          "janela_dias": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365,
+            "default": 30,
+            "description": "Janela das métricas em dias (modo='metricas')."
+          },
+          "site_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Site consultado. Omita para usar o site ativo."
+          },
+          "limite": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20,
+            "description": "Quantidade máxima de itens em modo='lista' (1 a 50)."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "resumo_turno",
+      "description": "Resume o turno do posto: turno aberto do usuário atual (início, previsão de término, pendências), entradas do livro do posto (manuais e automáticas: acesso, alarme, câmera, entrega, incidente) e pendências em aberto. Fonte: Livro do posto e Turnos. USE para 'o que aconteceu no meu turno', 'resumo do plantão', 'tem pendência do turno anterior?', 'anotações de ronda de hoje'. NÃO USE para listar eventos de acesso, alarmes ou ocorrências com filtros detalhados (use as ferramentas específicas).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "inicio": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Início do período do livro, ISO-8601 com fuso. Se omitido: início do turno aberto do usuário ou, sem turno aberto, últimas 12 horas."
+          },
+          "fim": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fim do período do livro, ISO-8601 com fuso. Se omitido: agora."
+          },
+          "categoria": {
+            "type": "string",
+            "enum": [
+              "OCORRENCIA",
+              "ORIENTACAO",
+              "MANUTENCAO",
+              "RONDA",
+              "OUTRO",
+              "ACESSO",
+              "ALARME",
+              "CAMERA",
+              "ENTREGA",
+              "INCIDENTE",
+              "PENDENCIA"
+            ],
+            "description": "Filtra entradas do livro por categoria. Manuais: OCORRENCIA, ORIENTACAO, MANUTENCAO, RONDA, OUTRO. Automáticas: ACESSO, ALARME, CAMERA, ENTREGA, INCIDENTE. Do sistema: PENDENCIA."
+          },
+          "incluir_pendencias": {
+            "type": "boolean",
+            "default": true,
+            "description": "Inclui pendências do posto ainda não resolvidas."
+          },
+          "site_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Site (posto) consultado. Omita para usar o site ativo."
+          },
+          "limite": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 30,
+            "description": "Quantidade máxima de entradas do livro (1 a 50)."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "visitas_abertas",
+      "description": "Lista convites de visitantes e prestadores de serviço do site com situação, anfitrião, unidade, validade e o último evento de acesso do convidado. Fonte: Visitantes. USE para 'quais visitantes estão liberados agora', 'o prestador do 204 já chegou?', 'tem visita pendente de aprovação?'. NÃO USE para passagens de moradores ou funcionários (use buscar_passagens) nem para criar, aprovar ou cancelar convites (ações de escrita não são permitidas).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "PENDING"
+            ],
+            "default": "ACTIVE",
+            "description": "ACTIVE: convite válido agora (visitante pode entrar). PENDING: aguardando cadastro ou aprovação."
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "VISITOR",
+              "SERVICE_PROVIDER"
+            ],
+            "description": "VISITOR: visitante. SERVICE_PROVIDER: prestador de serviço/terceirizado. Omita para ambos."
+          },
+          "termo": {
+            "type": "string",
+            "description": "Filtro opcional por nome do convidado, nome do anfitrião ou unidade, como o usuário escreveu (mínimo 2 caracteres).",
+            "minLength": 2,
+            "maxLength": 255
+          },
+          "site_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Site consultado. Omita para usar o site ativo."
+          },
+          "limite": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20,
+            "description": "Quantidade máxima de itens (1 a 50)."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  }
+]

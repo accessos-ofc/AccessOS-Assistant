@@ -1,0 +1,104 @@
+# Configuração do fine-tuning LoRA do AccessOS Assistant.
+#
+# Os caminhos são os de DENTRO do container de treino (run_train.sh monta):
+#   /models/base            snapshot BF16 do modelo base (somente leitura)
+#   /workspace/training     esta pasta (somente leitura)
+#   /workspace/shared       contrato das ferramentas (somente leitura)
+#   /workspace/data         dataset gerado (somente leitura; padrão training/data)
+#   /workspace/output       saída dos experimentos (leitura e escrita; training/output)
+#
+# Qualquer mudança aqui vai para output/<nome>/config.usado.yaml e TREINO.md.
+
+experimento:
+  seed: 3407
+
+modelo:
+  hf_id: Qwen/Qwen3.5-9B
+  caminho: /models/base
+  # Revisão (hash de commit) esperada; vazio = usa BASE_MODEL_REVISION do deploy/.env,
+  # que run_train.sh repassa e o train.py confere contra /models/base/.accessos-revision.
+  revisao_esperada: ""
+  # "auto" = chat_template.jinja do snapshot (o MESMO arquivo que o vLLM usa).
+  chat_template: auto
+  # Exemplos maiores são DESCARTADOS, nunca truncados.
+  max_seq_length: 12288
+
+# unsloth (padrão) ou trl (plano B: TRL + PEFT puro; FSDP2 com 2 GPUs via accelerate).
+backend: unsloth
+
+unsloth:
+  # auto = tenta FastLanguageModel e, se falhar, FastModel (sem camadas de visão).
+  classe: auto
+
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.0
+  bias: none
+  use_rslora: false
+  # DoRA, modules_to_save, tokens novos e LoRA em embed_tokens/lm_head NÃO são
+  # suportados pelo vLLM 0.34 sobre base FP8: não habilite.
+  # Só o modelo de linguagem. q/k/v/o existem só nas 8 camadas de atenção completa;
+  # as projeções do Gated DeltaNet (in_proj_qkv, in_proj_z, out_proj) ficam para a
+  # ablação da rodada 2, depois de um teste de carga no vLLM.
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+  # Regex de exclusão (backend trl usa como lookahead negativo; o train.py aborta
+  # em qualquer backend se um módulo com estes nomes receber LoRA).
+  excluir_regex: "(visual|vision|mtp)"
+
+treino:
+  epocas: 2
+  batch_por_gpu: 1
+  acumulacao: 16            # lote efetivo 16 (com 1 GPU)
+  lr: 1.0e-4
+  scheduler: cosine
+  warmup_ratio: 0.05
+  weight_decay: 0.01
+  max_grad_norm: 1.0
+  otimizador: adamw_8bit    # cai para adamw_torch se bitsandbytes não existir na imagem
+  bf16: true
+  # "unsloth" = checkpointing com offload da Unsloth (essencial com vocabulário de 248k).
+  gradient_checkpointing: unsloth
+  # Avaliação (loss) e checkpoint a cada 0,25 época. A escolha do checkpoint é
+  # feita pela métrica de ferramentas de eval/, não só pela loss.
+  avaliar_a_cada_fracao_epoca: 0.25
+  log_a_cada_passos: 5
+  packing: false
+  workers_dataloader: 2
+
+dados:
+  treino: /workspace/data/train.jsonl
+  validacao: /workspace/data/valid.jsonl
+  # Usado quando a linha do JSONL não traz "tools" (generate.py --sem-tools).
+  tools_padrao: /workspace/shared/tools.json
+  # Limita a validação de loss durante o treino (custo de tempo). null = todos.
+  max_exemplos_validacao: 200
+
+# Replay geral em PT-BR (auto-destilação da base sem fine-tune), no mesmo formato
+# {"messages": [...]} com "tools" opcional. Desligado enquanto o arquivo não existir.
+mistura_geral:
+  # Replay geral PT-BR gerado pela BASE (training/run_train.sh destilar). Obrigatório
+  # no modo completo (train.py aborta sem ele, a menos de --sem-mistura); nos modos
+  # tokens/carga/smoke, se não existir, segue sem mistura com aviso.
+  arquivo: /workspace/data/geral_ptbr.jsonl
+  fracao: 0.15              # fração do conjunto de treino final
+
+# Máscara de loss sobre o texto renderizado pelo chat template do Qwen3.5.
+mascara:
+  inicio_assistente: "<|im_start|>assistant\n"
+  fim_turno: "<|im_end|>"
+  # Bloco de pensamento vazio que o template insere com enable_thinking=false.
+  ignorar_prefixo_regex: "<think>\\s*</think>\\s*"
+  # Sanidade: o template precisa renderizar uma tag destas por tool_call.
+  marcador_tool_call: "<tool_call>"
+  enable_thinking: false
+
+smoke:
+  passos: 40                # 30-50 passos: VRAM de pico, tokens/s e tamanho real do prefixo
+  exemplos_validacao: 16
+
+carga:
+  passos: 20                # adaptador curto só para o teste de carga no vLLM
+
+saida:
+  dir: /workspace/output
