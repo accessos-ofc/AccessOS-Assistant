@@ -83,7 +83,9 @@ MESES = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "ag
          "novembro", "dezembro"]
 DIAS_SEMANA = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"]
 
-RE_HORA = re.compile(r"\b([01]?\d|2[0-3])\s?(?::|h)\s?([0-5]\d)\b")
+# "14h30" é horário; "2 h 33 min" é duração (o "min" depois desfaz a ambiguidade).
+RE_HORA = re.compile(r"\b([01]?\d|2[0-3])\s?(?::|h)\s?([0-5]\d)\b(?!\s?min)")
+RE_DURACAO = re.compile(r"\b(\d+(?:[.,]\d+)?)\s?(?:h|hs|horas?)\b(?:\s?(?:e\s)?(\d{1,2})\s?(?:min|minutos?)\b)?")
 RE_HORA_CHEIA = re.compile(r"\b([01]?\d|2[0-3])\s?h\b(?!\s?\d)")
 RE_DATA = re.compile(r"\b([0-2]?\d|3[01])/(0?[1-9]|1[0-2])(?:/(\d{2,4}))?\b")
 RE_DATA_EXTENSO = re.compile(r"\b([0-2]?\d|3[01]) de (" + "|".join(MESES) + r")\b")
@@ -303,6 +305,17 @@ def numeros_da_resposta(texto: str) -> List[float]:
     return out
 
 
+def minutos_de_duracoes(texto: str) -> List[float]:
+    """Durações por extenso convertidas em minutos: "5 h 59 min" -> 359, "6 horas" -> 360, "5,99 h" -> 359,4."""
+    out = []
+    for h, m in RE_DURACAO.findall(texto):
+        try:
+            out.append(float(h.replace(",", ".")) * 60 + (int(m) if m else 0))
+        except ValueError:
+            pass
+    return out
+
+
 def casa_fato(fato: dict, resposta: str, agora: datetime) -> bool:
     r = normalizar(resposta)
     for alt in fato.get("alternativas", []):
@@ -316,7 +329,7 @@ def casa_fato(fato: dict, resposta: str, agora: datetime) -> bool:
         return re.search(rf"{p[:3]}[-\s]?{p[3:]}", resposta.upper()) is not None
     if tipo == "hora":
         h, m = v.split(":")
-        if re.search(rf"\b0?{int(h)}\s?(?::|h)\s?{m}\b", r):
+        if re.search(rf"\b0?{int(h)}\s?(?::|h)\s?{m}\b(?!\s?min)", r):
             return True
         return m == "00" and re.search(rf"\b0?{int(h)}\s?h(?:s|oras?)?\b(?!\s?\d)", r) is not None
     if tipo == "data":
@@ -332,6 +345,8 @@ def casa_fato(fato: dict, resposta: str, agora: datetime) -> bool:
         tol = fato.get("tol", 0)
         nums = numeros_da_resposta(resposta)
         nums += [n for p, n in NUM_PALAVRAS.items() if re.search(rf"\b{p}\b", r)]
+        if str(fato.get("de", "")).endswith("_min"):
+            nums += minutos_de_duracoes(r)
         if any(abs(n - v) <= tol + 1e-9 for n in nums):
             return True
         return v == 0 and any(z in r for z in ZERO_PALAVRAS)

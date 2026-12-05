@@ -390,6 +390,19 @@ class TestePontuacao(unittest.TestCase):
         self.assertTrue(RE.casa_fato({"tipo": "hora", "valor": "19:00"}, "termina às 19h.",
                                      RE.parse_iso("2026-11-26T15:40:00-03:00")))
 
+    def test_duracao_nao_e_horario(self):
+        agora = RE.parse_iso("2026-11-26T15:40:00-03:00")
+        media = {"tipo": "numero", "valor": 359.4, "de": "c0:metricas.tempo_medio_resolucao_min", "tol": 1}
+        for txt in ("Em média 6 h 00 min.", "cerca de 5 h 59 min", "5 horas e 59 minutos", "5,99 h"):
+            self.assertTrue(RE.casa_fato(media, txt, agora), txt)
+        self.assertFalse(RE.casa_fato(media, "Em média 7 h 10 min.", agora))
+        self.assertFalse(RE.casa_fato({"tipo": "hora", "valor": "02:33"}, "levou 2 h 33 min", agora))
+        self.assertTrue(RE.casa_fato({"tipo": "hora", "valor": "14:30"}, "chegou às 14h30", agora))
+        u = RE.Universo()
+        u.objeto({"tempo_resolucao_min": 153})
+        self.assertEqual(u.nao_suportados("Levou 2 h 33 min para ser resolvida."), [])
+        self.assertIn("número 4", u.nao_suportados("Levou 4 h 12 min."))
+
 
 class TestePython310(unittest.TestCase):
     def test_sintaxe_310(self):
