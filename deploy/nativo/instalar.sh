@@ -245,8 +245,38 @@ instalar_zig_cc() {
   for ling in cc c++; do
     # Caminhos absolutos e caches no disco de dados gravados no próprio wrapper:
     # funciona igual chamado pelo Triton, pelo preflight ou à mão.
-    printf '#!/bin/sh\n# Gerado por deploy/nativo/instalar.sh: "zig %s" (ziglang fixado em requisitos/ferramentas.lock.txt).\nexport ZIG_GLOBAL_CACHE_DIR="%s" ZIG_LOCAL_CACHE_DIR="%s"\nexec "%s" -I -m ziglang %s "$@"\n' \
-      "$ling" "${N_CACHE}/zig" "${N_CACHE}/zig" "${VENV_FERRAMENTAS}/bin/python" "$ling" > "${N_FERRAMENTAS}/bin/zig-${ling}"
+    # O lld do zig não entende "-l:arquivo" (forma que o Triton usa para
+    # -l:libcuda.so.1): o wrapper troca por caminho completo, procurando o
+    # arquivo nos -L recebidos.
+    {
+      printf '#!/bin/sh\n# Gerado por deploy/nativo/instalar.sh: "zig %s" (ziglang fixado em requisitos/ferramentas.lock.txt).\n' "$ling"
+      printf 'export ZIG_GLOBAL_CACHE_DIR="%s" ZIG_LOCAL_CACHE_DIR="%s"\n' "${N_CACHE}/zig" "${N_CACHE}/zig"
+      cat <<'WRAP'
+# "-l:arquivo" -> caminho completo (o lld do zig não aceita a forma -l:).
+dirs=""; prox_L=0
+for a in "$@"; do
+  if [ "$prox_L" = 1 ]; then dirs="${dirs}
+${a}"; prox_L=0; continue; fi
+  case "$a" in -L) prox_L=1 ;; -L?*) dirs="${dirs}
+${a#-L}" ;; esac
+done
+n=$#; i=0
+while [ "$i" -lt "$n" ]; do
+  a=$1; shift; i=$((i + 1))
+  case "$a" in
+    -l:?*)
+      f=${a#-l:}; r=""
+      IFS_ANT=$IFS; IFS='
+'
+      for d in $dirs; do if [ -e "${d}/${f}" ]; then r="${d}/${f}"; break; fi; done
+      IFS=$IFS_ANT
+      if [ -n "$r" ]; then set -- "$@" "$r"; else set -- "$@" "$a"; fi ;;
+    *) set -- "$@" "$a" ;;
+  esac
+done
+WRAP
+      printf 'exec "%s" -I -m ziglang %s "$@"\n' "${VENV_FERRAMENTAS}/bin/python" "$ling"
+    } > "${N_FERRAMENTAS}/bin/zig-${ling}"
     chmod 0755 "${N_FERRAMENTAS}/bin/zig-${ling}"
   done
 }

@@ -144,11 +144,18 @@ pulados="$(grep -oE "No LoRA weights found for module [^ ,]+" <<< "$LOGS" | awk 
 if [[ -n "$pulados" ]]; then
   falha "Módulos-alvo pulados pelo vLLM (nome não casou):"; sed 's/^/        /' <<< "$pulados" | head -10 >&2; FALHOU=1
 fi
-carregados="$(grep -oE "Successfully loaded LoRA weights for module [^ ,]+" <<< "$LOGS" | awk '{print $NF}' | sed 's/\.$//' | sort -u | grep -c . || true)"
+# O vLLM 0.34 registra "Successfully loaded" para TODO módulo com suporte a LoRA,
+# inclusive os que o adaptador não treina (ele avisa antes "No LoRA weights found"
+# e os deixa zerados: linear_attn do DeltaNet, embed_tokens...). Só contam os
+# carregados que NÃO aparecem como sem pesos.
+sem_pesos="$(grep -oE "No LoRA weights found for module [^ ,]+" <<< "$LOGS" | awk '{print $NF}' | sed 's/\.$//' | sort -u || true)"
+todos_carregados="$(grep -oE "Successfully loaded LoRA weights for module [^ ,]+" <<< "$LOGS" | awk '{print $NF}' | sed 's/\.$//' | sort -u || true)"
+carregados="$(comm -23 <(printf '%s\n' "$todos_carregados" | grep . || true) <(printf '%s\n' "$sem_pesos" | grep . || true) | grep -c . || true)"
+n_sem_pesos="$(printf '%s\n' "$sem_pesos" | grep -c . || true)"
 if [[ "$carregados" != "$ESPERADOS" ]]; then
-  falha "Módulos com LoRA carregados no vLLM: ${carregados}; esperados pelo adaptador: ${ESPERADOS}."; FALHOU=1
+  falha "Módulos com pesos LoRA carregados no vLLM: ${carregados}; esperados pelo adaptador: ${ESPERADOS} (${n_sem_pesos} módulo(s) sem pesos ignorados)."; FALHOU=1
 else
-  ok "Módulos com LoRA carregados no vLLM: ${carregados} (= esperados pelo adaptador)."
+  ok "Módulos com pesos LoRA carregados no vLLM: ${carregados} (= esperados pelo adaptador; ${n_sem_pesos} módulo(s) não treinados ficaram zerados)."
 fi
 (( FALHOU )) && abortar "Teste de carga REPROVADO (logs do vLLM). Confira o prefixo das chaves (load_adapter.sh --so-validar)."
 ok "Teste de carga APROVADO para ${NOME}. Volte VLLM_LOGGING_LEVEL=INFO no .env e rode ${RECRIAR_CMD}."

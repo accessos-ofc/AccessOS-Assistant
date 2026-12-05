@@ -141,11 +141,16 @@ compilador_c_nativo() {
 # dentro de $2 (o tmp/ do disco de dados), apagado no fim. Em falha, as últimas
 # linhas do compilador ficam em TESTE_CC_SAIDA.
 testar_compilador_c() {
-  local cc="$1" base="$2" d rc
+  local cc="$1" base="$2" d rc libcuda
+  local -a ligar=()
   TESTE_CC_SAIDA=""
+  # O Triton liga com "-L<dir> -l:libcuda.so.1"; o teste repete essa forma
+  # quando o driver está no host (o lld do zig não aceita -l: sem o wrapper).
+  libcuda="$(ldconfig -p 2>/dev/null | awk '/libcuda\.so\.1 .*x86-64/ {print $NF; exit}')"
+  [[ -n "$libcuda" && -e "$libcuda" ]] && ligar=("-L${libcuda%/*}" "-l:libcuda.so.1")
   d="$(mktemp -d "${base}/teste-cc.XXXXXX" 2>/dev/null)" || { TESTE_CC_SAIDA="não deu para criar diretório temporário em ${base}"; return 1; }
   printf '#include <stdlib.h>\n#include <stdbool.h>\n#include <dlfcn.h>\nint accessos_teste(void) { return dlopen("libc.so.6", RTLD_NOW) != NULL ? 0 : 1; }\n' > "${d}/t.c"
-  TMPDIR="$d" "$cc" "${d}/t.c" -O3 -shared -fPIC -Wno-psabi -o "${d}/t.so" > "${d}/saida.txt" 2>&1
+  TMPDIR="$d" "$cc" "${d}/t.c" -O3 -shared -fPIC -Wno-psabi "${ligar[@]}" -o "${d}/t.so" > "${d}/saida.txt" 2>&1
   rc=$?
   (( rc == 0 )) && [[ -s "${d}/t.so" ]] || { rc=1; TESTE_CC_SAIDA="$(tail -n 5 "${d}/saida.txt" 2>/dev/null)"; }
   rm -rf -- "$d"
