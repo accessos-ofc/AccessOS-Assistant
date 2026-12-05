@@ -15,6 +15,9 @@ set -euo pipefail
 
 # shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+carregar_env
+[[ "$(modo_execucao)" == "docker" ]] \
+  || abortar "MODO_EXECUCAO=nativo no .env: este script é do modo Docker. Use deploy/nativo/subir_vllm.sh (ou defina MODO_EXECUCAO=docker para usar o container)."
 exigir_comando docker
 exigir_comando nvidia-smi
 

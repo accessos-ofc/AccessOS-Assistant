@@ -5,13 +5,22 @@ backend e o PWA:
 
 1. gera conversas sintéticas em PT-BR que usam as ferramentas de `shared/`;
 2. valida tudo contra o contrato (`tools.json` e `tool_results.schema.json`);
-3. treina um adaptador LoRA BF16 sobre o `Qwen/Qwen3.5-9B` em container, na GPU
+3. treina um adaptador LoRA BF16 sobre o `Qwen/Qwen3.5-9B` em container (ou, no
+   modo nativo padrão, no `venv-treino` via `deploy/nativo/treinar.sh`), na GPU
    de treino;
 4. entrega um adaptador PEFT que o vLLM de `deploy/` serve sem merge.
 
 Nenhum dado real entra no dataset. Nomes, placas, sites e locais vêm de listas
 fictícias (`dataset/mundo.py`), e as placas são sorteadas. Por isso o dataset
 gerado não vai para o Git (`.gitignore`): ele é reproduzível pela semente.
+
+> **Modo nativo (padrão, `MODO_EXECUCAO=nativo`)**: os mesmos comandos rodam com
+> `deploy/nativo/treinar.sh <comando>` (o `run_train.sh` repassa para ele), no
+> `venv-treino` em `/srv/dados/accessos-assistant/venvs`, com dataset em
+> `/srv/dados/accessos-assistant/treino/data` e saídas em
+> `/srv/dados/accessos-assistant/treino/output`. O `treinar.sh` gera uma cópia do
+> `config.yaml` com os caminhos do host. Para parar um treino em execução:
+> `deploy/nativo/parar_treino.sh`. Ver `deploy/RUNBOOK.md`, seção N9.
 
 ## Arquivos
 

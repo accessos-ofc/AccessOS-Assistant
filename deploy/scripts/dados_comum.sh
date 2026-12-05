@@ -1,4 +1,6 @@
 # shellcheck shell=bash
+# Variáveis definidas aqui são lidas por quem carrega este arquivo.
+# shellcheck disable=SC2034
 # Validação do caminho ASSISTANT_DATA_DIR, comum a preparar_dados.sh e
 # remover_dados.sh. Uso: source "$(dirname "$0")/dados_comum.sh" (depois de lib.sh).
 # Nada aqui altera o host.

@@ -1,0 +1,11 @@
+# venv-vllm do modo nativo (deploy/nativo/instalar.sh). Lock: vllm.lock.txt (gerar_locks.sh).
+# vLLM 0.34.0 (wheel manylinux_2_28 x86_64 do PyPI, abi3) exige torch==2.14.0; o torch
+# 2.14.0 do PyPI já é o build CUDA 13.0 (depende de cuda-toolkit 13.0.3), compatível
+# com o driver 595 (CUDA 13.2) e com a L4 (sm_89). Por isso não há --extra-index-url
+# nem --torch-backend: o lock com hash fixa o build exato.
+# Fontes (dez/2026): https://pypi.org/project/vllm/0.34.0/ ;
+# https://docs.vllm.ai/en/latest/getting_started/installation/gpu/ (CUDA 13.0 padrão,
+# Python 3.11-3.14, compute capability >= 7.5, driver R580+);
+# https://pypi.org/project/torch/2.14.0/ (requires cuda-toolkit==13.0.3).
+vllm==0.34.0
+torch==2.14.0

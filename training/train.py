@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Fine-tuning LoRA (BF16) do AccessOS Assistant sobre o Qwen3.5-9B.
 
-Roda DENTRO do container de treino (ver run_train.sh), nunca no host. Lê tudo de
-config.yaml. Modos:
+Roda DENTRO do container de treino (modo Docker, ver run_train.sh) ou no
+venv-treino do modo nativo (deploy/nativo/treinar.sh, que gera uma cópia do
+config.yaml com os caminhos do host). Lê tudo de config.yaml. Modos:
 
     python train.py --config config.yaml --nome accessos-lora-v1          # treino completo
     python train.py --config config.yaml --nome smoke-01 --smoke          # 30-50 passos: VRAM, tokens/s

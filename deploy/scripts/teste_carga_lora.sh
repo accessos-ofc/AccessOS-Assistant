@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Teste de carga do adaptador LoRA no vLLM (RUNBOOK, seção 11). Só leitura:
-# requisições HTTP em 127.0.0.1 e leitura de "docker logs".
+# requisições HTTP em 127.0.0.1 e leitura do log do vLLM ("docker logs" no modo
+# Docker; ASSISTANT_DATA_DIR/logs/vllm.log* da subida atual no modo nativo).
 #
 # Prova que o adaptador NÃO é um no-op. No vLLM 0.34 um módulo cujo nome não
 # casa é pulado em silêncio (só aparece em log DEBUG) e o adaptador continua
@@ -19,8 +20,9 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 exigir_comando curl
 exigir_comando python3
-exigir_comando docker
 carregar_env
+MODO="$(modo_execucao)"
+[[ "$MODO" == "docker" ]] && exigir_comando docker
 
 NOME="${1:-${LORA_NAME:-accessos-lora-v1}}"
 BASE="${VLLM_SERVED_MODEL_NAME:-accessos-assistant}"
@@ -30,9 +32,18 @@ ADAPTERS="${ADAPTERS_DIR:-./adapters}"
 ST="${ADAPTERS}/${LORA_ADAPTER_VERSION:-v1}/adapter_model.safetensors"
 [[ -f "$ST" ]] || abortar "Não achei ${ST} (LORA_ADAPTER_VERSION=${LORA_ADAPTER_VERSION:-v1})."
 
-nivel="$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$VLLM_CONTAINER" 2>/dev/null | awk -F= '$1=="VLLM_LOGGING_LEVEL"{print $2}')"
+if [[ "$MODO" == "nativo" ]]; then
+  # Nível com que o vLLM nativo atual subiu (gravado por nativo/subir_vllm.sh).
+  INFO_NATIVO="${ASSISTANT_DATA_DIR:-/nao-definido}/run/vllm.info"
+  vllm_nativo_vivo || abortar "O vLLM nativo não está rodando (deploy/nativo/subir_vllm.sh)."
+  nivel="$(awk -F= '$1=="VLLM_LOGGING_LEVEL"{print $2}' "$INFO_NATIVO" 2>/dev/null || true)"
+  RECRIAR_CMD="deploy/nativo/subir_vllm.sh --recriar"
+else
+  nivel="$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$VLLM_CONTAINER" 2>/dev/null | awk -F= '$1=="VLLM_LOGGING_LEVEL"{print $2}')"
+  RECRIAR_CMD="./scripts/subir.sh --recriar"
+fi
 if [[ "${nivel^^}" != "DEBUG" ]]; then
-  abortar "O container não está com VLLM_LOGGING_LEVEL=DEBUG (está '${nivel:-INFO}'). Defina no .env e rode ./scripts/subir.sh --recriar: sem DEBUG o vLLM não avisa módulos pulados."
+  abortar "O vLLM não está com VLLM_LOGGING_LEVEL=DEBUG (está '${nivel:-INFO}'). Defina no .env e rode ${RECRIAR_CMD}: sem DEBUG o vLLM não avisa módulos pulados."
 fi
 curl -fsS --max-time 5 "${URL}/health" >/dev/null || abortar "vLLM não responde em ${URL}/health."
 
@@ -108,9 +119,23 @@ for k in chaves:
 print(len(mods))
 PY
 )"
-# Log inteiro do container (recriado para este teste): o vLLM só registra a
+# Log inteiro da subida atual (recriada para este teste): o vLLM só registra a
 # ativação do adaptador na primeira vez que ele entra num slot de GPU.
-LOGS="$(docker logs "$VLLM_CONTAINER" 2>&1 || true)"
+if [[ "$MODO" == "nativo" ]]; then
+  # Arquivos rotacionados do mais antigo ao mais novo; vale o trecho depois do
+  # último marcador de início gravado por nativo/rotacionar_log.py.
+  LOG_BASE="${ASSISTANT_DATA_DIR}/logs/vllm.log"
+  ARQS_LOG=()
+  for (( i = ${NATIVO_LOG_ARQUIVOS:-5}; i >= 1; i-- )); do
+    [[ -f "${LOG_BASE}.${i}" ]] && ARQS_LOG+=("${LOG_BASE}.${i}")
+  done
+  [[ -f "$LOG_BASE" ]] && ARQS_LOG+=("$LOG_BASE")
+  (( ${#ARQS_LOG[@]} > 0 )) || abortar "Log do vLLM não encontrado em ${LOG_BASE}."
+  inicio_linha="$(cat "${ARQS_LOG[@]}" | grep -n '^=== accessos-assistant: início ' | tail -1 | cut -d: -f1)"
+  LOGS="$(cat "${ARQS_LOG[@]}" | tail -n +"${inicio_linha:-1}")"
+else
+  LOGS="$(docker logs "$VLLM_CONTAINER" 2>&1 || true)"
+fi
 FALHOU=0
 if grep -q "No LoRA weights were applied" <<< "$LOGS"; then
   falha "Log: 'No LoRA weights were applied' (o adaptador virou no-op)."; FALHOU=1
@@ -126,4 +151,4 @@ else
   ok "Módulos com LoRA carregados no vLLM: ${carregados} (= esperados pelo adaptador)."
 fi
 (( FALHOU )) && abortar "Teste de carga REPROVADO (logs do vLLM). Confira o prefixo das chaves (load_adapter.sh --so-validar)."
-ok "Teste de carga APROVADO para ${NOME}. Volte VLLM_LOGGING_LEVEL=INFO no .env e rode ./scripts/subir.sh --recriar."
+ok "Teste de carga APROVADO para ${NOME}. Volte VLLM_LOGGING_LEVEL=INFO no .env e rode ${RECRIAR_CMD}."

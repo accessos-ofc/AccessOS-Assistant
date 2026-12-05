@@ -5,8 +5,268 @@ assistente no servidor GPU, **sem afetar nada do que já roda lá** (FindFace na
 GPU 0 e as demais stacks). O objetivo desta etapa é deixar o modelo **apto a
 ser validado**; integração com backend e PWA vem depois.
 
-Todos os comandos são executados **a partir de `deploy/`**, por um usuário que
-já usa o Docker no host. Nenhum comando instala nada no host.
+Há dois modos de execução, escolhidos por `MODO_EXECUCAO` no `deploy/.env`:
+
+- **Modo nativo (padrão)**: vLLM, download do modelo, treino e avaliação em
+  ambientes Python isolados dentro de `ASSISTANT_DATA_DIR`, no disco de dados
+  (`/srv/dados`), instalados **sem sudo** e **sem Docker**. Nada é gravado no
+  disco do sistema (`/`, que guarda também `/var/lib/docker` e `/home` e está
+  enchendo com log da produção). Seção [Modo nativo (padrão)](#modo-nativo-padrão).
+- **Modo Docker (alternativa)**: `docker-compose.yml` e `training/run_train.sh`,
+  seções 0 a 18 abaixo. As imagens ficam em `/var/lib/docker`, no disco do sistema.
+
+## Modo nativo (padrão)
+
+Tudo como o usuário normal (dono de `/srv/dados`), **sem sudo**, a partir da raiz do
+repositório, que também fica no disco de dados. Os scripts **recusam** rodar se
+`ASSISTANT_DATA_DIR`, o repositório ou as saídas do treino estiverem no mesmo
+sistema de arquivos de `/`. Detalhes técnicos, versões e fontes:
+[nativo/README.md](nativo/README.md).
+
+| Item | Valor |
+| --- | --- |
+| Raiz | `ASSISTANT_DATA_DIR=/srv/dados/accessos-assistant` (uv, Python, venvs, modelo, caches, logs, PIDs, treino) |
+| Repositório | `/srv/dados/AccessOS-Assistant` (adaptadores em `deploy/adapters/`, relatórios em `eval/results/`) |
+| Ambientes | `venvs/venv-vllm` (vLLM 0.34.0, torch 2.14.0 CUDA 13.0), `venvs/venv-treino` (Unsloth 2026.11.8), `venvs/venv-eval` (Python 3.12 puro) |
+| Processo do vLLM | `vllm serve` em segundo plano (`setsid nohup`), PID em `run/vllm.pid`, log em `logs/vllm.log` (rotacionado) |
+| Modelo, flags, porta, GPU, CPU | iguais aos do container: mesmos argumentos (`vllm/argumentos.sh`), `127.0.0.1:8000`, GPU 2 por UUID, CPUs `16-31,48-63` |
+| Isolamento de GPU | `CUDA_VISIBLE_DEVICES=<UUID>` + conferência por PID antes, durante a subida e a cada 15 s (vigia): qualquer processo do assistente na GPU 0 é morto |
+| Reinício automático | nenhum: depois de um reboot, siga [Depois de um reboot](#depois-de-um-reboot) |
+
+### Depois de um reboot
+
+O `/srv/dados` está no fstab com `nofail`: se o disco não montar, o servidor sobe
+sem ele e o ponto de montagem vazio fica no disco do sistema. Confira **antes**
+de qualquer outro comando (nada de `mkdir`/redirecionamento para `/srv/dados`
+sem esta conferência):
+
+```bash
+findmnt -M /srv/dados || echo "disco de dados NÃO montado: PARE e avise quem administra o host"
+cd /srv/dados/AccessOS-Assistant
+deploy/nativo/status.sh        # PIDs de antes do reboot aparecem como velhos e são limpos na subida
+deploy/nativo/subir_vllm.sh    # repete o preflight e a guarda de GPU
+```
+
+### N1. Conferir o host (só leitura)
+
+```bash
+nvidia-smi -L
+findmnt -no SOURCE,TARGET,FSTYPE /srv/dados   # disco de dados (não pode ser o de /)
+findmnt -no SOURCE,TARGET,FSTYPE /
+df -h / /srv/dados
+python3 --version; curl --version | head -1
+command -v gcc clang; dpkg -l libc6-dev | tail -1  # compilador C do Triton; sem ele, instalar.sh usa o zig cc
+command -v ss || echo "sem ss: subir_vllm.sh não confere as portas da sessão"
+command -v numactl || echo "sem numactl: o assistente usa taskset"
+loginctl show-user "$USER" -p Linger           # yes = limite de memória por cgroup
+```
+
+### N2. Repositório e `.env` no disco de dados
+
+```bash
+cd /srv/dados
+git clone <url-do-repositório> AccessOS-Assistant   # ou mova o clone atual para cá
+cd /srv/dados/AccessOS-Assistant
+cp deploy/.env.example deploy/.env && chmod 600 deploy/.env
+nvidia-smi -L
+```
+
+Edite `deploy/.env` (mesmas regras da seção 2): `VLLM_GPU_UUID` (GPU 2),
+`TRAIN_GPU_UUID` (GPU 3), `GPU_PROIBIDA_UUID` (GPU 0), `BASE_MODEL_REVISION`
+(hash de 40 caracteres) e confira:
+
+```
+MODO_EXECUCAO=nativo
+ASSISTANT_DATA_DIR=/srv/dados/accessos-assistant
+VLLM_CPUSET=16-31,48-63
+VLLM_CPUSET_MEMS=1
+TRAIN_CPUSET=16-31,48-63
+TRAIN_CPUSET_MEMS=1
+```
+
+`NATIVO_UV_VERSION`, `NATIVO_UV_SHA256` e `NATIVO_PYTHON_VERSION` já vêm
+preenchidos no `.env.example`; os pacotes Python estão fixados por hash em
+`deploy/nativo/requisitos/*.lock.txt`.
+
+### N3. Instalar (sem sudo, ~10-25 GB em `/srv/dados`, precisa de internet)
+
+```bash
+deploy/nativo/instalar.sh
+```
+
+Cria `ASSISTANT_DATA_DIR`, baixa o uv fixado e confere o sha256, instala o
+Python 3.12 gerenciado, cria os três venvs com as versões do lock, instala os
+kernels do FlashInfer para sm89, compila uma biblioteca de teste com o
+compilador C que o Triton vai usar (sem `gcc`/`clang` + `libc6-dev` no host,
+instala o `zig cc` fixado por hash em `venvs/venv-ferramentas`, sem sudo) e grava
+`logs/freeze-<venv>.txt`. No fim mostra o
+espaço usado e confirma que nenhum cache foi gravado no disco do sistema.
+Rodar de novo é seguro (só completa o que falta). Conferência sem instalar:
+`deploy/nativo/instalar.sh --verificar`.
+
+### N4. Preflight (só leitura)
+
+```bash
+deploy/scripts/preflight.sh tudo
+```
+
+No modo nativo o preflight mantém todas as conferências de GPU, UUID, GPU 0,
+processos, containers de outras stacks (se o Docker responder), porta e NUMA, e:
+
+- **reprova** se `ASSISTANT_DATA_DIR`, o repositório ou `TRAIN_OUTPUT_DIR`
+  estiverem no sistema de arquivos de `/`;
+- **reprova** se o disco de dados não comportar o que falta gravar (venvs, modelo
+  ~20 GB, caches ~5 GB, checkpoints ~10 GB) e ainda sobrar
+  `PREFLIGHT_RESERVA_DADOS_GB` (padrão 20);
+- só **avisa** se `/` tiver menos que `PREFLIGHT_ALERTA_RAIZ_GB` livres (padrão 15),
+  porque o assistente não grava lá;
+- **reprova** se o compilador C do Triton não compilar uma biblioteca de teste
+  (teste feito em `ASSISTANT_DATA_DIR/tmp`) e se `VLLM_EXTRA_ARGS` tentar mudar
+  `--host`/`--port`/`--uds`/`--config`;
+- **avisa** se faltarem os kernels pré-compilados do FlashInfer no `venv-vllm`;
+- não prevê nada em `/var/lib/docker`.
+
+### N5. Foto da GPU 0 e download do modelo
+
+```bash
+findmnt -M /srv/dados || echo "disco de dados NÃO montado: PARE"   # tmp/ já foi criado por instalar.sh
+nvidia-smi --query-gpu=index,uuid,memory.used,utilization.gpu --format=csv > /srv/dados/accessos-assistant/tmp/gpu-antes.csv
+nvidia-smi --query-compute-apps=gpu_uuid,pid,process_name,used_memory --format=csv > /srv/dados/accessos-assistant/tmp/apps-antes.csv
+deploy/nativo/baixar_modelo.sh       # ~19 GB, sem GPU, único passo que acessa o Hugging Face
+```
+
+### N6. Subir o vLLM
+
+```bash
+deploy/nativo/subir_vllm.sh
+```
+
+Roda o preflight, a guarda de GPU (`CUDA_VISIBLE_DEVICES=<UUID da GPU 2>`), sobe
+o `vllm serve` em segundo plano e espera `/health` (a primeira subida leva
+vários minutos: carga, FP8, compilação e CUDA graphs; os caches ficam em
+`cache/vllm`, `cache/torchinductor` e `cache/triton`). Durante a espera confere
+por PID que nenhum processo da sessão aparece fora da GPU 2; se aparecer, mata e
+aborta. A vigia contínua sobe logo depois do lançamento: Ctrl+C ou queda do SSH
+durante a espera deixam o vLLM subindo **com** a vigia (antes de ela subir, a
+interrupção mata o processo). No fim confere com `ss` que nenhum socket da sessão
+está fora de `127.0.0.1`/`::1`. Acompanhe (`-F`: o log é rotacionado a cada
+subida e por tamanho):
+
+```bash
+tail -F /srv/dados/accessos-assistant/logs/vllm.log
+deploy/nativo/status.sh
+```
+
+### N7. Smoke test e avaliação
+
+```bash
+deploy/scripts/smoke_test.sh
+deploy/scripts/smoke_test.sh --modelo accessos-lora-v1
+deploy/nativo/avaliar.sh --dry-run
+deploy/nativo/avaliar.sh --rotulo base --modelo accessos-assistant
+```
+
+### N8. Prova de isolamento
+
+```bash
+deploy/nativo/status.sh        # "GPU por PID" deve listar só a GPU 2; GPU 0 com o mesmo número de processos da foto
+cat /srv/dados/accessos-assistant/logs/vigia-vllm.log
+ss -ltn | grep ':8000 '        # só 127.0.0.1:8000
+GPU0="$(nvidia-smi -i 0 --query-gpu=uuid --format=csv,noheader)"
+PID="$(cat /srv/dados/accessos-assistant/run/vllm.pid)"
+nvidia-smi --query-compute-apps=gpu_uuid,pid --format=csv,noheader | awk -F', ' -v g="$GPU0" '$1 == g {print $2}' | sort > /srv/dados/accessos-assistant/tmp/pids-gpu0.txt
+ps -eo pid=,sid= | awk -v s="$PID" '$2 == s {print $1}' | sort > /srv/dados/accessos-assistant/tmp/pids-vllm.txt
+comm -12 /srv/dados/accessos-assistant/tmp/pids-gpu0.txt /srv/dados/accessos-assistant/tmp/pids-vllm.txt   # saída vazia
+```
+
+### N9. Treino LoRA (GPU 3)
+
+```bash
+deploy/nativo/treinar.sh gerar 4000
+deploy/nativo/treinar.sh ambiente
+deploy/nativo/treinar.sh tokens
+deploy/nativo/treinar.sh carga carga-01       # 20 passos; depois o teste de carga (seção 11, comandos nativos abaixo)
+deploy/nativo/treinar.sh destilar             # precisa do vLLM base no ar (N6)
+deploy/nativo/treinar.sh smoke smoke-01
+deploy/nativo/treinar.sh completo accessos-lora-v1 --nao-seguir
+tail -F /srv/dados/accessos-assistant/logs/treino-atual.log
+deploy/nativo/parar_treino.sh                 # para o treino em execução (config errada, liberar a GPU 3)
+```
+
+O treino roda em segundo plano (Ctrl+C só para de seguir o log; para parar,
+`deploy/nativo/parar_treino.sh`), com a vigia de GPU ativa desde o lançamento e a mesma
+guarda de GPU (GPU 3), CPUs e memória no NUMA1, sem rede (`HF_HUB_OFFLINE=1` e,
+se o kernel permitir, namespace de rede vazio; obrigatório no backend trl com 2
+GPUs) e saída em
+`/srv/dados/accessos-assistant/treino/output/<nome>/`. `training/run_train.sh`
+repassa para `treinar.sh` no modo nativo.
+
+Teste de carga do adaptador no modo nativo (equivalente à seção 11):
+
+```bash
+mkdir -p deploy/adapters/v0-carga
+cp /srv/dados/accessos-assistant/treino/output/carga-01/adapter/adapter_{config.json,model.safetensors} deploy/adapters/v0-carga/
+deploy/scripts/load_adapter.sh v0-carga --so-validar
+# no .env: LORA_ADAPTER_VERSION=v0-carga, LORA_NAME=accessos-lora-carga, VLLM_LOGGING_LEVEL=DEBUG
+deploy/nativo/subir_vllm.sh --recriar
+deploy/scripts/smoke_test.sh --modelo accessos-lora-carga
+deploy/scripts/teste_carga_lora.sh accessos-lora-carga
+# depois: VLLM_LOGGING_LEVEL=INFO e deploy/nativo/subir_vllm.sh --recriar
+```
+
+### N10. Operar, trocar adaptador, parar
+
+| Ação | Comando |
+| --- | --- |
+| Estado | `deploy/nativo/status.sh` |
+| Recriar depois de editar o `.env` (adaptador, variante A/B, rollback) | `deploy/nativo/subir_vllm.sh --recriar` |
+| Perfil que emula a RTX 4000 Ada na L4 | `ENV_FILES=.env:perfis/l4-emula-rtx4000ada.env deploy/nativo/subir_vllm.sh --recriar` |
+| Validar/trocar adaptador | `deploy/scripts/load_adapter.sh v2` (mostra os passos; a quente com `VLLM_ALLOW_RUNTIME_LORA_UPDATING=1`) |
+| Parar o vLLM | `deploy/nativo/parar_vllm.sh` |
+| Parar o treino | `deploy/nativo/parar_treino.sh` (checkpoints ficam; retome com `treinar.sh completo <nome> --retomar`) |
+| Religar a vigia (status.sh avisou que não está rodando) | `deploy/nativo/subir_vllm.sh --so-vigia` / `deploy/nativo/treinar.sh vigia` |
+| Remover tudo (mantém `treino/`) | `deploy/nativo/parar_treino.sh && deploy/nativo/parar_vllm.sh && deploy/scripts/remover_dados.sh` |
+
+`parar_vllm.sh` e `parar_treino.sh` nunca usam `pkill`: conferem que o PID de
+`run/<papel>.pid` é do usuário e tem a marca `ACCESSOS_ASSISTANT_PAPEL=<papel>`,
+mandam SIGTERM ao grupo da sessão, esperam 60 s e só então SIGKILL. Um PID vivo
+sem a marca (número reaproveitado depois de um reboot) não recebe sinal: o
+arquivo velho é apagado. Os dois e o `status.sh` funcionam mesmo com
+`MODO_EXECUCAO=docker` no `.env` (para parar um processo nativo que ficou rodando
+depois da troca de modo). **Nunca** use `pkill python`,
+`pkill vllm` ou `killall` neste host.
+
+### N11. Troubleshooting do modo nativo
+
+| Sintoma | Causa provável | Ação |
+| --- | --- | --- |
+| `está no MESMO sistema de arquivos de /` | `ASSISTANT_DATA_DIR`, repositório ou `TRAIN_*_DIR` no disco do sistema | Use `/srv/dados/...`; clone o repositório em `/srv/dados` |
+| `sha256 do uv NÃO confere` | download corrompido ou versão/sha trocados no `.env` | Confira `NATIVO_UV_VERSION`/`NATIVO_UV_SHA256` com o `.sha256` da release |
+| Aviso dos kernels do FlashInfer | sem acesso a `flashinfer.ai` | Rode `deploy/nativo/instalar.sh vllm` de novo depois; o vLLM sobe sem eles |
+| `taskset: failed to set pid ... affinity` | `VLLM_CPUSET`/`TRAIN_CPUSET` com CPUs que não existem | Confira com `lscpu` |
+| `VIOLAÇÃO DE ISOLAMENTO` | um PID do assistente apareceu fora da GPU do papel | O processo já foi morto. Veja `run/*.violacao` e `logs/vigia-*.log`; não suba de novo antes de entender. A próxima subida recusa até você passar `--violacao-conferida` (o registro vai para `logs/violacoes/`) |
+| `VIOLAÇÃO de rede` / `escutando fora do loopback` | algum socket da sessão do vLLM fora de `127.0.0.1`/`::1` | O vLLM já foi morto. Confira `VLLM_EXTRA_ARGS`, `GLOO_SOCKET_IFNAME`/`VLLM_HOST_IP` (ambiente.sh) e o log |
+| `Failed to find C compiler` / preflight reprova o compilador C | host sem `gcc`/`clang` ou sem `libc6-dev` | `deploy/nativo/instalar.sh` (instala o `zig cc` sem sudo) |
+| `FlashInfer kernels are disabled` no log / aviso no preflight | kernels pré-compilados do FlashInfer não instalados | `deploy/nativo/instalar.sh vllm` de novo |
+| `os scripts de deploy/nativo/ só rodam com MODO_EXECUCAO=nativo` | `.env` trocado para docker | Para parar o que ficou rodando: `deploy/nativo/parar_vllm.sh` / `parar_treino.sh` (funcionam em qualquer modo) |
+| `LIMITE DE MEMÓRIA` na vigia | PSS acima de `VLLM_MEM_LIMIT`/`TRAIN_MEM_LIMIT` | Reduza `VLLM_MAX_NUM_SEQS` ou aumente o limite com cuidado |
+| vLLM some depois do logout | escopo `systemd-run --user` sem linger | Só acontece com linger desligado e `NATIVO_LIMITE_MEMORIA` forçado; o padrão `auto` não usa cgroup sem linger |
+| Caches listados em `status.sh` como alterados no disco do sistema | algum processo ignorou HOME/XDG | Veja o caminho listado e acrescente a variável em `nativo/ambiente.sh` |
+| `Já existe um vLLM nativo rodando` | segunda subida | `deploy/nativo/subir_vllm.sh --recriar` |
+
+Checklist "apto para validação" (nativo): preflight `tudo` aprovado; foto da
+GPU 0; `status.sh` mostra o vLLM só na GPU 2 e a vigia ativa; prova N8 vazia;
+`smoke_test.sh` aprovado; teste de carga aprovado; perfil
+`l4-emula-rtx4000ada.env` sobe e passa no smoke test.
+
+---
+
+# Modo Docker (alternativa)
+
+Use com `MODO_EXECUCAO=docker` no `.env`. Os comandos são executados **a partir
+de `deploy/`**, por um usuário que já usa o Docker no host. Nenhum comando
+instala nada no host. As imagens (~20 GB) ficam no disco do Docker
+(`/var/lib/docker`, no disco do sistema): confira o espaço antes.
 
 ## 0. O que sobe
 
@@ -32,7 +292,8 @@ Arquivos:
 | --- | --- |
 | `docker-compose.yml` | serviço `vllm` |
 | `.env.example` | modelo do `.env` local (UUIDs, caminhos, parâmetros) |
-| `vllm/entrypoint.sh` | guarda de GPU antes de qualquer import (aborta se não enxergar **exatamente** `VLLM_GPU_UUID`, se enxergar a GPU 0 ou se faltar `nvidia-smi`) e monta os argumentos do `vllm serve` |
+| `vllm/entrypoint.sh` | guarda de GPU antes de qualquer import (aborta se não enxergar **exatamente** `VLLM_GPU_UUID`, se enxergar a GPU 0 ou se faltar `nvidia-smi`) e chama `vllm serve` |
+| `vllm/argumentos.sh` | montagem única dos argumentos do `vllm serve`, usada pelo container e pelo modo nativo |
 | `scripts/subir.sh` | **único caminho de subida/recriação**: roda o preflight, faz o `up` e confere de fora a GPU vista pelo container (para o container se divergir) |
 | `scripts/preflight.sh` | conferência somente leitura (alvos `vllm`, `recriar`, `treino`, `tudo`) |
 | `scripts/preparar_dados.sh` / `scripts/remover_dados.sh` | criam e removem `ASSISTANT_DATA_DIR` com validação de caminho e marcador `.accessos-assistant` |
@@ -93,6 +354,8 @@ curl -s https://huggingface.co/api/models/Qwen/Qwen3.5-9B | python3 -c 'import j
   o passo 3 cria e marca o diretório. O preflight soma o que ainda vai ser
   gravado em cada disco (imagens, modelo, caches, saídas do treino) e reprova se
   sobrar menos que `PREFLIGHT_RESERVA_PRODUCAO_GB` para a produção.
+
+- `MODO_EXECUCAO=docker` (o padrão do `.env.example` é `nativo`).
 
 O `.env` está no `.gitignore` e nunca deve ir para o Git.
 

@@ -22,9 +22,20 @@ Arquitetura completa: [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
 ## Isolamento de GPU (regra dura)
 
 Este serviço **não pode** impactar os serviços existentes nem usar GPUs em uso.
-No servidor atual a GPU 0 é do FindFace e nunca deve ser usada. Containers
-fixam a GPU por UUID (`NVIDIA_VISIBLE_DEVICES=<UUID>`), porque o runtime
-padrão do Docker no host é `nvidia` e entregaria todas as GPUs.
+No servidor atual a GPU 0 é do FindFace e nunca deve ser usada. No modo nativo
+(padrão, sem Docker) cada processo recebe só `CUDA_VISIBLE_DEVICES=<UUID>` e é
+conferido por PID no `nvidia-smi` (antes, durante a subida e por uma vigia
+contínua); no modo Docker, os containers fixam a GPU por UUID
+(`NVIDIA_VISIBLE_DEVICES=<UUID>`), porque o runtime padrão do Docker no host é
+`nvidia` e entregaria todas as GPUs.
+
+## Disco (regra dura)
+
+O assistente inteiro (repositório, uv, Python, venvs, modelo, caches, logs e
+treino) vive no disco de dados `/srv/dados`. O disco do sistema (`/`, com
+`/var/lib/docker` e `/home`) não recebe nada: os scripts do modo nativo recusam
+rodar se `ASSISTANT_DATA_DIR` estiver no mesmo sistema de arquivos de `/`, e o
+Docker de produção não é alterado. Ver [deploy/nativo/README.md](deploy/nativo/README.md).
 
 | Papel | GPU |
 | --- | --- |
@@ -38,7 +49,7 @@ Os UUIDs das GPUs ficam no `.env` local do servidor (fora do Git).
 
 | Pasta | Conteúdo |
 | --- | --- |
-| `deploy/` | compose e runbook de instalação do vLLM (etapa 2) |
+| `deploy/` | runbook, modo nativo (`deploy/nativo/`, padrão) e compose (alternativa) do vLLM (etapa 2) |
 | `agent/` | serviço que conecta ao backend por WebSocket e orquestra ferramentas (etapa 3) |
 | `training/` | dataset e scripts de LoRA (etapa 4) |
 | `eval/` | conjunto fixo de perguntas e métricas |

@@ -8,6 +8,10 @@
 #    de shared/system_prompt.md, e valida que a resposta trouxe tool_calls
 #    válidos (nome existente, argumentos JSON aceitos pelo schema, sem <think>).
 #
+# Funciona nos dois modos (MODO_EXECUCAO): só o diagnóstico de "processo morreu"
+# muda (container no Docker; PID de ASSISTANT_DATA_DIR/run/vllm.pid no nativo).
+# O Python é o do host (só biblioteca padrão) ou o do venv-eval no modo nativo.
+#
 # Uso:
 #   ./scripts/smoke_test.sh                           # modelo base
 #   ./scripts/smoke_test.sh --modelo accessos-lora-v1 # adaptador LoRA
@@ -20,6 +24,25 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 exigir_comando curl
 exigir_comando python3 "Python 3 do host (só biblioteca padrão)."
 carregar_env
+MODO="$(modo_execucao)"
+PY="python3"
+if [[ "$MODO" == "nativo" && -x "${ASSISTANT_DATA_DIR:-/nao-definido}/venvs/venv-eval/bin/python" ]]; then
+  PY="${ASSISTANT_DATA_DIR}/venvs/venv-eval/bin/python"
+fi
+if [[ "$MODO" == "nativo" ]]; then
+  DICA_LOGS="tail -n 200 ${ASSISTANT_DATA_DIR:-<ASSISTANT_DATA_DIR>}/logs/vllm.log"
+else
+  DICA_LOGS="docker compose -p ${COMPOSE_PROJECT} logs --tail 200 vllm"
+fi
+# Verdadeiro se o processo/container do vLLM terminou.
+vllm_morreu() {
+  if [[ "$MODO" == "nativo" ]]; then
+    if vllm_nativo_vivo; then return 1; fi
+    return 0
+  else
+    [[ "$(docker inspect -f '{{.State.Status}}' "$VLLM_CONTAINER" 2>/dev/null || echo ausente)" =~ ^(exited|dead|ausente)$ ]]
+  fi
+}
 
 MODELO="${VLLM_SERVED_MODEL_NAME:-accessos-assistant}"
 PERGUNTA="Quantas vezes a placa ABC1D23 passou hoje?"
@@ -45,10 +68,10 @@ info "Esperando ${URL}/health (até ${TIMEOUT}s)..."
 inicio=$(date +%s)
 until curl -fsS --max-time 5 "${URL}/health" >/dev/null 2>&1; do
   if (( $(date +%s) - inicio > TIMEOUT )); then
-    abortar "/health não respondeu em ${TIMEOUT}s. Veja: docker compose -p ${COMPOSE_PROJECT} logs --tail 200 vllm"
+    abortar "/health não respondeu em ${TIMEOUT}s. Veja: ${DICA_LOGS}"
   fi
-  if [[ "$(docker inspect -f '{{.State.Status}}' "$VLLM_CONTAINER" 2>/dev/null || echo ausente)" =~ ^(exited|dead|ausente)$ ]]; then
-    abortar "Container ${VLLM_CONTAINER} não está rodando. Veja: docker compose -p ${COMPOSE_PROJECT} logs --tail 200 vllm"
+  if vllm_morreu; then
+    abortar "O vLLM (modo ${MODO}) não está rodando. Veja: ${DICA_LOGS}"
   fi
   sleep 10
 done
@@ -56,7 +79,7 @@ ok "/health respondeu após $(( $(date +%s) - inicio ))s."
 
 # 2. /v1/models
 MODELOS_JSON="$(curl -fsS --max-time 10 "${AUTH[@]}" "${URL}/v1/models")" || abortar "GET /v1/models falhou."
-python3 -I -c '
+"$PY" -I -c '
 import json, sys
 dados = json.loads(sys.argv[1])
 for m in dados.get("data", []):
@@ -69,7 +92,7 @@ if sys.argv[2] not in ids:
 ok "Modelo '${MODELO}' disponível."
 
 # 3. Chamada com ferramentas
-RESULTADO="$(python3 -I - "$URL" "$MODELO" "$PERGUNTA" "$TOOLS" "$PROMPT" "${VLLM_API_KEY:-}" "${REPO_DIR}/eval" <<'PY'
+RESULTADO="$("$PY" -I - "$URL" "$MODELO" "$PERGUNTA" "$TOOLS" "$PROMPT" "${VLLM_API_KEY:-}" "${REPO_DIR}/eval" <<'PY'
 import datetime, json, sys, time, urllib.error, urllib.request
 
 url, modelo, pergunta, caminho_tools, caminho_prompt, chave, dir_eval = sys.argv[1:8]

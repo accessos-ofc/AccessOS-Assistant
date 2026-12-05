@@ -7,7 +7,9 @@ Assim, cada pergunta tem uma resposta conhecida (por exemplo: "a placa RVK3B17
 passou 4 vezes pela Entrada Norte esta semana").
 
 Tudo usa só a biblioteca padrão do Python (>= 3.10): roda no host do servidor
-GPU sem instalar nada, porque só faz HTTP para `127.0.0.1:8000`.
+GPU sem instalar nada, porque só faz HTTP para `127.0.0.1:8000`. No modo nativo,
+`deploy/nativo/avaliar.sh <argumentos do run_eval.py>` usa o Python 3.12 do
+`venv-eval` (ou o `python3` do host, se o venv não existir).
 
 ## Arquivos
 

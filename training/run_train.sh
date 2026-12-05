@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Roda o fine-tuning LoRA do AccessOS Assistant em container, no servidor GPU.
+# Roda o fine-tuning LoRA do AccessOS Assistant em container, no servidor GPU
+# (modo Docker). Com MODO_EXECUCAO=nativo no deploy/.env (padrão), repassa o
+# comando para deploy/nativo/treinar.sh, que roda o mesmo train.py no venv-treino.
 #
 # Uso (a partir de qualquer pasta):
 #   training/run_train.sh gerar [N]               # gera e valida o dataset no host (Python 3, só stdlib)
@@ -35,8 +37,18 @@ source "${REPO_ROOT}/deploy/scripts/lib.sh"
 
 PROJETO_TREINO="accessos-assistant-treino"
 CMD="${1:-}"
-[[ -n "$CMD" ]] || { sed -n '2,26p' "${BASH_SOURCE[0]}"; exit 1; }
+[[ -n "$CMD" ]] || { sed -n '2,30p' "${BASH_SOURCE[0]}"; exit 1; }
 shift || true
+
+# Modo nativo (MODO_EXECUCAO=nativo no deploy/.env, o padrão): delega tudo para
+# deploy/nativo/treinar.sh (venv-treino em ASSISTANT_DATA_DIR, sem Docker). Sem
+# deploy/.env, "gerar" continua funcionando aqui (só Python, em training/data).
+if [[ -n "${ENV_FILES:-}" || -f "${DEPLOY_DIR}/.env" ]]; then
+  carregar_env
+  if [[ "$(modo_execucao)" == "nativo" ]]; then
+    exec "${REPO_ROOT}/deploy/nativo/treinar.sh" "$CMD" "$@"
+  fi
+fi
 
 DATA_DIR="${TRAIN_DATA_DIR:-${TRAINING_DIR}/data}"
 OUTPUT_DIR="${TRAIN_OUTPUT_DIR:-${TRAINING_DIR}/output}"

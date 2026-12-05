@@ -43,7 +43,11 @@ credenciais mascaradas como já são hoje.
 
 - 5x NVIDIA L4 (23 GB). A GPU 0 é usada pelo FindFace e nunca deve ser usada.
 - GPUs 2 e 3 (mesmo nó NUMA) servem o vLLM e o treino; 1 e 4 ficam de reserva.
-- O runtime padrão do Docker no host é `nvidia`: todo container do assistente fixa a GPU
-  por UUID, lido do `.env` local.
-- CPU fixada no nó NUMA das GPUs usadas; nada instalado no host além de Docker.
+- Modo nativo (padrão): vLLM, treino e avaliação em venvs Python dentro do disco de dados
+  (`/srv/dados`), instalados sem sudo; cada processo recebe só `CUDA_VISIBLE_DEVICES=<UUID>`
+  e é conferido por PID no `nvidia-smi` (se aparecer na GPU 0, é morto). O disco do sistema
+  e o Docker de produção não são tocados.
+- Modo Docker (alternativa): o runtime padrão do Docker no host é `nvidia`, então todo
+  container do assistente fixa a GPU por UUID, lido do `.env` local.
+- CPU fixada no nó NUMA das GPUs usadas; nada instalado fora de `/srv/dados`.
 - Alvo de portabilidade: RTX 4000 Ada (20 GB), com a mesma imagem e o mesmo compose.

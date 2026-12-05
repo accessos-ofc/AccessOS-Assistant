@@ -14,6 +14,10 @@
 #   comandos para recriar só o serviço desta stack com a nova versão
 #   (sempre via scripts/subir.sh --recriar, que roda o preflight antes).
 #
+# Nos dois modos (MODO_EXECUCAO): no Docker o caminho enviado ao vLLM é o do
+# container (/adapters/<versao>); no nativo é o caminho absoluto no host, e
+# "recriar" é deploy/nativo/subir_vllm.sh --recriar.
+#
 # Uso:
 #   ./scripts/load_adapter.sh v2                          # nome padrão accessos-lora-v2
 #   ./scripts/load_adapter.sh v2 --nome accessos-lora-v2 --descarregar accessos-lora-v1
@@ -28,8 +32,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 exigir_comando curl
 exigir_comando python3
 carregar_env
+MODO="$(modo_execucao)"
 
-[[ $# -ge 1 && "$1" != -* ]] || { sed -n '2,24p' "${BASH_SOURCE[0]}"; exit 1; }
+[[ $# -ge 1 && "$1" != -* ]] || { sed -n '2,27p' "${BASH_SOURCE[0]}"; exit 1; }
 VERSAO="$1"; shift
 NOME="accessos-lora-${VERSAO}"
 DESCARREGAR=""
@@ -48,7 +53,16 @@ done
 ADAPTERS="${ADAPTERS_DIR:-./adapters}"
 [[ "$ADAPTERS" = /* ]] || ADAPTERS="${DEPLOY_DIR}/${ADAPTERS#./}"
 DIR_HOST="${ADAPTERS}/${VERSAO}"
-DIR_CONTAINER="/adapters/${VERSAO}"
+# Caminho que o processo do vLLM enxerga.
+if [[ "$MODO" == "nativo" ]]; then
+  DIR_VLLM="$DIR_HOST"
+  RECRIAR_CMD="${DEPLOY_DIR}/nativo/subir_vllm.sh --recriar"
+  DICA_LOGS="tail -n 100 ${ASSISTANT_DATA_DIR:-<ASSISTANT_DATA_DIR>}/logs/vllm.log"
+else
+  DIR_VLLM="/adapters/${VERSAO}"
+  RECRIAR_CMD="./scripts/subir.sh --recriar"
+  DICA_LOGS="docker compose -p ${COMPOSE_PROJECT} logs --tail 100 vllm"
+fi
 
 # 1. Validação local do adaptador contra as restrições do vLLM 0.34
 [[ -f "${DIR_HOST}/adapter_config.json" ]] || abortar "Não existe ${DIR_HOST}/adapter_config.json."
@@ -109,15 +123,15 @@ ok "Adaptador ${DIR_HOST} compatível com as restrições do vLLM."
 instrucoes_recriar() {
   cat <<EOF
 
-Para servir ${NOME} recriando só o serviço desta stack (o modelo base fica
-indisponível por alguns minutos durante a subida):
+Para servir ${NOME} recriando só o vLLM do assistente (modo ${MODO}; o modelo
+base fica indisponível por alguns minutos durante a subida):
 
   1. Edite deploy/.env:
        LORA_ADAPTER_VERSION=${VERSAO}
        LORA_NAME=${NOME}
-  2. Recrie (o preflight revalida o .env antes de tocar no Docker):
+  2. Recrie (o preflight revalida o .env antes de subir):
        cd ${DEPLOY_DIR}
-       ./scripts/subir.sh --recriar
+       ${RECRIAR_CMD}
        ./scripts/smoke_test.sh --modelo ${NOME}
 
 Rollback: volte LORA_ADAPTER_VERSION/LORA_NAME para os valores anteriores e
@@ -136,7 +150,7 @@ URL="$(vllm_url)"
 mapfile -t AUTH < <(curl_auth_args)
 curl -fsS --max-time 5 "${URL}/health" >/dev/null || abortar "vLLM não responde em ${URL}/health."
 
-corpo="$(python3 -I -c 'import json,sys; print(json.dumps({"lora_name": sys.argv[1], "lora_path": sys.argv[2]}))' "$NOME" "$DIR_CONTAINER")"
+corpo="$(python3 -I -c 'import json,sys; print(json.dumps({"lora_name": sys.argv[1], "lora_path": sys.argv[2]}))' "$NOME" "$DIR_VLLM")"
 info "POST /v1/load_lora_adapter ${corpo}"
 codigo="$(curl -sS -o /dev/stderr -w '%{http_code}' --max-time 300 "${AUTH[@]}" \
   -H 'Content-Type: application/json' -d "$corpo" "${URL}/v1/load_lora_adapter")" || true
@@ -144,10 +158,10 @@ echo >&2
 case "$codigo" in
   200) ok "Adaptador ${NOME} carregado." ;;
   404)
-    falha "Endpoint /v1/load_lora_adapter não existe neste container (a variável só vale após recriar o container)."
+    falha "Endpoint /v1/load_lora_adapter não existe neste vLLM (VLLM_ALLOW_RUNTIME_LORA_UPDATING só vale depois de recriar: ${RECRIAR_CMD})."
     instrucoes_recriar
     exit 1 ;;
-  *) abortar "Falha ao carregar ${NOME} (HTTP ${codigo}). Veja: docker compose -p ${COMPOSE_PROJECT} logs --tail 100 vllm" ;;
+  *) abortar "Falha ao carregar ${NOME} (HTTP ${codigo}). Veja: ${DICA_LOGS}" ;;
 esac
 
 if [[ -n "$DESCARREGAR" ]]; then
@@ -165,4 +179,4 @@ for m in json.load(sys.stdin)["data"]:
     print("[INFO] modelo: %-28s parent=%s" % (m["id"], m.get("parent")))
 '
 info "Teste: ./scripts/smoke_test.sh --modelo ${NOME}"
-aviso "Troca feita só em memória. Para persistir após reinício, atualize LORA_ADAPTER_VERSION=${VERSAO} e LORA_NAME=${NOME} no .env."
+aviso "Troca feita só em memória. Para persistir após reinício, atualize LORA_ADAPTER_VERSION=${VERSAO} e LORA_NAME=${NOME} no .env (e recrie: ${RECRIAR_CMD})."

@@ -10,6 +10,9 @@
 # - Só cria o que falta; o chown (sem -R) vale só para o que ESTE script criou.
 #   Usa sudo apenas quando o diretório pai não é gravável pelo usuário.
 #
+# Modo Docker. No modo nativo quem prepara o diretório (sem sudo, com todas as
+# subpastas de venvs/caches) é deploy/nativo/instalar.sh.
+#
 # Uso: ./scripts/preparar_dados.sh
 set -euo pipefail
 
@@ -17,8 +20,10 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 # shellcheck source=dados_comum.sh
 source "$(dirname "${BASH_SOURCE[0]}")/dados_comum.sh"
-exigir_comando docker
 carregar_env
+[[ "$(modo_execucao)" == "docker" ]] \
+  || abortar "MODO_EXECUCAO=nativo: o diretório de dados é preparado por deploy/nativo/instalar.sh (sem sudo)."
+exigir_comando docker
 validar_caminho_dados
 
 if [[ -e "$DADOS" && ! -d "$DADOS" ]]; then

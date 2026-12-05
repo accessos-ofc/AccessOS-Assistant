@@ -1,0 +1,6 @@
+# venv-ferramentas do modo nativo (deploy/nativo/instalar.sh). Lock: ferramentas.lock.txt (gerar_locks.sh).
+# Só é instalado quando o host NÃO tem compilador C utilizável (gcc/clang + libc6-dev):
+# o Triton (vLLM, Unsloth, FLA) compila o lançador CUDA na primeira execução e,
+# sem sudo, não dá para instalar o gcc. O pacote ziglang traz o "zig cc" (clang +
+# cabeçalhos da glibc) inteiro dentro do wheel, sem dependências.
+ziglang==0.16.0

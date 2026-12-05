@@ -6,13 +6,19 @@
 # runtime runc + NVIDIA_VISIBLE_DEVICES=void, CPU fixada no NUMA1.
 # É o único passo que acessa a internet; o serviço roda com HF_HUB_OFFLINE=1.
 #
+# No modo nativo (MODO_EXECUCAO=nativo, padrão) delega para nativo/baixar_modelo.sh,
+# que usa o huggingface_hub do venv-vllm (sem Docker).
+#
 # Uso: ./scripts/download_model.sh
 set -euo pipefail
 
 # shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-exigir_comando docker
 carregar_env
+if [[ "$(modo_execucao)" == "nativo" ]]; then
+  exec "${DEPLOY_DIR}/nativo/baixar_modelo.sh" "$@"
+fi
+exigir_comando docker
 
 e_placeholder "${ASSISTANT_DATA_DIR:-}" && abortar "Preencha ASSISTANT_DATA_DIR no .env."
 e_placeholder "${BASE_MODEL_ID:-}" && abortar "Preencha BASE_MODEL_ID no .env."

@@ -1,0 +1,25 @@
+# venv-treino do modo nativo (deploy/nativo/instalar.sh). Lock: treino.lock.txt (gerar_locks.sh).
+# Unsloth 2026.11.8 (20/11/2026; o mais novo com ~2 semanas de uso) suporta Qwen3.5 com
+# transformers v5 e restringe transformers<=5.17.0, trl<=1.15.0 e torch<2.15.0. Mesmo
+# torch 2.14.0 (CUDA 13.0) do venv-vllm. Kernels do Gated DeltaNet:
+# flash-linear-attention 0.6.1 (wheel pura Python/Triton, exige transformers>=5.6.2);
+# o transformers 5.17 usa o pacote "fla" se estiver instalado (senão cai no PyTorch puro).
+# causal-conv1d fica FORA do lock: no PyPI só há sdist (compilar exige nvcc, ausente no
+# host); é opcional (NATIVO_CAUSAL_CONV1D_WHL_URL no .env).
+# Fontes (dez/2026): https://pypi.org/project/unsloth/2026.11.8/ ;
+# https://unsloth.ai/docs/de/modelle/qwen3.5/fine-tune (transformers v5 obrigatório;
+# LoRA BF16 do 9B ~22 GB) ; https://pypi.org/project/flash-linear-attention/0.6.1/ ;
+# https://pypi.org/project/causal-conv1d/1.7.0/ (só sdist).
+torch==2.14.0
+unsloth==2026.11.8
+unsloth_zoo==2026.11.8
+transformers==5.17.0
+trl==1.15.0
+peft==0.22.0
+flash-linear-attention==0.6.1
+bitsandbytes==0.50.2
+accelerate
+datasets
+pyyaml
+safetensors
+huggingface_hub

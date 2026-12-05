@@ -1,4 +1,6 @@
 # shellcheck shell=bash
+# Variáveis definidas aqui são lidas por quem carrega este arquivo.
+# shellcheck disable=SC2034
 # Funções comuns dos scripts de deploy do AccessOS Assistant.
 # Uso: source "$(dirname "$0")/lib.sh" (nunca executar diretamente).
 #
@@ -70,6 +72,84 @@ e_placeholder() {
 
 exigir_comando() {
   command -v "$1" >/dev/null 2>&1 || abortar "Comando '$1' não encontrado no host. ${2:-}"
+}
+
+# Modo de execução lido do .env (MODO_EXECUCAO): "nativo" (padrão; vLLM e treino
+# em venvs dentro de ASSISTANT_DATA_DIR, sem Docker, ver deploy/nativo/) ou
+# "docker" (alternativa: docker-compose.yml e training/run_train.sh).
+modo_execucao() {
+  local m="${MODO_EXECUCAO:-nativo}"
+  case "$m" in
+    nativo|docker) printf '%s' "$m" ;;
+    *) abortar "MODO_EXECUCAO='${m}' inválido no .env (use nativo ou docker)." ;;
+  esac
+}
+
+# Arquivo de PID do vLLM nativo (deploy/nativo/subir_vllm.sh).
+vllm_pid_nativo_arquivo() {
+  printf '%s/run/vllm.pid' "${ASSISTANT_DATA_DIR:-/nao-definido}"
+}
+
+# Confere que o PID $1 é um processo nosso, iniciado com a marca de papel $2
+# (ACCESSOS_ASSISTANT_PAPEL no ambiente do processo, gravada por lancar_segundo_plano).
+# Um PID que só passa no "kill -0" pode ser outro processo que reaproveitou o
+# número depois de um reboot: sem a marca, não é nosso.
+pid_e_nosso() {
+  local pid="$1" papel="$2"
+  [[ "$pid" =~ ^[0-9]+$ ]] && (( pid > 1 )) || return 1
+  [[ -r "/proc/${pid}/environ" ]] || return 1
+  [[ "$(stat -c %u "/proc/${pid}" 2>/dev/null)" == "$(id -u)" ]] || return 1
+  tr '\0' '\n' < "/proc/${pid}/environ" 2>/dev/null | grep -qx "ACCESSOS_ASSISTANT_PAPEL=${papel}"
+}
+
+# Verdadeiro se o processo nativo do papel $1 (vllm, treino) registrado em
+# ASSISTANT_DATA_DIR/run/<papel>.pid está vivo E é nosso (marca de papel).
+# PID vivo sem a marca = arquivo velho (ex.: de antes de um reboot): o arquivo é
+# apagado com uma mensagem e a função responde "não está rodando".
+nativo_vivo() {
+  local papel="$1" arq pid
+  arq="${ASSISTANT_DATA_DIR:-/nao-definido}/run/${papel}.pid"
+  [[ -f "$arq" ]] || return 1
+  pid="$(tr -dc '0-9' < "$arq")"
+  [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null || return 1
+  pid_e_nosso "$pid" "$papel" && return 0
+  info "PID ${pid} de ${arq} está vivo, mas não é o ${papel} do assistente (PID reaproveitado, ex.: depois de um reboot). Arquivo velho apagado." >&2
+  rm -f -- "$arq" 2>/dev/null || true
+  return 1
+}
+
+# Verdadeiro se o vLLM nativo registrado no arquivo de PID está vivo (e é nosso).
+vllm_nativo_vivo() { nativo_vivo vllm; }
+
+# Verdadeiro se o treino nativo registrado em run/treino.pid está vivo (e é nosso).
+treino_nativo_vivo() { nativo_vivo treino; }
+
+# Compilador C que o Triton vai usar no modo nativo (mesma ordem de
+# triton/runtime/build.py::_find_compiler): $CC; senão o "zig cc" instalado por
+# deploy/nativo/instalar.sh quando o host não tem compilador utilizável
+# (marcador ferramentas/usar-zig-cc); senão gcc; senão clang. Imprime o caminho.
+compilador_c_nativo() {
+  local f="${ASSISTANT_DATA_DIR:-/nao-definido}/ferramentas"
+  if [[ -n "${CC:-}" ]]; then printf '%s' "$CC"; return 0; fi
+  if [[ -f "${f}/usar-zig-cc" && -x "${f}/bin/zig-cc" ]]; then printf '%s' "${f}/bin/zig-cc"; return 0; fi
+  command -v gcc 2>/dev/null || command -v clang 2>/dev/null || return 1
+}
+
+# Compila de verdade uma biblioteca compartilhada de teste com o compilador $1,
+# com as mesmas opções do Triton (-O3 -shared -fPIC -Wno-psabi) e cabeçalhos da
+# libc que o driver.c do Triton usa. Arquivos temporários num diretório novo
+# dentro de $2 (o tmp/ do disco de dados), apagado no fim. Em falha, as últimas
+# linhas do compilador ficam em TESTE_CC_SAIDA.
+testar_compilador_c() {
+  local cc="$1" base="$2" d rc
+  TESTE_CC_SAIDA=""
+  d="$(mktemp -d "${base}/teste-cc.XXXXXX" 2>/dev/null)" || { TESTE_CC_SAIDA="não deu para criar diretório temporário em ${base}"; return 1; }
+  printf '#include <stdlib.h>\n#include <stdbool.h>\n#include <dlfcn.h>\nint accessos_teste(void) { return dlopen("libc.so.6", RTLD_NOW) != NULL ? 0 : 1; }\n' > "${d}/t.c"
+  TMPDIR="$d" "$cc" "${d}/t.c" -O3 -shared -fPIC -Wno-psabi -o "${d}/t.so" > "${d}/saida.txt" 2>&1
+  rc=$?
+  (( rc == 0 )) && [[ -s "${d}/t.so" ]] || { rc=1; TESTE_CC_SAIDA="$(tail -n 5 "${d}/saida.txt" 2>/dev/null)"; }
+  rm -rf -- "$d"
+  return "$rc"
 }
 
 # URL base do vLLM publicada no host (sempre 127.0.0.1).

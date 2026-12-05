@@ -101,9 +101,10 @@ services:
       - type: bind
         source: ${ASSISTANT_DATA_DIR}/cache/vllm
         target: /root/.cache/vllm
+      # entrypoint.sh + argumentos.sh (montagem de argumentos comum ao modo nativo).
       - type: bind
-        source: ./vllm/entrypoint.sh
-        target: /opt/accessos/entrypoint.sh
+        source: ./vllm
+        target: /opt/accessos
         read_only: true
 
     # Só no loopback do host. Dentro da rede do projeto o vLLM escuta em 0.0.0.0.
