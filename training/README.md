@@ -134,7 +134,7 @@ Formato de cada linha: `{"tools": [...], "messages": [...], "meta": {...}}`.
 | --- | --- |
 | simples | uma ferramenta por pergunta; todas as 11 ferramentas e seus modos (`lista`/`resumo`/`metricas`); filtros por severidade, status (alarmes, ocorrências, triagem de câmera), origem, `apenas_cadastrados`, `velocidade_max_kmh`, motivo, unidade, `tipo_sujeito`, `agrupar_por=dispositivo`; "os N mais recentes" (`limite` + `truncado=true`) em todas as ferramentas de lista; situação do cadastro (ativo/bloqueado/inativo); `resolver_entidade` de unidade e de veículo (placa parcial) |
 | cadeia | `resolver_entidade` → `contar_passagens`/`ultima_passagem`/`buscar_passagens`; local/dispositivo/câmera/site resolvidos antes; placa × acesso (`observacoes_lpr` + `buscar_passagens`, em paralelo ou em sequência); `veiculo_por_placa` + `ultima_passagem`; ocorrência → alarmes + eventos de câmera em ±15 min; **outro site**: `resolver_entidade(site)` e a ferramenta final com `site_id` (passagens, última passagem, LPR, veículo, câmera, alarmes, ocorrências, livro, visitas), às vezes com `resolver_entidade(pessoa/local/camera, site_id)` dentro do outro site |
-| multi_turno | conversas de 2 a 4 turnos em que cada continuação muda uma coisa e herda o resto (entidade já resolvida, período, local, filtros): lista→contagem→última passagem ("e quando ela passou por último?", "e a última entrada liberada?" com `apenas_concedidas`), novo local ("desse total, quantas na Garagem?" → `resolver_entidade` + `local_id`), novo período ("hoje"/"ontem" na continuação substituem o período anterior, inclusive o padrão de 24 h), concedido/negado, motivo, `tipo_sujeito`, `agrupar_por` ("agrupa por motivo" mantém `concedido=false`), placa → cadastro/LPR; alarmes, câmeras, ocorrências, livro, LPR e visitas com troca de período, de filtro ou "no geral" (sem filtro); detalhe que já veio no resultado anterior respondido sem nova chamada (convidados que já entraram, tempo médio de resolução, cadastro do veículo); "e no outro site?" com `site_id`. Os números das continuações são coerentes com os turnos anteriores |
+| multi_turno | conversas de 2 a 4 turnos em que cada continuação muda uma coisa e herda o resto (entidade já resolvida, período, local, filtros): lista→contagem→última passagem ("e quando ela passou por último?", "e a última entrada liberada?" com `apenas_concedidas`), novo local ("desse total, quantas na Garagem?" → `resolver_entidade` + `local_id`), novo período ("hoje"/"ontem" na continuação substituem o período anterior, inclusive o padrão de 24 h), concedido/negado, motivo, `tipo_sujeito`, `agrupar_por` ("agrupa por motivo" mantém `concedido=false`), placa → cadastro/LPR; alarmes, câmeras, ocorrências, livro, LPR e visitas com troca de período, de filtro ou "no geral" (sem filtro); em alarmes e câmeras, filtro de outra dimensão restringe o anterior ("os da Bravas" → "e só os encerrados?" mantém `origem` e soma `status`); depois de uma lista completa, "desse total, quantas na Garagem?" e "agrupa por motivo" batem com os itens já mostrados; detalhe que já veio no resultado anterior respondido sem nova chamada (convidados que já entraram, tempo médio de resolução, cadastro do veículo); "e no outro site?" com `site_id`. Os números das continuações são coerentes com os turnos anteriores |
 | ambiguidade | duas a quatro pessoas com o mesmo prenome ou o mesmo nome completo: o modelo pede esclarecimento com o `detalhe`; em 65% dos casos o usuário escolhe e a consulta segue. Também cobre local ambíguo, entidade não encontrada, pergunta sobre "a placa"/"o carro" sem dizer qual (pergunta a placa, sem consultar) e referência ambígua ao histórico (duas ou mais pessoas/placas no turno anterior: pergunta qual e, escolhida, consulta com o id/placa já conhecido) |
 | resultado vazio | `total=0`: o modelo diz que não encontrou registro, sem concluir que o fato não aconteceu (~14% dos exemplos) |
 | erro_ferramenta | `SEM_PERMISSAO`, `MODULO_DESABILITADO`, `TEMPO_ESGOTADO`, `INDISPONIVEL` em 10 ferramentas: o modelo explica em uma frase e não contorna. `PERIODO_MUITO_LONGO` só com período acima de 92 dias ("no último ano", "nos últimos 6 meses"); `PARAMETRO_INVALIDO` (datas invertidas) seguido de nova chamada corrigida; `ENTIDADE_NAO_ENCONTRADA` depois do `resolver_entidade` |
@@ -155,6 +155,11 @@ isso que vai em `termo`.
 variações reserva cerca de 15% das frases só para a validação. `stats.json`
 lista `vazamento_entre_splits` (precisa ficar vazio) e as chaves compartilhadas
 por terem poucas frases (hoje, nenhuma).
+
+**Teto de tamanho:** `checar()` rejeita (e o gerador sorteia de novo) exemplos com
+mais de 9.000 caracteres fora do system e das tools (`TAMANHO_MAXIMO`, a mesma
+medida de `caracteres` em `stats.json`), para nenhum passar de `max_seq_length`
+com o prefixo fixo. Também rejeita chamada com `inicio == fim` (período vazio).
 
 ### Convenções de data (o modelo aprende exatamente isto)
 
@@ -178,6 +183,9 @@ preencher o prompt neste mesmo formato.**
 | nos últimos N dias | agora − N×24 h | agora |
 | ontem à noite | ontem 18:00:00 | ontem 23:59:59 |
 | nesta madrugada | hoje 00:00:00 | hoje 06:00:00 |
+| esta noite, noite passada (antes das 18h) | ontem 18:00–20:00 | hoje 06:00 (ou agora, se ainda é madrugada) |
+| esta noite (a partir das 18h) | hoje 18:00–20:00 (nunca depois de agora) | agora |
+| desde o início do plantão | início do turno (`resumo_turno` com `limite=1` antes) | agora |
 | hoje de manhã | hoje 06:00:00 | hoje 12:00:00 |
 | desde as 14h | hoje 14:00:00 | agora |
 | sem período | omitido (o backend usa as últimas 24 h e o modelo diz isso) | omitido |

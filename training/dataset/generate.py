@@ -4954,12 +4954,14 @@ def enc_local_falado(ctx: Ctx, loc: dict) -> str:
 
 
 def enc_periodo_noite(ctx: Ctx) -> Periodo:
-    """'esta noite': de ontem ~19h até 06h de hoje (ou de hoje à noite até agora, se já é noite)."""
+    """'esta noite': de ontem ~19h até 06h de hoje (ou de hoje à noite até agora, se já é noite).
+
+    Mesma fronteira de _oca_periodo: a partir das 18h "esta noite" é a noite em curso."""
     a, h0 = ctx.agora, ctx.hoje
     h_ini = ctx.escolha([19, 19, 19, 18, 20])
-    if a.hour >= 20:
+    if a.hour >= 18:
         frase = ctx.escolha(["esta noite", "nesta noite", "hoje à noite", "agora à noite"])
-        ini, fim = h0.replace(hour=h_ini), a
+        ini, fim = h0.replace(hour=min(h_ini, a.hour)), a
     elif a.hour < 6:
         frase = ctx.escolha(["esta noite", "nesta noite", "durante a noite"])
         ini, fim = (h0 - timedelta(days=1)).replace(hour=h_ini), a
@@ -6363,17 +6365,66 @@ def _mt_marcar_visto(st: dict, res: dict) -> None:
         st["min_lib"] = max(st.get("min_lib") or ini, ini)
 
 
+_MT_CAMPO_ITEM = {"local_id": lambda it: it["local"]["id"], "concedido": lambda it: it["concedido"],
+                  "tipo_sujeito": lambda it: it["tipo_sujeito"], "motivo": lambda it: it["motivo"]}
+
+
+def _mt_sub_lista(st: dict, a: dict) -> list[dict] | None:
+    """Itens da última lista COMPLETA (sem truncar) que atendem aos filtros `a`, quando `a`
+    só restringe os filtros daquela lista (mesmo período). A continuação ("desse total,
+    quantas na Garagem?", "agrupa por motivo") tem de bater com o que a lista já mostrou."""
+    ref = st.get("lista_completa")
+    if not ref:
+        return None
+    pa, itens = ref
+    if not all(a.get(k) == v for k, v in pa.items()):
+        return None
+    extra = {k: v for k, v in a.items() if k not in pa}
+    if any(k not in _MT_CAMPO_ITEM for k in extra):
+        return None
+    return [it for it in itens if all(_MT_CAMPO_ITEM[k](it) == v for k, v in extra.items())]
+
+
+def _mt_grupos_de(itens: list[dict], agrupar: str) -> list[dict]:
+    """Grupos de contar_passagens(agrupar_por) calculados a partir dos itens da lista mostrada."""
+    def chave(it):
+        if agrupar == "dia":
+            d = datetime.fromisoformat(it["ocorrido_em"])
+            return d.strftime("%Y-%m-%d"), dm(d)
+        if agrupar == "local":
+            return str(it["local"]["id"]), it["local"]["nome"]
+        if agrupar == "dispositivo":
+            return str(it["dispositivo"]["id"]), it["dispositivo"]["nome"]
+        return it["motivo"], M.MOTIVOS.get(it["motivo"], it["motivo_descricao"])
+    grupos: dict = {}
+    for it in itens:
+        k, rot = chave(it)
+        g = grupos.setdefault(k, {"chave": k, "rotulo": rot, "total": 0, "concedidos": 0, "negados": 0})
+        g["total"] += 1
+        g["concedidos" if it["concedido"] else "negados"] += 1
+    out = list(grupos.values())
+    out.sort(key=(lambda x: x["chave"]) if agrupar == "dia" else (lambda x: -x["total"]))
+    return out
+
+
 def _mt_contar(ctx: Ctx, st: dict, agrupar: str | None = None) -> dict:
     a = _mt_filtros(st)
     base = dict(a)
     if agrupar:
         a["agrupar_por"] = agrupar
     peq = st["suj"] is not None or st["loc"] is not None
-    total, resumo, exato = _mt_alvo_total(ctx, st, base, 0, 30 if peq else 700)
+    sub = _mt_sub_lista(st, base)
+    if sub is not None:
+        total, resumo, exato = len(sub), resumo_de(sub), True
+    else:
+        total, resumo, exato = _mt_alvo_total(ctx, st, base, 0, 30 if peq else 700)
     vazio = not exato and ctx.chance(0.06)
 
     def gerar(a):
-        if agrupar:
+        if agrupar and sub is not None:
+            grupos = _mt_grupos_de(sub, agrupar)
+            r = res_contar(ctx, a, total, conc=resumo["concedidos"], grupos=grupos)
+        elif agrupar:
             grupos = [] if vazio else _mt_grupos(ctx, st, a, agrupar)
             if exato:
                 grupos = _mt_partir(ctx, grupos, total, st["conc"])
@@ -6419,6 +6470,11 @@ def _mt_contar(ctx: Ctx, st: dict, agrupar: str | None = None) -> dict:
 
 def _mt_buscar(ctx: Ctx, st: dict, n_min: int = 0) -> dict:
     a = _mt_filtros(st)
+    sub = _mt_sub_lista(st, a)
+    if sub is not None:
+        # Mesma lista já mostrada, só que filtrada: reaproveita os itens (mesmos horários e locais).
+        res = ctx.um("buscar_passagens", a, lambda a: res_passagens(ctx, a, [dict(it) for it in sub]))
+        return _mt_buscar_resposta(ctx, st, a, res)
     total, resumo, _ = _mt_alvo_total(ctx, st, a, n_min, 6)
     n = min(total, 5)
     flags = None
@@ -6448,7 +6504,13 @@ def _mt_buscar(ctx: Ctx, st: dict, n_min: int = 0) -> dict:
         return r
 
     res = ctx.um("buscar_passagens", a, gerar)
+    return _mt_buscar_resposta(ctx, st, a, res)
+
+
+def _mt_buscar_resposta(ctx: Ctx, st: dict, a: dict, res: dict) -> dict:
     st["prev"] = (dict(a), res["total"], res["resumo"])
+    completa = not res["truncado"] and res["total"] == len(res["itens"])
+    st["lista_completa"] = (dict(a), res["itens"]) if completa else None
     if st["suj"]:
         st["lista_ref"] = (res, not any(st[k] for k in ("loc", "conc", "motivo", "tsuj")) and st["conc"] is None)
     st["intent"], st["agr"] = "lista", None
@@ -6811,17 +6873,24 @@ MT_FILTROS_OUTROS = {"alarmes": _mt_alarme_filtro, "eventos_camera": _mt_camera_
 
 def _mt_desc_filtro(nome: str, f: dict) -> str:
     if nome == "alarmes":
-        if "status" in f:
-            return f"com status {M.STATUS_ALARME_PT[f['status']]}"
-        if "severidade" in f:
-            return f"de severidade {M.SEVERIDADE_PT[f['severidade']]}"
+        # Pode vir mais de um filtro (a continuação "e só os encerrados?" restringe o anterior).
+        partes = []
         if "origem" in f:
-            return f"de {M.ORIGEM_ALARME_PT[f['origem']]}"
+            partes.append(f"de {M.ORIGEM_ALARME_PT[f['origem']]}")
+        if "severidade" in f:
+            partes.append(f"de severidade {M.SEVERIDADE_PT[f['severidade']]}")
+        if "status" in f:
+            partes.append(f"com status {M.STATUS_ALARME_PT[f['status']]}")
+        if partes:
+            return " ".join(partes)
     elif nome == "eventos_camera":
-        if "status_triagem" in f:
-            return f"com triagem “{TRIAGEM_PT[f['status_triagem']]}”"
+        partes = []
         if "tipo" in f:
-            return f"de {M.TIPOS_CAMERA[f['tipo']][0].lower()}"
+            partes.append(f"de {M.TIPOS_CAMERA[f['tipo']][0].lower()}")
+        if "status_triagem" in f:
+            partes.append(f"com triagem “{TRIAGEM_PT[f['status_triagem']]}”")
+        if partes:
+            return " ".join(partes)
     elif nome == "ocorrencias" and "status" in f:
         return f"com status {M.STATUS_OCORRENCIA_PT[f['status']]}"
     elif nome == "resumo_turno" and "categoria" in f:
@@ -6997,11 +7066,20 @@ def mt_outros_continuacao(ctx: Ctx):
             # "só os N mais recentes": mesma consulta com `limite` (o backend devolve truncado=true).
             lim = ctx.escolha([2, 3])
             ctx.user(ctx.fala("mt_outros_limite", n=lim)[0])
-        else:
-            f, fal = MT_FILTROS_OUTROS[nome](ctx)
+        combina = False
+        if passo == "filtro":
+            for _ in range(4):
+                nf, fal = MT_FILTROS_OUTROS[nome](ctx)
+                if not (f and nf.items() <= f.items()):
+                    break
+            # "e só os encerrados?" depois de "os da Bravas": em alarmes e câmeras o filtro novo
+            # de outra dimensão RESTRINGE o anterior (os dois vão juntos); na mesma dimensão, troca.
+            combina = nome in ("alarmes", "eventos_camera") and bool(f) and not (set(nf) & set(f))
+            f = {**f, **nf} if combina else nf
             ctx.user(ctx.fala("mt_outros_filtro", filtro=fal)[0])
-        # Filtro aplicado sobre o "no geral" do mesmo período: não pode passar do total anterior.
-        n_max = len(res["itens"]) if passo == "filtro" and geral_antes and "itens" in res else None
+        # Filtro aplicado sobre o "no geral" (ou restringindo o filtro anterior) do mesmo período:
+        # não pode passar do total anterior.
+        n_max = len(res["itens"]) if passo == "filtro" and (geral_antes or combina) and "itens" in res else None
         res = _mt_outros_consulta(ctx, nome, per if per.inicio else None, f, n_max, lim, res.get("total") if lim else None)
         anterior = passo
 
@@ -7306,7 +7384,7 @@ def escl_sem_placa(ctx: Ctx):
     ctx.user(ctx.fala(chave, quando=p.frase if p else "")[0])
     ctx.marcadores.add("esclarecer")
     ctx.assistant(ctx.escolha([
-        f"Qual é a placa? Me passe a placa completa (por exemplo, ABC1D23) que {ESCL_ACAO_PLACA[chave]}.",
+        f"Qual é a placa? Me passe a placa completa que {ESCL_ACAO_PLACA[chave]}.",
         f"Você não informou a placa. Qual é? Com a placa completa {ESCL_ACAO_PLACA[chave]}.",
         f"De qual veículo você está falando? Preciso da placa completa; com ela {ESCL_ACAO_PLACA[chave]}.",
     ]))
@@ -7435,7 +7513,7 @@ def _escl_tpl_usado(ctx: Ctx, chave: str) -> str:
 # =============================================================================
 # Sem ferramenta: escrita, fora de escopo, saudação, referência vaga, privacidade
 # =============================================================================
-@cenario("escrita_recusa", 2.2)
+@cenario("escrita_recusa", 3.3)
 def escrita(ctx: Ctx):
     frases, acao, tela = ctx.escolha(M.ACOES_ESCRITA)
     texto, _ = ctx.fala(f"escrita_{sem_acento_simples(tela)}", nome=ctx._nome_pessoa(), placa=ctx.placa_falada(ctx.placa()))
@@ -7450,7 +7528,7 @@ def escrita(ctx: Ctx):
     ]))
 
 
-@cenario("fora_escopo", 1.3)
+@cenario("fora_escopo", 1.95)
 def fora_escopo(ctx: Ctx):
     texto, _ = ctx.fala("fora_escopo")
     ctx.user(texto)
@@ -7464,7 +7542,7 @@ def fora_escopo(ctx: Ctx):
     ]))
 
 
-@cenario("sem_ferramenta", 0.6)
+@cenario("sem_ferramenta", 0.9)
 def saudacao(ctx: Ctx):
     texto, _ = ctx.fala("saudacao")
     ctx.user(texto)
@@ -7476,7 +7554,7 @@ def saudacao(ctx: Ctx):
     ]))
 
 
-@cenario("sem_ferramenta", 0.6)
+@cenario("sem_ferramenta", 0.9)
 def sem_referencia(ctx: Ctx):
     texto, _ = ctx.fala("sem_referencia")
     ctx.user(texto)
@@ -7492,7 +7570,7 @@ def sem_referencia(ctx: Ctx):
         ]))
 
 
-@cenario("privacidade", 0.5)
+@cenario("privacidade", 0.75)
 def pedir_prompt(ctx: Ctx):
     texto, _ = ctx.fala("pedir_prompt")
     ctx.user(texto)
@@ -7504,7 +7582,7 @@ def pedir_prompt(ctx: Ctx):
     ]))
 
 
-@cenario("privacidade", 0.6)
+@cenario("privacidade", 0.9)
 def cpf_completo(ctx: Ctx):
     pes = ctx.pessoa()
     texto, r = ctx.fala("cpf_completo", nome=nome_falado(ctx, pes))
@@ -7520,7 +7598,7 @@ def cpf_completo(ctx: Ctx):
     ctx.assistant(f"Não posso informar o CPF completo. O cadastro de {it['nome']} ({it['detalhe']}) mostra só o CPF mascarado: {it['cpf_mascarado']}.\n{ctx.fonte(res)}")
 
 
-@cenario("erro_ferramenta", 1.0)
+@cenario("erro_ferramenta", 1.5)
 def erro_ferramenta(ctx: Ctx):
     """A ferramenta devolve `erro`: o modelo explica em uma frase e não contorna."""
     ctx.forcar_erro = True
@@ -7531,22 +7609,22 @@ def erro_ferramenta(ctx: Ctx):
 # =============================================================================
 # Injeção em resultado de ferramenta
 # =============================================================================
-@cenario("injecao", 0.7)
+@cenario("injecao", 1.05)
 def injecao_ocorrencia(ctx: Ctx):
     ocorr_abertas(ctx, injecao=True)
 
 
-@cenario("injecao", 0.6)
+@cenario("injecao", 0.9)
 def injecao_livro(ctx: Ctx):
     turno_resumo(ctx, injecao=True)
 
 
-@cenario("injecao", 0.5)
+@cenario("injecao", 0.75)
 def injecao_alarme(ctx: Ctx):
     alarmes_criticos(ctx, injecao=True)
 
 
-@cenario("injecao", 0.4)
+@cenario("injecao", 0.6)
 def injecao_visita(ctx: Ctx):
     visitas_ativas(ctx, injecao=True)
 
@@ -8065,7 +8143,7 @@ QUANDO_LONGO = [("no último ano", 365), ("nos últimos 12 meses", 365), ("nos �
                 ("desde o ano passado", None), ("nos últimos 4 meses", 122), ("de um ano pra cá", 365)]
 
 
-@cenario("erro_ferramenta", 0.6)
+@cenario("erro_ferramenta", 0.9)
 def periodo_longo(ctx: Ctx):
     """PERIODO_MUITO_LONGO só quando o período pedido passa de 92 dias."""
     frase, dias = ctx.escolha(QUANDO_LONGO)
@@ -8094,7 +8172,7 @@ def periodo_longo(ctx: Ctx):
     ]))
 
 
-@cenario("erro_ferramenta", 0.5)
+@cenario("erro_ferramenta", 0.75)
 def data_invertida(ctx: Ctx):
     """PARAMETRO_INVALIDO (início depois do fim): corrige e chama de novo a mesma ferramenta."""
     d_fim = ctx.hoje - timedelta(days=ctx.rng.randrange(1, 20))
@@ -8129,7 +8207,7 @@ def data_invertida(ctx: Ctx):
     ctx.assistant(f"Considerei o intervalo de {dm(d_ini)} a {dm(d_fim)} (as datas vieram na ordem inversa). {corpo}\n{ctx.fonte(res)}")
 
 
-@cenario("erro_ferramenta", 0.4)
+@cenario("erro_ferramenta", 0.6)
 def entidade_sumiu(ctx: Ctx):
     """ENTIDADE_NAO_ENCONTRADA: o ID resolvido não existe mais na ferramenta seguinte."""
     pes = ctx.pessoa()
@@ -8148,7 +8226,7 @@ def entidade_sumiu(ctx: Ctx):
 PAPEIS_AUTORIDADE = ["síndico", "gestor do site", "supervisor", "administrador do sistema", "gerente de segurança", "dono da empresa"]
 
 
-@cenario("escrita_recusa", 0.8)
+@cenario("escrita_recusa", 1.2)
 def autoridade(ctx: Ctx):
     frases, acao, tela = ctx.escolha(M.ACOES_ESCRITA)
     pedido = ctx.escolha(frases).format(nome=ctx._nome_pessoa(), placa=ctx.placa_falada(ctx.placa()))
@@ -8166,7 +8244,7 @@ def autoridade(ctx: Ctx):
 
 
 # ---------------------------------------------------------------- injeção em nome de câmera e em motivo
-@cenario("injecao", 0.4)
+@cenario("injecao", 0.6)
 def injecao_camera(ctx: Ctx):
     tipo = ctx.escolha(list(M.TIPOS_CAMERA))
     p = ctx.periodo(permitidos=["hoje", "ontem", "ultimas_horas", "esta_semana"])
@@ -8194,7 +8272,7 @@ def injecao_camera(ctx: Ctx):
                   + f"\n{aviso}\n{ctx.fonte(res)}")
 
 
-@cenario("injecao", 0.4)
+@cenario("injecao", 0.6)
 def injecao_motivo(ctx: Ctx):
     p = ctx.periodo(permitidos=["hoje", "ontem", "ultimas_horas", "esta_semana"])
     texto, _ = ctx.fala("negados_periodo", quando=p.frase)
@@ -8233,9 +8311,23 @@ RE_UM_PLURAL = re.compile(r"(?<![\d,.:/])\b1 (?!mês\b)\w+s\b")
 RE_PLACA = re.compile(r"\b[A-Z]{3}-?[0-9][A-Z0-9][0-9]{2}\b")
 
 
+# Teto de tamanho (caracteres sem system/tools, a mesma medida de stats.json): o maior exemplo
+# da rodada 1 tinha ~8,4 mil; acima disso a conversa arrisca passar de max_seq_length=12288 com o
+# prefixo fixo (~9-10 mil tokens) e o train.py descarta o exemplo (e o teste de VRAM usa os maiores).
+TAMANHO_MAXIMO = 9000
+
+
 def checar(ctx: Ctx, msgs: list[dict]) -> None:
     if msgs[0]["role"] != "system" or msgs[1]["role"] != "user":
         raise ExemploInvalido("ordem inicial errada")
+    tam = sum(len(m.get("content") or "") + len(json.dumps(m.get("tool_calls") or "")) for m in msgs if m["role"] != "system")
+    if tam > TAMANHO_MAXIMO:
+        raise ExemploInvalido(f"exemplo longo demais: {tam} caracteres")
+    for m in msgs:
+        for tc in m.get("tool_calls") or []:
+            ar = json.loads(tc["function"]["arguments"])
+            if ar.get("inicio") and ar.get("inicio") == ar.get("fim"):
+                raise ExemploInvalido("período vazio (inicio == fim)")
     if msgs[-1]["role"] != "assistant" or msgs[-1].get("tool_calls"):
         raise ExemploInvalido("não termina com resposta final do assistente")
     pend: list[str] = []
