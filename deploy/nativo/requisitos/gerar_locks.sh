@@ -12,11 +12,11 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 UV="${UV:-uv}"
-for nome in vllm treino ferramentas; do
+for nome in vllm treino ferramentas agente; do
   "$UV" pip compile "${nome}.in" --no-config \
     --python-version 3.12 --python-platform x86_64-manylinux_2_28 \
     --index-url https://pypi.org/simple --generate-hashes \
     --custom-compile-command "deploy/nativo/requisitos/gerar_locks.sh" \
     -o "${nome}.lock.txt"
 done
-echo "Locks atualizados: vllm.lock.txt, treino.lock.txt e ferramentas.lock.txt. Revise o diff (versões de torch/vllm/unsloth) antes de versionar."
+echo "Locks atualizados: vllm.lock.txt, treino.lock.txt, ferramentas.lock.txt e agente.lock.txt. Revise o diff (versões de torch/vllm/unsloth) antes de versionar."

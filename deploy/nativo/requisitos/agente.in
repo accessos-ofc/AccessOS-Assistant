@@ -1,0 +1,6 @@
+# venv-agente do modo nativo (deploy/nativo/instalar.sh agente). Lock: agente.lock.txt (gerar_locks.sh).
+# O núcleo do agente (agent/accessos_agente) usa só a biblioteca padrão; este venv
+# traz só o cliente Socket.IO do transporte com o backend (docs/PROTOCOLO_AGENTE.md §8):
+# python-socketio 5.x com o extra asyncio_client (aiohttp). Sem torch, sem CUDA.
+# O mesmo venv roda o backend falso dos testes (python-socketio AsyncServer + aiohttp).
+python-socketio[asyncio_client]>=5.11,<6

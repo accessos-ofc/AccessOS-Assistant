@@ -1,0 +1,95 @@
+"""Configuração do agente, lida só de variáveis de ambiente (deploy/.env, fora do Git).
+
+Nomes de docs/PROTOCOLO_AGENTE.md §8. Nada de URL de produção, token, IP ou
+hostname no código: sem ASSISTANT_BACKEND_URL o agente não conecta em nada, e o
+vLLM padrão é o local (127.0.0.1).
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Mapping, Optional
+
+RAIZ_REPO = Path(__file__).resolve().parents[2]
+
+
+def _int(env: Mapping[str, str], chave: str, padrao: int, minimo: int = 1, maximo: Optional[int] = None) -> int:
+    bruto = (env.get(chave) or "").strip()
+    if not bruto:
+        return padrao
+    try:
+        v = int(bruto)
+    except ValueError:
+        raise ValueError(f"{chave}={bruto!r} não é inteiro")
+    if v < minimo or (maximo is not None and v > maximo):
+        raise ValueError(f"{chave}={v} fora de [{minimo}, {maximo if maximo is not None else '∞'}]")
+    return v
+
+
+def _float(env: Mapping[str, str], chave: str, padrao: float, minimo: float = 0.0) -> float:
+    bruto = (env.get(chave) or "").strip()
+    if not bruto:
+        return padrao
+    try:
+        v = float(bruto)
+    except ValueError:
+        raise ValueError(f"{chave}={bruto!r} não é número")
+    if v < minimo:
+        raise ValueError(f"{chave}={v} abaixo do mínimo {minimo}")
+    return v
+
+
+@dataclass(frozen=True)
+class Config:
+    # vLLM e modelo
+    vllm_url: str = "http://127.0.0.1:8000/v1"
+    vllm_chave: str = field(default="", repr=False)
+    modelo: str = "accessos-lora-v2"
+    shared_dir: Path = RAIZ_REPO / "shared"
+    max_passos: int = 6              # requisições ao modelo por pedido (§3.7.3)
+    max_tokens: int = 1024
+    temperatura: float = 0.0
+    timeout_conexao_s: float = 5.0   # abrir a conexão com o vLLM
+    timeout_ocioso_s: float = 60.0   # máximo sem receber nenhum byte do streaming
+    prazo_total_s: float = 90.0      # pedido inteiro; o backend manda prazo_em (90 s) e vale o menor
+    timeout_ferramenta_s: float = 20.0  # espera do tool:result (o backend já corta em 15 s)
+    max_turnos_historico: int = 6    # o backend já manda no máximo 3
+    max_resposta_chars: int = 4000   # limite de assistant:resposta (§3.6)
+    forcar_resposta_ultimo_passo: bool = False  # tool_choice="none" no último passo (fora do protocolo v1)
+    # Backend (Socket.IO)
+    backend_url: str = ""
+    agente_token: str = field(default="", repr=False)
+    tls_ca_file: str = ""
+    concorrencia: int = 4            # max_concorrencia do hello (1..16)
+    heartbeat_s: float = 10.0
+    saude_modelo_s: float = 30.0
+
+    @classmethod
+    def do_ambiente(cls, env: Optional[Mapping[str, str]] = None) -> "Config":
+        env = os.environ if env is None else env
+        porta = (env.get("VLLM_HOST_PORT") or "8000").strip()
+        url = (env.get("VLLM_BASE_URL") or f"http://127.0.0.1:{porta}/v1").rstrip("/")
+        modelo = (env.get("VLLM_MODEL") or env.get("LORA_NAME") or cls.modelo).strip()
+        shared = env.get("ASSISTANT_SHARED_DIR") or ""
+        shared_dir = Path(shared) if shared else RAIZ_REPO / "shared"
+        if not shared_dir.is_absolute():
+            shared_dir = (RAIZ_REPO / "agent" / shared_dir).resolve()
+        return cls(
+            vllm_url=url,
+            vllm_chave=(env.get("VLLM_API_KEY") or "").strip(),
+            modelo=modelo,
+            shared_dir=shared_dir,
+            max_passos=_int(env, "ASSISTANT_MAX_PASSOS", cls.max_passos, 1, 12),
+            max_tokens=_int(env, "ASSISTANT_MAX_TOKENS", cls.max_tokens, 16),
+            temperatura=_float(env, "ASSISTANT_TEMPERATURA", cls.temperatura),
+            timeout_conexao_s=_float(env, "ASSISTANT_VLLM_TIMEOUT_CONEXAO_S", cls.timeout_conexao_s, 0.1),
+            timeout_ocioso_s=_float(env, "ASSISTANT_VLLM_TIMEOUT_OCIOSO_S", cls.timeout_ocioso_s, 0.1),
+            prazo_total_s=_float(env, "ASSISTANT_PRAZO_PEDIDO_S", cls.prazo_total_s, 1.0),
+            timeout_ferramenta_s=_float(env, "ASSISTANT_ESPERA_FERRAMENTA_S", cls.timeout_ferramenta_s, 0.1),
+            backend_url=(env.get("ASSISTANT_BACKEND_URL") or "").strip().rstrip("/"),
+            agente_token=(env.get("ASSISTANT_AGENT_TOKEN") or "").strip(),
+            tls_ca_file=(env.get("ASSISTANT_TLS_CA_FILE") or "").strip(),
+            concorrencia=_int(env, "ASSISTANT_MAX_CONCORRENCIA", cls.concorrencia, 1, 16),
+        )

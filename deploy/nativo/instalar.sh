@@ -29,6 +29,7 @@
 #   deploy/nativo/instalar.sh vllm       # só o venv do vLLM
 #   deploy/nativo/instalar.sh treino     # só o venv do treino
 #   deploy/nativo/instalar.sh eval       # só o venv da avaliação (Python puro)
+#   deploy/nativo/instalar.sh agente     # só o venv do agente (cliente Socket.IO, sem GPU)
 #   deploy/nativo/instalar.sh --verificar   # não instala: só confere versões e espaço
 set -euo pipefail
 
@@ -38,10 +39,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/ambiente.sh"
 ALVO="${1:-tudo}"
 VERIFICAR=0
 case "$ALVO" in
-  tudo|vllm|treino|eval) ;;
+  tudo|vllm|treino|eval|agente) ;;
   --verificar) VERIFICAR=1; ALVO=tudo ;;
-  -h|--help) sed -n '2,26p' "${BASH_SOURCE[0]}"; exit 0 ;;
-  *) abortar "Alvo desconhecido '${ALVO}'. Use: tudo, vllm, treino, eval ou --verificar." ;;
+  -h|--help) sed -n '2,27p' "${BASH_SOURCE[0]}"; exit 0 ;;
+  *) abortar "Alvo desconhecido '${ALVO}'. Use: tudo, vllm, treino, eval, agente ou --verificar." ;;
 esac
 faz() { [[ "$ALVO" == "tudo" || "$ALVO" == "$1" ]]; }
 
@@ -328,6 +329,17 @@ if faz eval; then
     criar_venv "$VENV_EVAL"
     "${VENV_EVAL}/bin/python" -I -c 'import sys; print("[INFO] venv-eval:", sys.version.split()[0])'
     registrar_freeze "$VENV_EVAL"
+  fi
+fi
+
+if faz agente; then
+  echo; echo "-- venv-agente --"
+  # agent/: núcleo só com a biblioteca padrão; o venv traz o cliente Socket.IO (requisitos/agente.in).
+  criar_venv "$VENV_AGENTE"
+  instalar_lock "$VENV_AGENTE" "${REQUISITOS_DIR}/agente.lock.txt"
+  if (( ! VERIFICAR )); then
+    "${VENV_AGENTE}/bin/python" -I -c 'import socketio, aiohttp; print("[INFO] venv-agente: python-socketio", socketio.__version__ if hasattr(socketio, "__version__") else "?", "| aiohttp", aiohttp.__version__)'
+    registrar_freeze "$VENV_AGENTE"
   fi
 fi
 
