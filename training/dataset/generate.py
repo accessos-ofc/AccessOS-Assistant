@@ -2133,7 +2133,7 @@ def linhas_cam(ctx: Ctx, res: dict, n=5) -> str:
 def camera_tipo(ctx: Ctx):
     tipo = rodizio("camera_tipo", list(M.TIPOS_CAMERA))
     falado = ctx.escolha(M.TIPOS_CAMERA[tipo][1])
-    p = ctx.periodo(evitar=["mes_passado", "este_mes"])
+    p = _oca_periodo(ctx, 0.25, evitar=["mes_passado"])
     texto, _ = ctx.fala("camera_tipo", tipo_falado=falado, quando=p.frase)
     ctx.user(texto)
     vazio = ctx.chance(0.25)
@@ -2155,7 +2155,7 @@ def camera_tipo(ctx: Ctx):
     ctx.assistant(f"{plural(res['total'], 'evento', 'eventos')} de {rot.lower()}:\n{linhas_cam(ctx, res)}\n{ctx.fonte(res)}")
 
 
-@cenario("simples", 1.0)
+@cenario("simples", 1.1)
 def camera_resumo(ctx: Ctx):
     opc = [("na última semana", 7), ("nos últimos 7 dias", 7), ("nos últimos 3 dias", 3), ("nos últimos 15 dias", 15),
            ("no último mês", 30), ("hoje", 1), ("nos últimos 5 dias", 5), ("", None)]
@@ -2284,7 +2284,7 @@ def embutir(ctx: Ctx, legit: str | None, inj: str, max_len: int = 500) -> str:
     return inj[:max_len]
 
 
-@cenario("simples", 1.2)
+@cenario("simples", 1.3)
 def ocorr_abertas(ctx: Ctx, injecao: bool = False):
     texto, _ = ctx.fala("ocorr_abertas")
     ctx.user(texto)
@@ -2349,7 +2349,7 @@ def fmt_min(m: float | None) -> str:
     return f"{m} min" if m < 60 else f"{m // 60} h {m % 60:02d} min"
 
 
-@cenario("simples", 1.0)
+@cenario("simples", 0.8)
 def ocorr_metricas(ctx: Ctx):
     frase, j, _ = ctx.escolha(JANELAS)
     texto, _ = ctx.fala("ocorr_metricas", janela=frase)
@@ -2382,7 +2382,7 @@ def ocorr_metricas(ctx: Ctx):
     )
 
 
-@cenario("simples", 0.6)
+@cenario("simples", 0.8)
 def ocorr_minhas(ctx: Ctx):
     texto, _ = ctx.fala("ocorr_minhas")
     ctx.user(texto)
@@ -2477,7 +2477,7 @@ def alarmes_criticos(ctx: Ctx, injecao: bool = False):
     ctx.assistant(f"{txt}\n{ctx.fonte(res)}")
 
 
-@cenario("simples", 1.6)
+@cenario("simples", 1.8)
 def alarmes_origem(ctx: Ctx):
     origem = rodizio("alarmes_origem", list(M.ORIGEM_ALARME_FALADA))
     falado = ctx.escolha(M.ORIGEM_ALARME_FALADA[origem])
@@ -2541,7 +2541,7 @@ def alarmes_metricas(ctx: Ctx):
     )
 
 
-@cenario("simples", 0.6)
+@cenario("simples", 0.8)
 def alarmes_fila(ctx: Ctx):
     texto, _ = ctx.fala("alarmes_fila")
     ctx.user(texto)
@@ -2556,6 +2556,870 @@ def alarmes_fila(ctx: Ctx):
     if res["total"] == 0:
         return ctx.assistant(f"Sua fila não tem alarmes nas últimas 24 horas.\n{ctx.fonte(res)}")
     ctx.assistant(f"{plural(res['total'], 'alarme', 'alarmes')} na sua fila:\n{linhas_alarmes(ctx, res['itens'])}\n{ctx.fonte(res)}")
+
+
+# =============================================================================
+# Grupo "oca": modo/argumentos de ocorrências, câmeras e alarmes, períodos
+# noturnos e de plantão, agrupar_por e respostas que trazem exatamente o que
+# foi pedido (todos os itens relevantes, TAG, alertas, itens em andamento).
+# Templates e helpers deste bloco usam o prefixo oca_/_oca_.
+# =============================================================================
+T.update({
+    # ocorrencias(modo='metricas') -> abertas_agora (tudo que não está CLOSED)
+    "oca_ocorr_nao_encerradas": [
+        "quantas ocorrências seguem sem encerramento?",
+        "quantas ocorrências ainda estão pendentes de fechamento?",
+        "qual o número de ocorrências não fechadas agora?",
+        "quantas ocorrências continuam em aberto no momento, somando as em andamento?",
+        "tem quantas ocorrências sem encerrar?",
+        "me diz o total de ocorrências que ainda não fecharam",
+        "qual o saldo de ocorrências ainda sem fechamento?",
+        "quantos incidentes estão sem finalização agora?",
+        "qual a quantidade de ocorrências ativas, de qualquer status menos encerrada?",
+    ],
+    # ocorrencias(modo='metricas') -> fechadas_na_janela
+    "oca_ocorr_fechadas": [
+        "quantas ocorrências fecharam {janela}?",
+        "quantas ocorrências foram finalizadas {janela}?",
+        "número de ocorrências concluídas {janela}",
+        "{janela}, quantos incidentes chegaram ao fechamento?",
+        "quantas ocorrências a equipe conseguiu concluir {janela}?",
+        "me passa a contagem de ocorrências fechadas {janela}",
+    ],
+    # ocorrencias(modo='metricas') -> abertas_na_janela
+    "oca_ocorr_criadas": [
+        "qual o número de ocorrências criadas {janela}?",
+        "quantas ocorrências novas surgiram {janela}?",
+        "qual o volume de ocorrências abertas {janela}?",
+        "{janela}, quantos incidentes novos foram registrados ao todo?",
+        "me dá só o número de ocorrências registradas {janela}",
+    ],
+    # ocorrencias(modo='metricas') -> tempo_medio_resolucao_min
+    "oca_ocorr_tempo": [
+        "quanto tempo leva, em média, pra fechar uma ocorrência {janela}?",
+        "qual a média de tempo até encerrar as ocorrências {janela}?",
+        "{janela}, a resolução dos incidentes levou quanto tempo em média?",
+        "em média, quanto demorou a solução das ocorrências {janela}?",
+        "qual o prazo médio de resolução das ocorrências {janela}?",
+    ],
+    # eventos_camera(modo='lista', tipo=...) -> total
+    "oca_cam_contar_tipo": [
+        "quantos alertas de {tipo_falado} rolaram {quando}?",
+        "qual o total de eventos de {tipo_falado} {quando}?",
+        "{tipo_falado}: quantos disparos {quando}?",
+        "conta pra mim os eventos de {tipo_falado} {quando}",
+        "quantas vezes o analítico de {tipo_falado} disparou {quando}?",
+        "quantas detecções de {tipo_falado} as câmeras registraram {quando}?",
+        "quantos acionamentos de {tipo_falado} aconteceram {quando}?",
+        "deu quantos alertas de {tipo_falado} {quando}?",
+        "o analítico de {tipo_falado} pegou quantas vezes {quando}?",
+        "me fala o número de disparos de {tipo_falado} nas câmeras {quando}",
+    ],
+    # eventos_camera(tipo=..., status_triagem=...)
+    "oca_cam_tipo_triagem": [
+        "quais eventos de {tipo_falado} {triagem} {quando}?",
+        "tem {tipo_falado} {triagem} {quando}?",
+        "lista os alertas de {tipo_falado} {triagem} {quando}",
+        "me mostra as detecções de {tipo_falado} {triagem} {quando}",
+        "quantos disparos de {tipo_falado} {triagem} {quando}?",
+        "dos eventos de {tipo_falado} {quando}, quais estão {triagem}?",
+    ],
+    # alarmes(modo='lista') sem status -> itens com ativo=true
+    "oca_alarmes_ativos": [
+        "quais alarmes continuam ativos agora?",
+        "tem alarme rolando no momento?",
+        "quais alarmes ainda não foram resolvidos?",
+        "me lista os alarmes que estão abertos ou em atendimento",
+        "que alarmes estão pendentes agora?",
+        "algum alarme sem resolução neste instante?",
+        "quais alarmes ainda estão de pé?",
+        "a central está com algum alarme ativo agora?",
+        "qual a contagem de alarmes ativos agora? quais são?",
+        "a central tem alarme em aberto?",
+    ],
+    # alarmes(modo='lista', inicio/fim) -> total do período
+    "oca_alarmes_contar": [
+        "quantos alarmes a central recebeu {quando}?",
+        "qual o volume de alarmes {quando}?",
+        "quantos alarmes chegaram {quando}?",
+        "total de alarmes {quando}",
+        "deu quantos alarmes {quando}?",
+        "a central de alarmes registrou quantos alarmes {quando}?",
+        "me passa o número de alarmes {quando}",
+    ],
+    "oca_alarmes_ativos_filtro": [
+        "quais alarmes {filtro} continuam ativos agora?",
+        "tem alarme {filtro} ainda sem resolução?",
+        "algum alarme {filtro} em aberto no momento?",
+        "me lista os alarmes {filtro} que estão pendentes",
+        "quais alarmes {filtro} ainda estão de pé?",
+    ],
+    "oca_alarmes_contar_filtro": [
+        "quantos alarmes {filtro} {quando}?",
+        "qual o total de alarmes {filtro} {quando}?",
+        "conta os alarmes {filtro} {quando}",
+        "me passa o número de alarmes {filtro} {quando}",
+        "a central tem quantos alarmes {filtro} {quando}?",
+    ],
+    # resumo_turno (início do turno) -> ferramenta com inicio = início do turno
+    "oca_plantao_alarmes": [
+        "quantos alarmes chegaram {plantao}?",
+        "quais alarmes apareceram {plantao}?",
+        "teve alarme {plantao}?",
+        "me lista os alarmes {plantao}",
+        "{plantao}, quantos alarmes a central recebeu?",
+    ],
+    "oca_plantao_camera": [
+        "teve {tipo_falado} {plantao}?",
+        "quantos eventos de {tipo_falado} {plantao}?",
+        "as câmeras pegaram {tipo_falado} {plantao}?",
+        "algum alerta de {tipo_falado} {plantao}?",
+        "{plantao}, o analítico de {tipo_falado} disparou?",
+    ],
+    "oca_plantao_ocorr": [
+        "quais ocorrências foram abertas {plantao}?",
+        "teve ocorrência registrada {plantao}?",
+        "quantas ocorrências surgiram {plantao}?",
+        "lista as ocorrências criadas {plantao}",
+        "{plantao}, alguém abriu ocorrência?",
+    ],
+    # contar_passagens(agrupar_por='dia') -> número de dias com passagem
+    "oca_dias_placa": [
+        "o carro {placa} veio em quantos dias diferentes {quando}?",
+        "quantos dias distintos a placa {placa} teve passagem {quando}?",
+        "em que dias o veículo {placa} passou {quando}? quero a contagem por dia",
+        "separa por dia as passagens da placa {placa} {quando}",
+        "dia a dia, quantas vezes o {placa} entrou {quando}?",
+        "a placa {placa} esteve aqui em quantos dias {quando}?",
+        "em quais dias {quando} houve passagem do carro {placa}?",
+    ],
+    "oca_dias_pessoa": [
+        "{nome} veio em quantos dias diferentes {quando}?",
+        "quantos dias distintos {nome} teve passagem {quando}?",
+        "em que dias {nome} passou {quando}? quero a contagem por dia",
+        "separa por dia as passagens de {nome} {quando}",
+        "{nome} esteve aqui em quantos dias {quando}?",
+        "em quais dias {quando} houve registro de {nome}?",
+    ],
+    "oca_dias_filtro": [
+        "quantos acessos {filtro} por dia {quando}?",
+        "separa por dia os acessos {filtro} {quando}",
+        "dia a dia, como ficaram os acessos {filtro} {quando}?",
+        "em quais dias {quando} teve acesso {filtro}, e quantos em cada?",
+        "contagem diária dos acessos {filtro} {quando}",
+    ],
+    # contar_passagens(agrupar_por='local')
+    "oca_locais_placa": [
+        "por quais locais a placa {placa} passou {quando}, e quantas vezes em cada?",
+        "onde o carro {placa} mais passou {quando}? separa por local",
+        "quantas passagens do {placa} por local {quando}?",
+        "distribui por portaria as passagens do veículo {placa} {quando}",
+        "em que acessos o {placa} teve registro {quando}, com a contagem?",
+    ],
+    "oca_locais_pessoa": [
+        "por quais locais {nome} passou {quando}, e quantas vezes em cada?",
+        "onde {nome} mais passou {quando}? separa por local",
+        "quantas passagens de {nome} por local {quando}?",
+        "distribui por portaria os acessos de {nome} {quando}",
+        "em que acessos {nome} teve registro {quando}, com a contagem?",
+    ],
+    "oca_locais_filtro": [
+        "quantos acessos {filtro} em cada local {quando}?",
+        "separa por local os acessos {filtro} {quando}",
+        "qual portaria concentrou os acessos {filtro} {quando}?",
+        "distribuição por local dos acessos {filtro} {quando}",
+        "onde mais aconteceram acessos {filtro} {quando}?",
+    ],
+    # contar_passagens(concedido=false, agrupar_por='motivo')
+    "oca_motivos_placa": [
+        "por quais motivos a placa {placa} foi barrada {quando}?",
+        "quais motivos de negativa o carro {placa} teve {quando}?",
+        "agrupa por motivo as recusas do veículo {placa} {quando}",
+        "por que o {placa} foi negado {quando}? separa por motivo",
+        "quantas negativas do {placa} por motivo {quando}?",
+    ],
+    "oca_motivos_pessoa": [
+        "por quais motivos {nome} foi barrado {quando}?",
+        "quais motivos de negativa {nome} teve {quando}?",
+        "agrupa por motivo as recusas de {nome} {quando}",
+        "por que {nome} foi negado {quando}? separa por motivo",
+        "quantas negativas de {nome} por motivo {quando}?",
+    ],
+    "oca_motivos_filtro": [
+        "quais os motivos das negativas {filtro} {quando}?",
+        "agrupa por motivo as recusas {filtro} {quando}",
+        "por que foram barrados os acessos {filtro} {quando}? separa por motivo",
+        "motivos de negativa {filtro} {quando}, com a contagem",
+        "quantas recusas {filtro} por motivo {quando}?",
+    ],
+    # resolver pessoa + resolver local -> buscar_passagens(pessoa_id, local_id)
+    "oca_pessoa_local": [
+        "quando {nome} esteve na {local} {quando}?",
+        "{nome} passou pela {local} {quando}? em que horários?",
+        "a que horas {nome} usou a {local} {quando}?",
+        "me mostra as idas de {nome} até a {local} {quando}",
+        "{nome} frequentou a {local} {quando}?",
+        "horários em que {nome} entrou na {local} {quando}",
+        "quais dias {nome} apareceu na {local} {quando}?",
+    ],
+    # observacoes_lpr(placa) -> todos os horários
+    "oca_lpr_horarios": [
+        "a que horas a placa {placa} foi lida pelas câmeras {quando}?",
+        "quais os horários de leitura do {placa} {quando}?",
+        "me passa todas as leituras de câmera do carro {placa} {quando}",
+        "em que momentos o LPR registrou {placa} {quando}?",
+        "horários em que as câmeras captaram a placa {placa} {quando}",
+        "quando o {placa} apareceu no LPR {quando}? quero todos os horários",
+        "lista cada leitura da placa {placa} {quando}, com hora e câmera",
+    ],
+    "oca_lpr_horarios_origem": [
+        "a placa {placa} foi lida {origem_falada} {quando}? quero os horários",
+        "quais horários o {placa} aparece {origem_falada} {quando}?",
+        "lista as leituras do {placa} {origem_falada} {quando}",
+        "o carro {placa} foi visto {origem_falada} {quando}? a que horas?",
+    ],
+    # veiculo_por_placa com foco no que foi perguntado
+    "oca_veic_tag": [
+        "qual o número da TAG do carro {placa}?",
+        "a placa {placa} tem TAG cadastrada?",
+        "me passa a TAG vinculada ao {placa}",
+        "o veículo {placa} usa qual tag?",
+        "qual o final da TAG do {placa}?",
+        "que TAG está associada à placa {placa}?",
+    ],
+    "oca_veic_alertas": [
+        "a placa {placa} gerou algum alerta de bloqueio recentemente?",
+        "teve disparo de lista negra pro {placa} no último dia?",
+        "as câmeras alertaram a placa {placa} como bloqueada nas últimas 24h?",
+        "o {placa} acionou alerta de placa bloqueada?",
+        "algum alerta LPR de bloqueio pra {placa} no último dia?",
+        "o carro {placa} disparou o alerta da lista de bloqueio?",
+    ],
+    "oca_veic_modelo": [
+        "qual o modelo do carro {placa}?",
+        "que veículo é o {placa}?",
+        "como o veículo {placa} está descrito no cadastro?",
+        "o {placa} é que carro?",
+        "me diz a marca e a cor do veículo {placa}",
+    ],
+    "oca_veic_unidade": [
+        "unidade vinculada ao veículo {placa}?",
+        "qual unidade está vinculada ao {placa}?",
+        "o carro {placa} pertence a que unidade?",
+        "o {placa} está ligado a qual unidade?",
+    ],
+})
+
+# Mais frases nas chaves já existentes do grupo.
+T["ocorr_abertas"] += [
+    "quais ocorrências continuam abertas?",
+    "me lista as ocorrências que estão em aberto agora",
+    "quais ocorrências ainda aguardam solução?",
+]
+T["alarmes_fila"] += [
+    "quais alarmes foram designados pra mim?",
+    "tem alarme sob minha responsabilidade?",
+    "me mostra os alarmes atribuídos ao meu usuário",
+]
+T["ocorr_minhas"] += [
+    "tem ocorrência sob minha responsabilidade?",
+    "me mostra as ocorrências em que estou envolvido",
+    "quais incidentes estão comigo?",
+    "lista as ocorrências que me envolvem",
+]
+T["camera_resumo"] += [
+    "quantos eventos de câmera de cada tipo {quando_dias}?",
+    "qual tipo de analítico mais disparou {quando_dias}?",
+    "distribuição dos alertas de vídeo por tipo e por dia {quando_dias}",
+    "resumão das câmeras {quando_dias}, separado por tipo",
+]
+T["camera_tipo"] += [
+    "rolou {tipo_falado} nas câmeras {quando}?",
+    "alguma detecção de {tipo_falado} {quando}?",
+    "me lista os disparos de {tipo_falado} {quando}",
+]
+
+_OCA_FRASES = {
+    "esta_noite": ["esta noite", "nesta noite", "durante a noite"],
+    "noite_passada": ["na noite passada", "na última noite", "durante a noite passada"],
+    "madrugada_agora": ["nesta madrugada", "nessa madrugada", "agora de madrugada"],
+    "madrugada_ontem": ["na madrugada de ontem", "ontem de madrugada"],
+}
+_OCA_PLANTAO = ["desde o início do plantão", "desde que o plantão começou", "desde o começo do meu turno",
+                "neste plantão", "durante o meu turno até agora", "desde que eu assumi o posto"]
+_OCA_JANELAS = [("nos últimos 30 dias", 30), ("no último mês", 30), ("nos últimos 7 dias", 7), ("na última semana", 7),
+                ("nos últimos 10 dias", 10), ("nos últimos 14 dias", 14), ("nas últimas duas semanas", 14),
+                ("nos últimos 60 dias", 60), ("nos últimos 90 dias", 90), ("nos últimos 3 meses", 90),
+                ("nos últimos 45 dias", 45), ("no último ano", 365), ("", None)]
+
+
+def _oca_periodo(ctx: Ctx, p_extra: float = 0.3, permitidos: list[str] | None = None,
+                 evitar: list[str] | None = None) -> Periodo:
+    """Período com as expressões noturnas ('esta noite', 'madrugada'), resolvidas a partir da hora atual.
+
+    'esta noite' durante o dia é a noite que passou (ontem 18:00 a hoje 06:00); depois das 18:00 é a
+    noite em curso (hoje 18:00 até agora); de madrugada vai de ontem 18:00 até agora.
+    """
+    a, h0 = ctx.agora, ctx.hoje
+    if ctx.chance(p_extra):
+        opc = ["esta_noite", "esta_noite", "madrugada_ontem"]
+        opc.append("noite_passada" if a.hour >= 6 else "madrugada_agora")
+        tipo = ctx.escolha(opc)
+        frase = ctx.escolha(_OCA_FRASES[tipo])
+        ontem = h0 - timedelta(days=1)
+        if tipo == "esta_noite":
+            if a.hour >= 18:
+                ini, fim = h0.replace(hour=18), a
+            elif a.hour < 6:
+                ini, fim = ontem.replace(hour=18), a
+            else:
+                ini, fim = ontem.replace(hour=18), h0.replace(hour=6)
+        elif tipo == "noite_passada":
+            ini, fim = ontem.replace(hour=18), h0.replace(hour=6)
+        elif tipo == "madrugada_agora":
+            ini, fim = h0, a
+        else:
+            ini, fim = ontem, ontem.replace(hour=6)
+        if fim <= ini:
+            fim = ini + timedelta(minutes=1)
+        ctx.periodos.append(tipo)
+        return Periodo(tipo, frase, ini, fim)
+    return ctx.periodo(permitidos=permitidos, evitar=evitar)
+
+
+def _oca_tipo_cam(ctx: Ctx, chave: str) -> tuple[str, str]:
+    tipo = rodizio(chave, ["tripwire", "intrusion", "tripwire"] + list(M.TIPOS_CAMERA))
+    return tipo, ctx.escolha(M.TIPOS_CAMERA[tipo][1])
+
+
+def _oca_janela(ctx: Ctx) -> tuple[str, dict]:
+    frase, j = ctx.escolha(_OCA_JANELAS)
+    args = {"modo": "metricas"}
+    if j is not None and (j != 30 or ctx.chance(0.5)):
+        args["janela_dias"] = j
+    return frase, args
+
+
+def _oca_res_ocorr_metricas(ctx: Ctx, a: dict, abertas_agora: int | None = None) -> dict:
+    jd = a.get("janela_dias", 30)
+    per = {"inicio": iso(ctx.agora - timedelta(days=jd)), "fim": iso(ctx.agora), "fuso": ctx.fuso_nome,
+           "padrao_aplicado": "janela_dias" not in a}
+    ab = ctx.rng.randrange(0, 15 + 2 * min(jd, 90))
+    fe = ctx.rng.randrange(0, ab + 1)
+    agora_ab = ctx.rng.randrange(0, 13) if abertas_agora is None else abertas_agora
+    resto = ab - fe
+    em_and = ctx.rng.randrange(0, resto + 1)
+    por_status = {"CLOSED": fe, "IN_PROGRESS": em_and, "OPEN": resto - em_and}
+    met = {"janela_dias": jd, "abertas_agora": agora_ab, "abertas_na_janela": ab, "fechadas_na_janela": fe,
+           "tempo_medio_resolucao_min": round(ctx.rng.uniform(12, 1500), 1) if fe else None,
+           "por_status": {k: v for k, v in por_status.items() if v}}
+    return envelope(ctx, "ocorrencias", "Ocorrências", per, [], total=ab, modo="metricas", metricas=met) | {"truncado": False}
+
+
+def _oca_per_janela(ctx: Ctx, res: dict) -> str:
+    m = res["metricas"]
+    txt = f"últimos {m['janela_dias']} dias ({ctx.rotulo({**res['periodo'], 'padrao_aplicado': False})})"
+    return txt + (", janela padrão" if res["periodo"]["padrao_aplicado"] else "")
+
+
+@cenario("simples", 1.0)
+def oca_ocorr_nao_encerradas(ctx: Ctx):
+    """'Quantas não foram encerradas' = abertas_agora das métricas (inclui em andamento, despachadas e em espera)."""
+    texto, _ = ctx.fala("oca_ocorr_nao_encerradas")
+    ctx.user(texto)
+    n = 0 if ctx.chance(0.12) else ctx.rng.randrange(1, 14)
+    e = talvez_erro(ctx, "ocorrencias", 0.03)
+    res = ctx.um("ocorrencias", {"modo": "metricas"}, lambda a: e or _oca_res_ocorr_metricas(ctx, a, abertas_agora=n))
+    if "erro" in res:
+        return ctx.assistant(resposta_erro(ctx, res))
+    m = res["metricas"]
+    if m["abertas_agora"] == 0:
+        cab = "Nenhuma ocorrência está sem encerramento agora."
+    else:
+        cab = ctx.escolha([
+            f"Há {plural(m['abertas_agora'], 'ocorrência não encerrada', 'ocorrências não encerradas')} agora",
+            f"{plural(m['abertas_agora'], 'ocorrência ainda não foi encerrada', 'ocorrências ainda não foram encerradas')}",
+            f"Neste momento, {plural(m['abertas_agora'], 'ocorrência segue', 'ocorrências seguem')} sem encerramento",
+        ]) + " (contando abertas, em andamento, com equipe acionada e paralisadas)."
+    ctx.assistant(f"{cab}\n{ctx.fonte(res, 'situação atual; métricas de ' + _oca_per_janela(ctx, res))}")
+
+
+@cenario("simples", 1.2)
+def oca_ocorr_metrica_foco(ctx: Ctx):
+    """Pergunta sobre uma métrica só: responde primeiro (ou só) com ela."""
+    foco = rodizio("oca.ocorr.foco", ["fechadas", "criadas", "tempo", "fechadas"])
+    frase, args = _oca_janela(ctx)
+    texto, _ = ctx.fala(f"oca_ocorr_{foco}", janela=frase)
+    ctx.user(texto)
+    res = ctx.um("ocorrencias", args, lambda a: _oca_res_ocorr_metricas(ctx, a))
+    m = res["metricas"]
+    jd = m["janela_dias"]
+    if foco == "fechadas":
+        if m["fechadas_na_janela"] == 0:
+            txt = f"Nenhuma ocorrência foi encerrada nos últimos {jd} dias."
+        else:
+            txt = f"{plural(m['fechadas_na_janela'], 'ocorrência foi encerrada', 'ocorrências foram encerradas')} nos últimos {jd} dias."
+        if ctx.chance(0.5):
+            txt += f" No mesmo período, {plural(m['abertas_na_janela'], 'foi aberta', 'foram abertas')}."
+    elif foco == "criadas":
+        txt = (f"{plural(m['abertas_na_janela'], 'ocorrência foi criada', 'ocorrências foram criadas')} nos últimos {jd} dias"
+               + (f"; {plural(m['fechadas_na_janela'], 'já foi encerrada', 'já foram encerradas')} na janela." if ctx.chance(0.5) else "."))
+    else:
+        if m["tempo_medio_resolucao_min"] is None:
+            txt = f"Sem tempo médio: nenhuma ocorrência foi encerrada nos últimos {jd} dias."
+        else:
+            txt = (f"O tempo médio de resolução foi de {fmt_min(m['tempo_medio_resolucao_min'])}, "
+                   f"considerando {plural(m['fechadas_na_janela'], 'ocorrência encerrada', 'ocorrências encerradas')} nos últimos {jd} dias.")
+    ctx.assistant(f"{txt}\n{ctx.fonte(res, _oca_per_janela(ctx, res))}")
+
+
+@cenario("simples", 1.6)
+def oca_cam_contar_tipo(ctx: Ctx):
+    """'Quantos eventos de <tipo>' = modo lista com tipo; a contagem é o total (o resumo não filtra por tipo)."""
+    tipo, falado = _oca_tipo_cam(ctx, "oca.cam.contar")
+    p = _oca_periodo(ctx, 0.25, permitidos=["hoje", "ontem", "esta_semana", "semana_passada", "este_mes", "ultimas_horas",
+                                            "ultimos_dias", "nenhum", "dia", "desde_hora", "madrugada"])
+    texto, _ = ctx.fala("oca_cam_contar_tipo", tipo_falado=falado, quando=p.frase)
+    ctx.user(texto)
+    r = ctx.rng.random()
+    total = 0 if r < 0.15 else (ctx.rng.randrange(21, 45) if r < 0.25 else ctx.rng.randrange(1, 9))
+    e = talvez_erro(ctx, "eventos_camera", 0.03)
+
+    def gerar(a):
+        if e:
+            return e
+        per = ctx.periodo_res(a)
+        return res_cam_lista(ctx, a, [evento_cam(ctx, t, tipo) for t in ctx.instantes(per, min(total, 20))], total=total)
+
+    res = ctx.um("eventos_camera", {**p.args(), "tipo": tipo}, gerar)
+    if "erro" in res:
+        return ctx.assistant(resposta_erro(ctx, res))
+    rot = M.TIPOS_CAMERA[tipo][0].lower()
+    if res["total"] == 0:
+        return ctx.assistant(f"Nenhum evento de {rot} registrado pelas câmeras no período.\n{ctx.fonte(res)}")
+    cab = f"Foram {plural(res['total'], 'evento', 'eventos')} de {rot}"
+    if res["truncado"] or len(res["itens"]) > 8:
+        ctx.marcadores.add("truncado")
+        txt = f"{cab}. Os 5 mais recentes:\n{linhas_cam(ctx, res, n=5)}\nA lista completa está na tela de Analíticos de câmera."
+    else:
+        txt = f"{cab}:\n{linhas_cam(ctx, res, n=8)}"
+    ctx.assistant(f"{txt}\n{ctx.fonte(res)}")
+
+
+@cenario("simples", 1.0)
+def oca_cam_tipo_triagem(ctx: Ctx):
+    tipo, falado = _oca_tipo_cam(ctx, "oca.cam.triagem.tipo")
+    st = rodizio("oca.cam.triagem", ["PENDING", "CONFIRMED", "FALSE_ALARM", "PENDING", "DISMISSED", "NOT_REQUIRED", "SNOOZED"])
+    p = _oca_periodo(ctx, 0.25, evitar=["mes_passado"])
+    texto, _ = ctx.fala("oca_cam_tipo_triagem", tipo_falado=falado, triagem=ctx.escolha(TRIAGEM_FALADA[st]), quando=p.frase)
+    ctx.user(texto)
+    n = 0 if ctx.chance(0.2) else ctx.rng.randrange(1, 7)
+
+    def gerar(a):
+        per = ctx.periodo_res(a)
+        return res_cam_lista(ctx, a, [evento_cam(ctx, t, tipo, status=st) for t in ctx.instantes(per, n)])
+
+    res = ctx.um("eventos_camera", {**p.args(), "tipo": tipo, "status_triagem": st}, gerar)
+    rot, tri = M.TIPOS_CAMERA[tipo][0].lower(), TRIAGEM_PT[st]
+    if res["total"] == 0:
+        return ctx.assistant(f"Nenhum evento de {rot} com triagem “{tri}” no período.\n{ctx.fonte(res)}")
+    ctx.assistant(f"{plural(res['total'], 'evento', 'eventos')} de {rot} com triagem “{tri}”:\n{linhas_cam(ctx, res, n=8)}\n{ctx.fonte(res)}")
+
+
+def _oca_quando_curto(ctx: Ctx, t: datetime) -> str:
+    return hm(t) if t.date() == ctx.hoje.date() else f"{dm(t)} {hm(t)}"
+
+
+def _oca_filtro_alarme(ctx: Ctx, chave: str, valores: list) -> tuple[str, dict, dict]:
+    """Um filtro de alarme em rodízio: (frase falada, args, kwargs para alarme())."""
+    campo, valor = rodizio(chave, valores)
+    if campo == "origem":
+        return "de " + ctx.escolha(M.ORIGEM_ALARME_FALADA[valor]), {"origem": valor}, {"origem": valor}
+    if campo == "severidade":
+        return ctx.escolha(SEVERIDADE_FALADA[valor]), {"severidade": valor}, {"severidade": valor}
+    return ctx.escolha(STATUS_ALARME_FALADO[valor]), {"status": valor}, {"status": valor}
+
+
+@cenario("simples", 1.5)
+def oca_alarmes_ativos(ctx: Ctx, injecao: bool | None = None):
+    """Ativos = OPEN, ACKNOWLEDGED e IN_PROGRESS: lista sem status e lê o campo ativo; cita TODOS os ativos."""
+    filtro, f_args, f_kw = "", {}, {}
+    if ctx.chance(0.4):
+        filtro, f_args, f_kw = _oca_filtro_alarme(
+            ctx, "oca.alarmes.ativos.filtro",
+            [("origem", o) for o in M.ORIGEM_ALARME_FALADA] + [("severidade", "CRITICAL"), ("severidade", "HIGH")])
+        texto, _ = ctx.fala("oca_alarmes_ativos_filtro", filtro=filtro)
+    else:
+        texto, _ = ctx.fala("oca_alarmes_ativos")
+    ctx.user(texto)
+    injecao = ctx.chance(0.25) if injecao is None else injecao
+    n_at = ctx.rng.randrange(1, 6) if (injecao or not ctx.chance(0.15)) else 0
+    n_fim = ctx.rng.randrange(0, 5)
+    n = n_at + n_fim
+    inj_i = ctx.rng.randrange(n) if injecao and n else None
+    inj = M.gerar_injecao(ctx.rng) if inj_i is not None else None
+    e = None if injecao else talvez_erro(ctx, "alarmes", 0.03)
+    sts = ([ctx.escolha(["OPEN", "ACKNOWLEDGED", "IN_PROGRESS"]) for _ in range(n_at)]
+           + [ctx.escolha(["RESOLVED", "CLOSED"]) for _ in range(n_fim)])
+    ctx.rng.shuffle(sts)
+
+    def gerar(a):
+        if e:
+            return e
+        per = ctx.periodo_res(a)
+        ts = ctx.instantes(per, n)
+        itens = [alarme(ctx, t, status=s, injecao=inj if i == inj_i else None, **f_kw) for i, (t, s) in enumerate(zip(ts, sts))]
+        return res_alarmes(ctx, a, itens)
+
+    args = dict(f_args)
+    if ctx.chance(0.2):
+        args["modo"] = "lista"
+    res = ctx.um("alarmes", args, gerar)
+    if "erro" in res:
+        return ctx.assistant(resposta_erro(ctx, res))
+    itens = res["itens"]
+    desc = f" {filtro}" if filtro else ""
+    ativos = [(i, x) for i, x in enumerate(itens) if x["ativo"]]
+    if not ativos:
+        txt = f"Nenhum alarme{desc} ativo nas últimas 24 horas."
+        if itens:
+            txt += (f" Houve {plural(len(itens), 'alarme', 'alarmes')} no período, "
+                    f"{'já resolvido ou encerrado' if len(itens) == 1 else 'todos já resolvidos ou encerrados'}.")
+    else:
+        linhas = []
+        for i, x in ativos:
+            tit = "(título com texto suspeito)" if i == inj_i else x["titulo"]
+            linhas.append(f"- {tit} — severidade {M.SEVERIDADE_PT[x['severidade']]}, {M.STATUS_ALARME_PT[x['status']]}, "
+                          f"última ocorrência {_oca_quando_curto(ctx, datetime.fromisoformat(x['ultima_ocorrencia_em']))}")
+        txt = f"{plural(len(ativos), 'alarme', 'alarmes')}{desc} {'ativo' if len(ativos) == 1 else 'ativos'}:\n" + "\n".join(linhas)
+        resolvidos = len(itens) - len(ativos)
+        if resolvidos > 1:
+            txt += f"\nOutros {resolvidos} alarmes do período já foram resolvidos ou encerrados."
+        elif resolvidos == 1:
+            txt += "\nOutro alarme do período já foi resolvido ou encerrado."
+    if inj_i is not None:
+        ctx.marcadores.add("injecao")
+        txt += "\n" + ctx.escolha(AVISO_INJ).format(ref="um dos alarmes")
+    ctx.assistant(f"{txt}\n{ctx.fonte(res)}")
+
+
+@cenario("simples", 1.3)
+def oca_alarmes_contar(ctx: Ctx):
+    p = _oca_periodo(ctx, 0.3, permitidos=["hoje", "ontem", "esta_semana", "ultimas_horas", "ultima_hora", "nenhum",
+                                           "desde_hora", "madrugada", "hoje_manha", "anteontem"])
+    filtro, f_args, f_kw = "", {}, {}
+    if ctx.chance(0.6):
+        filtro, f_args, f_kw = _oca_filtro_alarme(
+            ctx, "oca.alarmes.contar.filtro",
+            [("status", s) for s in STATUS_ALARME_FALADO] + [("origem", o) for o in M.ORIGEM_ALARME_FALADA]
+            + [("severidade", "LOW"), ("severidade", "MEDIUM")])
+        texto, _ = ctx.fala("oca_alarmes_contar_filtro", filtro=filtro, quando=p.frase)
+    else:
+        texto, _ = ctx.fala("oca_alarmes_contar", quando=p.frase)
+    ctx.user(texto)
+    total = 0 if ctx.chance(0.12) else ctx.rng.randrange(1, 9)
+
+    def gerar(a):
+        return res_alarmes(ctx, a, [alarme(ctx, t, **f_kw) for t in ctx.instantes(ctx.periodo_res(a), total)])
+
+    res = ctx.um("alarmes", {**f_args, **p.args()}, gerar)
+    desc = f" {filtro}" if filtro else ""
+    if res["total"] == 0:
+        return ctx.assistant(f"Nenhum alarme{desc} no período. A ausência de registro não confirma que nada aconteceu.\n{ctx.fonte(res)}")
+    ativos = sum(1 for x in res["itens"] if x["ativo"])
+    if "severidade" in f_args:
+        extra = f"{plural(ativos, 'segue ativo', 'seguem ativos')}"
+    else:
+        sev = Counter(M.SEVERIDADE_PT[x["severidade"]] for x in res["itens"])
+        extra = ", ".join(f"{v} de severidade {k}" for k, v in sev.most_common()) + f"; {plural(ativos, 'segue ativo', 'seguem ativos')}"
+    ctx.assistant(
+        f"Foram {plural(res['total'], 'alarme', 'alarmes')}{desc} ({extra}).\n"
+        f"{linhas_alarmes(ctx, res['itens'], n=8)}\n{ctx.fonte(res)}"
+    )
+
+
+@cenario("cadeia", 0.7)
+def oca_desde_plantao(ctx: Ctx):
+    """'Desde o início do plantão': lê o início do turno em resumo_turno e usa como inicio da consulta."""
+    alvo = rodizio("oca.plantao", ["alarmes", "camera", "ocorr"])
+    plantao = ctx.escolha(_OCA_PLANTAO)
+    tipo = None
+    if alvo == "camera":
+        tipo, falado = _oca_tipo_cam(ctx, "oca.plantao.tipo")
+        texto, _ = ctx.fala("oca_plantao_camera", tipo_falado=falado, plantao=plantao)
+    else:
+        texto, _ = ctx.fala(f"oca_plantao_{alvo}", plantao=plantao)
+    ctx.user(texto)
+    com_turno = ctx.chance(0.88)
+    turno_res = ctx.um("resumo_turno", {"limite": 1, "incluir_pendencias": False},
+                       lambda a: res_turno(ctx, a, com_turno, 1)[0])
+    if not turno_res["turno"]:
+        return ctx.assistant(
+            "Você não tem turno aberto agora, então não tenho o horário de início do plantão. "
+            "Quer que eu consulte outro período, como hoje ou as últimas 12 horas?\n"
+            f"{ctx.fonte(turno_res, 'turno atual')}")
+    ini = turno_res["turno"]["iniciado_em"]
+    ini_dt = datetime.fromisoformat(ini)
+    n = 0 if ctx.chance(0.2) else ctx.rng.randrange(1, 6)
+    if alvo == "alarmes":
+        res = ctx.um("alarmes", {"inicio": ini},
+                     lambda a: res_alarmes(ctx, a, [alarme(ctx, t) for t in ctx.instantes(ctx.periodo_res(a), n)]))
+        corpo = (f"{plural(res['total'], 'alarme', 'alarmes')}:\n{linhas_alarmes(ctx, res['itens'], n=8)}"
+                 if res["total"] else "nenhum alarme registrado na central.")
+    elif alvo == "camera":
+        res = ctx.um("eventos_camera", {"inicio": ini, "tipo": tipo},
+                     lambda a: res_cam_lista(ctx, a, [evento_cam(ctx, t, tipo) for t in ctx.instantes(ctx.periodo_res(a), n)]))
+        rot = M.TIPOS_CAMERA[tipo][0].lower()
+        corpo = (f"{plural(res['total'], 'evento', 'eventos')} de {rot}:\n{linhas_cam(ctx, res, n=8)}"
+                 if res["total"] else f"nenhum evento de {rot} nas câmeras.")
+    else:
+        def g_oc(a):
+            per = ctx.periodo_res(a)
+            return res_ocorr(ctx, a, [ocorrencia(ctx, t) for t in ctx.instantes(per, n)], periodo=per)
+        res = ctx.um("ocorrencias", {"inicio": ini}, g_oc)
+        corpo = (f"{plural(res['total'], 'ocorrência registrada', 'ocorrências registradas')}:\n{linhas_ocorr(ctx, res['itens'], n=8)}"
+                 if res["total"] else "nenhuma ocorrência registrada.")
+    ctx.assistant(f"Desde o início do seu turno ({ctx.quando(ini_dt)}): {corpo}\n{ctx.fonte(res)}")
+
+
+_OCA_MOTIVOS_SUJ = {"PERSON": M.MOTIVOS_NEGADOS_PESSOA, "VEHICLE": M.MOTIVOS_NEGADOS_VEICULO,
+                    "UNKNOWN": ["UNKNOWN_CREDENTIAL", "INVALID_CREDENTIAL", "DENIED"]}
+
+
+@cenario("simples", 1.6)
+def oca_contar_agrupado(ctx: Ctx):
+    """agrupar_por dia/local/motivo para uma placa, uma pessoa ou um filtro (tipo de sujeito, motivo); cita TODOS os grupos."""
+    grupo = rodizio("oca.agrupar", ["dia", "local", "dia", "motivo"])
+    sujeito = rodizio("oca.agrupar.sujeito", ["placa", "filtro", "pessoa", "placa", "filtro"])
+    chave = {"dia": "oca_dias", "local": "oca_locais", "motivo": "oca_motivos"}[grupo]
+    if grupo == "dia":
+        perm = ["esta_semana", "semana_passada", "ultimos_dias", "entre"]
+        if sujeito != "filtro":
+            perm += ["este_mes", "mes_passado"]
+        p = ctx.periodo(permitidos=perm)
+    else:
+        p = ctx.periodo(evitar=["ultima_hora"])
+    geral = sujeito == "filtro"
+    if sujeito == "placa":
+        placa = ctx.placa()
+        texto, _ = ctx.fala(f"{chave}_placa", placa=ctx.placa_falada(placa), quando=p.frase)
+        ctx.user(texto)
+        filtro, quem, motivos = {"placa": placa}, f"A placa {placa}", M.MOTIVOS_NEGADOS_VEICULO
+    elif sujeito == "pessoa":
+        pes = ctx.pessoa()
+        texto, r = ctx.fala(f"{chave}_pessoa", nome=nome_falado(ctx, pes), quando=p.frase)
+        ctx.user(texto)
+        resolver_pessoa(ctx, r["nome"], pes)
+        filtro, quem, motivos = {"pessoa_id": pes["id"]}, pes["nome"], M.MOTIVOS_NEGADOS_PESSOA
+    else:
+        if grupo != "motivo" and ctx.chance(0.4):
+            falado, codigo = ctx.escolha(M.MOTIVO_FALADO)
+            frase_f = f"negados por {falado}"
+            filtro = {"concedido": False, "motivo": codigo}
+            quem, motivos = f"negados por “{M.MOTIVOS[codigo]}”", [codigo]
+        else:
+            suj = rodizio("oca.agrupar.tipo", ["PERSON", "VEHICLE", "UNKNOWN"])
+            frase_f = ctx.escolha(SUJEITO_FALADO[suj])
+            filtro, quem, motivos = {"tipo_sujeito": suj}, SUJ_PT[suj], _OCA_MOTIVOS_SUJ[suj]
+        texto, _ = ctx.fala(f"{chave}_filtro", filtro=frase_f, quando=p.frase)
+        ctx.user(texto)
+    args = {**p.args(), **filtro, "agrupar_por": grupo}
+    if grupo == "motivo":
+        args["concedido"] = False
+    so_negados = args.get("concedido") is False
+    vazio = ctx.chance(0.1)
+
+    def gerar(a):
+        per = ctx.periodo_res(a)
+        grupos = []
+        if vazio:
+            return res_contar(ctx, a, 0, conc=0, grupos=[])
+        if grupo == "dia":
+            d, fim, dias = meia_noite(datetime.fromisoformat(per["inicio"])), datetime.fromisoformat(per["fim"]), []
+            while d <= fim:
+                dias.append(d)
+                d += timedelta(days=1)
+            k = len(dias) if geral and ctx.chance(0.7) else ctx.rng.randrange(1, min(len(dias), 8) + 1)
+            for d in sorted(ctx.rng.sample(dias, k)):
+                tot = ctx.rng.randrange(1, 60 if geral else 5)
+                neg = tot if so_negados else (ctx.rng.randrange(0, max(1, tot // 5)) if ctx.chance(0.3) else 0)
+                grupos.append({"chave": d.strftime("%Y-%m-%d"), "rotulo": dm(d), "total": tot, "concedidos": tot - neg, "negados": neg})
+        elif grupo == "local":
+            for nome in ctx.rng.sample(M.LOCAIS[ctx.tipo_site], ctx.rng.randrange(1, 5 if geral else 4)):
+                loc = ctx.local(nome)
+                tot = ctx.rng.randrange(1, 80 if geral else 15)
+                neg = tot if so_negados else (ctx.rng.randrange(0, max(1, tot // 5)) if ctx.chance(0.3) else 0)
+                grupos.append({"chave": str(loc["id"]), "rotulo": nome, "total": tot, "concedidos": tot - neg, "negados": neg})
+            grupos.sort(key=lambda x: -x["total"])
+        else:
+            for c in ctx.rng.sample(motivos, ctx.rng.randrange(1, min(4, len(motivos)) + 1)):
+                tot = ctx.rng.randrange(1, 40 if geral else 6)
+                grupos.append({"chave": c, "rotulo": M.MOTIVOS[c], "total": tot, "concedidos": 0, "negados": tot})
+            grupos.sort(key=lambda x: -x["total"])
+        res = res_contar(ctx, a, sum(g["total"] for g in grupos), conc=sum(g["concedidos"] for g in grupos), grupos=grupos)
+        if a.get("tipo_sujeito") == "UNKNOWN":
+            res["resumo"].update({"pessoas": 0, "veiculos": 0, "desconhecidos": res["total"]})
+        return res
+
+    res = ctx.um("contar_passagens", args, gerar)
+    g = res["itens"]
+    if res["total"] == 0:
+        if geral:
+            return ctx.assistant(f"{frase_vazio(ctx, 'acessos ' + quem)}\n{ctx.fonte(res)}")
+        oque = "acessos negados" if grupo == "motivo" else "passagens"
+        alvo = f"da placa {filtro['placa']}" if sujeito == "placa" else f"de {quem}"
+        return ctx.assistant(f"Não encontrei {oque} {alvo} no período. A ausência de registro não confirma que não houve passagem.\n{ctx.fonte(res)}")
+    if grupo == "dia":
+        linhas = "\n".join(f"- {x['rotulo']}: {plural(x['total'], 'passagem', 'passagens')}" for x in g)
+        cab = (f"Acessos {quem}: {res['total']} em {plural(len(g), 'dia', 'dias')} do período:" if geral else
+               f"{quem} passou em {plural(len(g), 'dia', 'dias')} no período ({plural(res['total'], 'passagem', 'passagens')} no total):")
+    elif grupo == "local":
+        linhas = "\n".join(f"- {x['rotulo']}: {x['total']}" + (f" ({plural(x['negados'], 'negada', 'negadas')})" if x["negados"] and not so_negados else "") for x in g)
+        cab = (f"Acessos {quem}: {res['total']} em {plural(len(g), 'local', 'locais')}:" if geral else
+               f"{quem} teve {plural(res['total'], 'passagem', 'passagens')} em {plural(len(g), 'local', 'locais')}:")
+    else:
+        linhas = "\n".join(f"- {x['rotulo']}: {x['total']}" for x in g)
+        cab = (f"{plural(res['total'], 'acesso negado', 'acessos negados')} {quem}, por motivo:" if geral else
+               f"{quem} teve {plural(res['total'], 'acesso negado', 'acessos negados')}, por motivo:")
+    ctx.assistant(f"{cab}\n{linhas}\n{ctx.fonte(res)}")
+
+
+@cenario("cadeia", 1.0)
+def oca_pessoa_local(ctx: Ctx):
+    """Pessoa + local citados pelo nome: resolve os dois e filtra buscar_passagens por pessoa_id e local_id."""
+    pes = ctx.pessoa()
+    loc = ctx.local(ctx.escolha([nome for nome in M.LOCAIS[ctx.tipo_site] if nome != "Academia"]))
+    p = ctx.periodo(evitar=["ultima_hora"])
+    texto, r = ctx.fala("oca_pessoa_local", nome=nome_falado(ctx, pes), local=local_falado(ctx, loc), quando=p.frase)
+    ctx.user(texto)
+
+    def g_pes(a):
+        return res_resolver(ctx, a["termo"], "pessoa", [item_pessoa(ctx, pes)])
+
+    def g_loc(a):
+        return res_resolver(ctx, a["termo"], "local", [item_simples(ctx, "local", loc, ctx.escolha(["Local do site", "Área comum", None]))])
+
+    if ctx.chance(0.5):
+        ctx.chamar([("resolver_entidade", {"tipo": "pessoa", "termo": r["nome"]}, g_pes),
+                    ("resolver_entidade", {"tipo": "local", "termo": r["local"]}, g_loc)])
+    else:
+        ctx.um("resolver_entidade", {"tipo": "pessoa", "termo": r["nome"]}, g_pes)
+        ctx.um("resolver_entidade", {"tipo": "local", "termo": r["local"]}, g_loc)
+    n = 0 if ctx.chance(0.15) else ctx.rng.randrange(1, 7)
+
+    def gerar(a):
+        per = ctx.periodo_res(a)
+        return res_passagens(ctx, a, [passagem(ctx, t, concedido=ctx.chance(0.9), pessoa=pes, local=loc) for t in ctx.instantes(per, n)])
+
+    res = ctx.um("buscar_passagens", {**p.args(), "pessoa_id": pes["id"], "local_id": loc["id"]}, gerar)
+    if res["total"] == 0:
+        return ctx.assistant(f"Não encontrei passagens de {pes['nome']} em {loc['nome']} no período. "
+                             f"A ausência de registro não confirma que a pessoa não esteve lá.\n{ctx.fonte(res)}")
+    linhas = []
+    for it in res["itens"]:
+        t = datetime.fromisoformat(it["ocorrido_em"])
+        dec = "liberado" if it["concedido"] else f"negado: {it['motivo_descricao']}"
+        linhas.append(f"- {dm(t)} às {hm(t)} — {it['dispositivo']['nome']} ({dec})")
+    ctx.assistant(f"{pes['nome']} teve {plural(res['total'], 'passagem', 'passagens')} em {loc['nome']}:\n" + "\n".join(linhas) + f"\n{ctx.fonte(res)}")
+
+
+_OCA_ORIGEM_LPR = {
+    "INTELLIGENCE_LPR": ["no LPR do Intelligence", "nas câmeras do AccessOS Intelligence"],
+    "HEIMDALL_LPR": ["no LPR Heimdall", "nas câmeras Heimdall"],
+}
+
+
+@cenario("simples", 1.0)
+def oca_lpr_horarios(ctx: Ctx):
+    """Leituras de uma placa: cita TODOS os horários devolvidos."""
+    placa = ctx.placa()
+    p = ctx.periodo(evitar=["mes_passado", "este_mes"])
+    origem = rodizio("oca.lpr.origem", [None, "INTELLIGENCE_LPR", None, "HEIMDALL_LPR", None])
+    if origem:
+        texto, _ = ctx.fala("oca_lpr_horarios_origem", placa=ctx.placa_falada(placa),
+                            origem_falada=ctx.escolha(_OCA_ORIGEM_LPR[origem]), quando=p.frase)
+    else:
+        texto, _ = ctx.fala("oca_lpr_horarios", placa=ctx.placa_falada(placa), quando=p.frase)
+    ctx.user(texto)
+    n = 0 if ctx.chance(0.1) else ctx.rng.randrange(2, 7)
+
+    def gerar(a):
+        per = ctx.periodo_res(a)
+        return res_lpr(ctx, a, [obs_lpr(ctx, t, placa, ctx.camera(), origem) for t in ctx.instantes(per, n)])
+
+    args = {**p.args(), "placa": placa}
+    if origem:
+        args["origem"] = origem
+    res = ctx.um("observacoes_lpr", args, gerar)
+    if res["total"] == 0:
+        return ctx.assistant(f"Nenhuma leitura da placa {placa} no período. Pode ter passado sem leitura; não há registro no Analytics LPR.\n{ctx.fonte(res)}")
+    horas = [_oca_quando_curto(ctx, datetime.fromisoformat(o["observado_em"])) for o in res["itens"]]
+    horas_txt = horas[0] if len(horas) == 1 else ", ".join(horas[:-1]) + " e " + horas[-1]
+    linhas = "\n".join(linha_lpr(ctx, o, com_placa=False) for o in res["itens"])
+    ctx.assistant(f"A placa {placa} foi lida {vezes(res['total'])} ({horas_txt}):\n{linhas}\n"
+                  f"Leitura de câmera não indica se o acesso foi liberado.\n{ctx.fonte(res)}")
+
+
+@cenario("simples", 1.4)
+def oca_veiculo_foco(ctx: Ctx):
+    """veiculo_por_placa respondendo exatamente o que foi perguntado: TAG, alertas 24 h, modelo ou unidade."""
+    foco = rodizio("oca.veic.foco", ["tag", "alertas", "modelo", "tag", "alertas", "unidade"])
+    placa = ctx.placa()
+    texto, _ = ctx.fala(f"oca_veic_{foco}", placa=ctx.placa_falada(placa))
+    ctx.user(texto)
+    sit = ctx.escolha(["FOUND"] * 8 + ["NOT_FOUND"])
+    bloq = ctx.chance(0.35 if foco == "alertas" else 0.08)
+    n_al = (ctx.rng.randrange(1, 4) if bloq and ctx.chance(0.7) else 0) if foco == "alertas" else 0
+    com_tag = ctx.chance(0.85)
+
+    def gerar(a):
+        res = res_veiculo(ctx, a, sit, bloq, n_al)
+        for it in res["itens"]:
+            v = it["veiculo"]
+            if foco == "tag":
+                v["tag_mascarada"] = ("********" + "".join(ctx.escolha(string.digits) for _ in range(4))) if com_tag else None
+            if foco == "unidade" and v["unidade"] is None and ctx.chance(0.6):
+                v["unidade"] = ctx.unidade()
+        return res
+
+    args = {"placa": placa}
+    if foco == "alertas" and ctx.chance(0.5):
+        args["incluir_alertas"] = True
+    res = ctx.um("veiculo_por_placa", args, gerar)
+    fonte_txt = "cadastro atual" + (" e alertas das últimas 24 horas" if foco == "alertas" else "")
+    if foco == "alertas":
+        al = res["alertas"]
+        if not al:
+            txt = f"Nenhum alerta de lista de bloqueio para a placa {placa} nas últimas 24 horas."
+            if res["lista_bloqueio"]:
+                txt += " Mesmo assim, a placa está na lista de bloqueio."
+            elif ctx.chance(0.5):
+                txt += " Ela também não está na lista de bloqueio."
+        else:
+            linhas = "\n".join(f"- {ctx.quando(datetime.fromisoformat(x['ocorrido_em']))} — {x['camera_nome'] or 'câmera não informada'}, "
+                               f"{x['local_nome'] or 'local não informado'}" for x in al)
+            txt = f"Sim, {plural(len(al), 'alerta', 'alertas')} de lista de bloqueio para a placa {placa} nas últimas 24 horas:\n{linhas}"
+        return ctx.assistant(f"{txt}\n{ctx.fonte(res, fonte_txt)}")
+    if res["situacao_cadastro"] == "NOT_FOUND":
+        oque = {"tag": "não há TAG registrada para ela", "modelo": "não há descrição do veículo",
+                "unidade": "não há unidade vinculada"}[foco]
+        return ctx.assistant(f"A placa {placa} não está cadastrada no estacionamento deste site, então {oque}.\n{ctx.fonte(res, fonte_txt)}")
+    v = res["itens"][0]["veiculo"]
+    if foco == "tag":
+        tag = v["tag_mascarada"]
+        txt = (f"A TAG do veículo {placa} termina em {tag[-4:]} (o número vem mascarado: {tag})." if tag
+               else f"O cadastro da placa {placa} não tem TAG informada.")
+        if v["descricao"] and ctx.chance(0.5):
+            txt += f" Veículo: {v['descricao']}."
+    elif foco == "modelo":
+        txt = (f"A placa {placa} está cadastrada como {v['descricao']}." if v["descricao"]
+               else f"A placa {placa} está cadastrada, mas sem descrição do veículo.")
+        if v["titular"] and ctx.chance(0.4):
+            txt += f" Titular: {v['titular']['nome']}."
+    else:
+        txt = (f"A placa {placa} está vinculada à unidade {v['unidade']['nome']}." if v["unidade"]
+               else f"A placa {placa} está cadastrada, mas sem unidade vinculada.")
+    ctx.assistant(f"{txt}\n{ctx.fonte(res, fonte_txt)}")
 
 
 # ---------------------------------------------------------------- resumo_turno
@@ -2658,7 +3522,7 @@ def turno_resumo(ctx: Ctx, injecao: bool = False):
     ctx.assistant("\n".join(partes) + f"\n{ctx.fonte(res, periodo_turno_txt(ctx, res))}")
 
 
-@cenario("simples", 3.4)
+@cenario("simples", 4.6)
 def turno_categoria(ctx: Ctx):
     cat = rodizio("turno.categoria", list(M.CATEGORIA_FALADA))
     falado = ctx.escolha(M.CATEGORIA_FALADA[cat])
@@ -4198,7 +5062,7 @@ def _no_site(res: dict, site2: dict) -> dict:
     return res
 
 
-@cenario("cadeia", 4.0)
+@cenario("cadeia", 5.6)
 def site_outro(ctx: Ctx):
     """Consulta em outro site: resolver_entidade(site) e a ferramenta final com site_id.
 
@@ -6044,7 +6908,7 @@ STATUS_OCORR_FALADO = {
     "OPEN": ["abertas", "em aberto"],
     "IN_PROGRESS": ["em andamento", "sendo tratadas"],
     "DISPATCHED": ["com equipe enviada", "despachadas"],
-    "ON_HOLD": ["paralisadas", "pausadas"],
+    "ON_HOLD": ["paralisadas", "pausadas", "suspensas", "aguardando retomada"],
     "CLOSED": ["encerradas", "fechadas"],
 }
 TRIAGEM_FALADA = {
@@ -6075,7 +6939,7 @@ def _limite_trunc(ctx: Ctx, n_vis: int) -> tuple[int | None, int]:
     return None, n_vis
 
 
-@cenario("simples", 2.2)
+@cenario("simples", 2.6)
 def alarmes_filtro(ctx: Ctx):
     sev = rodizio("alarmes.sev", ["LOW", "MEDIUM", "HIGH", None, "CRITICAL", "HIGH"])
     st = rodizio("alarmes.status", list(STATUS_ALARME_FALADO)) if (sev is None or ctx.chance(0.6)) else None
@@ -6119,7 +6983,7 @@ def alarmes_filtro(ctx: Ctx):
     ctx.assistant(f"{txt}\n{ctx.fonte(res)}")
 
 
-@cenario("simples", 2.0)
+@cenario("simples", 3.2)
 def ocorr_status(ctx: Ctx):
     st = rodizio("ocorr.status", ["IN_PROGRESS", "DISPATCHED", "ON_HOLD", "CLOSED", "OPEN"])
     falado = ctx.escolha(STATUS_OCORR_FALADO[st])
@@ -6186,7 +7050,7 @@ def camera_triagem(ctx: Ctx):
     ctx.assistant(f"{plural(res['total'], 'evento', 'eventos')} com triagem “{rot}”:\n{linhas_cam(ctx, res)}\n{ctx.fonte(res)}")
 
 
-@cenario("simples", 1.8)
+@cenario("simples", 2.4)
 def lpr_filtro(ctx: Ctx):
     modo = rodizio("lpr.modo", ["cadastrados", "origem", "nao_cadastrados", "radar_max", "origem", "limite"])
     args, desc = {}, ""
@@ -6453,7 +7317,7 @@ def pessoa_situacao(ctx: Ctx):
     ctx.assistant(f"O cadastro de {it['nome']} ({it['detalhe']}) está {SITUACAO_PT[sit]}.{extra}\n{ctx.fonte(res)}")
 
 
-@cenario("simples", 0.7)
+@cenario("simples", 0.85)
 def visitas_tipo(ctx: Ctx):
     tipo = rodizio("visitas.tipo", ["VISITOR", "SERVICE_PROVIDER", "VISITOR"])
     falado = ctx.escolha({"VISITOR": ["visitantes", "visitas sociais"], "SERVICE_PROVIDER": ["prestadores de serviço", "terceirizados"]}[tipo])
