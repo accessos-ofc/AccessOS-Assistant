@@ -1,0 +1,873 @@
+# Protocolo agente ↔ backend ↔ PWA (v1, texto)
+
+> Contrato de integração da rodada de código da v1. Quem escreve `agent/`, o módulo
+> `src/module/assistant/` do AccessOS-backend e `src/features/assistant/` do AccessOS-pwa
+> implementa **exatamente** o que está aqui. O que não está aqui fica fora da rodada.
+>
+> Escopo desta rodada: **só texto**. Sem voz, sem `consultar_ajuda` (o modelo atual não foi
+> treinado nela) e sem bloco `<contexto_sessao>`. O PWA já envia o contexto de tela; o backend
+> valida e guarda no registro, mas **não** o injeta no prompt.
+> Convenção: `repo/caminho:linha`. **(novo)** marca o que ainda não existe.
+> Base: [PLANO_V1_AJUDA_VOZ.md](PLANO_V1_AJUDA_VOZ.md) §2.0, §2.1, §4.4, §5.2 e §5.3;
+> contrato do modelo em [`shared/`](../shared/README.md).
+
+## 0. Decisões
+
+1. Dois namespaces Socket.IO no backend: `/assistant` para o agente (token de serviço, uma
+   conexão só, a mais nova substitui a anterior) e `/assistant-user` para o PWA (mesma
+   autenticação do `/ws`). O PWA **não** usa eventos no `/ws` (justificativa em §1.4).
+2. O backend é a única autoridade de identidade. Ele gera o `requestId` (128 bits), guarda dono,
+   usuário, tenant e site, monta o histórico e executa as ferramentas com a identidade do dono.
+   O agente só cita `requestId`; qualquer outro campo de identidade vindo dele é ignorado.
+3. O agente é sem estado: recebe o histórico pronto no formato OpenAI chat, preenche
+   `shared/system_prompt.md`, conversa com o vLLM e pede ferramentas ao backend.
+4. Cada ferramenta passa pela mesma cadeia de autorização das rotas HTTP equivalentes
+   (módulo, permissão operacional, escopo direto de site), sempre com um site explícito.
+   Isso deixa o assistente igual ou mais restrito que o PWA.
+5. O backend valida a entrada de cada ferramenta contra `shared/tools.json` e a saída contra
+   `shared/tool_results.schema.json`. Se a saída não passar no schema, o agente recebe
+   `INDISPONIVEL`, nunca um resultado fora do formato treinado.
+6. A funcionalidade é ligada por tenant com a chave de módulo nova `ASSISTANT`
+   ("Assistente IA"), no mesmo catálogo e no mesmo painel dos outros módulos.
+7. A v1 roda com **uma instância** do backend atendendo os dois namespaces. Não há adaptador
+   compartilhado de Socket.IO (PLANO §2.0 e §8.3).
+
+## 1. Componentes e namespaces
+
+Fluxo: PWA → `/assistant-user` → registro e histórico no backend → `/assistant` → agente → vLLM
+(`127.0.0.1`); cada ferramenta pedida pelo agente volta ao backend, que a executa com a
+identidade do dono do pedido.
+
+Arquivos novos no backend (`src/module/assistant/`, registrado em `src/app.module.ts`):
+`assistant.module.ts`, `assistant-agent.gateway.ts`, `assistant-user.gateway.ts`,
+`assistant-request.registry.ts`, `assistant-tools.service.ts`, `assistant-tool-policies.ts`,
+`assistant-projections/*.ts`, `assistant-audit.service.ts`, `assistant-rate-limiter.ts` e
+`contract/` (cópia de `tools.json` e `tool_results.schema.json`, ver §1.1).
+
+### 1.1 `/assistant` (agente)
+
+- Gateway no molde de `AccessOS-backend/src/module/controllers/controllers.gateway.ts:111-122`:
+  `transports: ['websocket']`, `cors.credentials: false`, `maxHttpBufferSize: 1_048_576`.
+- **Handshake:** `auth: { token }`. O backend compara `sha256(token)` com `sha256(ASSISTANT_AGENT_TOKEN)`
+  (e com `ASSISTANT_AGENT_TOKEN_PREVIOUS`, se definido, para rotação) usando
+  `crypto.timingSafeEqual` sobre os dois digests de 32 bytes. Hashear antes evita vazar o
+  tamanho. Sem `ASSISTANT_AGENT_TOKEN` no ambiente, toda conexão é recusada.
+- **Sem tenant no handshake.** Ao contrário de `controllers.gateway.ts:3518-3530`, o handshake
+  não traz `tenantUuid`, usuário nem site; qualquer campo além de `token` é ignorado.
+- Handshake com cabeçalho `Origin` é recusado: o agente não é navegador.
+- Gate de pacotes: `gateSocketPacketsUntilReady` (`src/module/auth/socket-packet-admission.ts`)
+  com `ready` resolvido só depois de `assistant:agent:hello` aceito (§3.4). Antes disso, só
+  `assistant:agent:hello` é processado.
+- **Uma conexão só, a mais nova substitui.** Quando um novo agente conclui o `hello`, o backend
+  desconecta o anterior (`disconnect(true)`) e encerra os pedidos em andamento dele com
+  `ASSISTENTE_INDISPONIVEL`. Um handshake com token errado ou `hello` recusado **não** derruba o
+  agente atual.
+- **Contrato:** o backend guarda uma cópia de `shared/tools.json` e
+  `shared/tool_results.schema.json` em `src/module/assistant/contract/` com os SHA-256 em
+  constantes. Um teste do backend recalcula os hashes. No `hello`, o agente manda os hashes dos
+  arquivos que ele carregou; se divergirem, o `hello` é recusado com `CONTRATO_DIVERGENTE`.
+  Valores na data deste documento:
+  `tools.json` = `ded251a03279a1796b21330e57ea2089b4247c7610ef9731bb7044557332caca`,
+  `tool_results.schema.json` = `2eb0112f79273eef786e576889839961ddc4fee050913475ca0108b24fd90a87`,
+  `system_prompt.md` = `602bc9037f74f7be3bc818963a3e0444d46a89b07b752739b12bd9f5d5eb0959`
+  (este último só é registrado na auditoria; o backend não usa o prompt).
+- O token autentica o serviço e não dá acesso a dados (`docs/ARQUITETURA.md`, Segurança).
+  mTLS na frente do backend pode ser somado quando a infraestrutura permitir.
+
+### 1.2 `/assistant-user` (PWA)
+
+- Autenticação **idêntica** ao `/ws` (`src/module/websocket/websocket.gateway.ts`):
+  - mesmo decorador de CORS (`:33-41`, `createOriginGuard`, `credentials: true`);
+  - `extractToken` (`:414-437`: `Authorization: Bearer`, `handshake.auth.token` ou cookie de
+    sessão com `handshake.auth.client`);
+  - `authenticateClient` (`:328-345`: `AuthService.checkToken`, recusa `partner_context_ended`
+    e `context_changed`);
+  - `authSessionContext.trackSocket`/`forgetSocket` (`:79-114`, `:64-67`);
+  - `gateSocketPacketsUntilReady(client, ready, assertSocketCurrent)` (`:69-77`): a sessão é
+    revalidada **a cada pacote** recebido;
+  - `assertSocketCurrent` (`:350-364`) também roda antes de cada ferramenta e antes de cada
+    emissão ao PWA, no padrão de `respondToCurrentClient` (`:371-405`). Se falhar, o pedido é
+    abortado e o socket é desconectado.
+- Para não duplicar código, o backend extrai `extractToken`, `authenticateClient` e
+  `assertSocketCurrent` para `src/module/auth/user-socket-auth.ts` **(novo)** e os dois gateways
+  passam a usá-lo. Comportamento do `/ws` não muda.
+- **Diferenças em relação ao `/ws`:** não entra em nenhuma sala (`/ws` entra em `tenantRoom` e
+  `tenantUserRoom`, `:94-96`); só aceita `accountType === 'TENANT_USER'` com `activeTenant` e sem
+  `partner_context`; recusa tenant bloqueado (`TenantAccessStatusService.resolve`,
+  `src/module/auth/tenant-access-status.service.ts:67`, mesma regra do `AuthGuard`);
+  `maxHttpBufferSize: 65_536`.
+- Na conexão, se `ASSISTANT` não estiver ativo para o tenant, o backend emite
+  `assistant:status {disponivel:false, motivo:"MODULO_DESABILITADO"}` e desconecta.
+- Quando a conexão fica pronta, o backend emite `assistant:ready` e, logo depois,
+  `assistant:status`. O PWA só envia `assistant:ask` depois de `assistant:ready`, por causa do
+  gate de 16 pacotes e 20 s (`socket-packet-admission.ts:4-5`).
+
+### 1.3 Uma instância
+
+O agente abre uma conexão para `ASSISTANT_BACKEND_URL` e o registro vive em memória. Por isso o
+deploy da v1 encaminha `/assistant` e `/assistant-user` para a **mesma** instância do backend
+(o `docker-compose.yml` do backend hoje tem uma só). Se houver mais de uma, a instância sem
+agente responde `ASSISTENTE_INDISPONIVEL`. Distribuir exige registro compartilhado (PLANO §8.3).
+
+### 1.4 Por que `/assistant-user` e não eventos no `/ws`
+
+O código não deixa o `/ws` mais simples nem mais seguro para este caso:
+
+1. **Isolamento do tempo real operacional.** O `/ws` é compartilhado por várias partes do PWA:
+   o socket do vídeo com lease (`AccessOS-pwa/src/lib/backend-websocket.ts:78-161`), o da sessão
+   que recebe `tenant-modules:updated` (`src/contexts/AuthContext.tsx:113,673`) e o de
+   `hooks/useSocket.ts`. O gate de admissão desconecta o socket inteiro quando algo falha
+   (`socket-packet-admission.ts:20-27`), e `tenant:subscribe` também derruba o socket em caso de
+   divergência (`websocket.gateway.ts:146-154`). Um erro ou rajada do assistente derrubaria
+   alarmes, vídeo e módulos.
+2. **Sem salas.** O `/ws` coloca todo socket nas salas do tenant (`:94-96`). No namespace
+   dedicado não há sala alguma, e a resposta só sai por `socket.emit` no socket dono. Isso torna
+   impossível um vazamento por broadcast.
+3. **Limites próprios.** Buffer, taxa e concorrência ficam separados. A voz (fora desta rodada)
+   vai precisar de pedaços binários e de limites que não cabem no `/ws`.
+4. **Acoplamento.** `WebsocketGateway` depende de `ControllersService` via `forwardRef`
+   (`:55-56`). O módulo do assistente fica independente e pode ser desligado sem tocar no `/ws`.
+5. **Custo baixo.** É um socket a mais por aba, aberto **só** quando o usuário abre o painel pela
+   primeira vez. A autenticação é reaproveitada por `user-socket-auth.ts`.
+
+## 2. Registro de pedidos e conversas
+
+### 2.1 Registro (`assistant-request.registry.ts`, em memória)
+
+`requestId` = `crypto.randomBytes(16).toString('hex')` (32 caracteres hex minúsculos). Entrada:
+
+```ts
+type AssistantRequest = {
+  requestId: string;          // 128 bits, gerado no backend
+  auditId: string;            // randomUUID(), único id que vai para a auditoria
+  clientRef: string;          // do PWA, para idempotência
+  ownerSocketId: string;      // socket /assistant-user dono
+  owner: WsTokenPayload;      // payload validado do JWT; vira o "actor" dos serviços
+  tenantUuid: string;         // owner.activeTenant
+  siteId: number;             // site ativo validado (§3.2)
+  conversaId: string;         // uuid
+  tela: TelaValidada | null;  // guardada, não usada no prompt da v1
+  estado: 'AGUARDANDO_AGENTE' | 'EM_ANDAMENTO' | 'RESPONDENDO' | 'CONCLUIDO' | 'ERRO' | 'CANCELADO';
+  chamadas: Map<string, ChamadaFerramenta>; // por callId, no máximo 6
+  linksEmitidos: Set<string>; fontesEmitidas: Set<string>;
+  deltaSeq: number; deltaChars: number;
+  criadoEm: number; prazoEm: number;        // criadoEm + 90 s
+};
+```
+
+- O agente só consegue referenciar `requestId`s presentes no registro com estado não terminal.
+  `requestId` desconhecido, expirado ou terminal é recusado no ack e não executa nada.
+- Campos de identidade enviados pelo agente (`tenant`, `usuario`, `site`, `userId` etc.) são
+  ignorados. O `actor` de todo serviço é `owner`, que veio do JWT do PWA.
+- Tudo que vai ao PWA sai por `server.to(ownerSocketId).emit(...)`, depois de conferir
+  `client.connected` e `assertSocketCurrent(owner)`. Nunca por sala.
+- Depois de um estado terminal, a entrada vira lápide por 10 s (eventos atrasados do agente são
+  descartados em silêncio) e é removida.
+- `clientRef` repetido pelo mesmo socket em até 60 s devolve o mesmo `requestId` em vez de criar
+  outro pedido (o ack pode ter se perdido).
+
+### 2.2 Prazos e limites
+
+| Limite | Valor (env) | Ao estourar |
+| --- | --- | --- |
+| Ferramentas por pedido | 6 (`ASSISTANT_MAX_TOOL_CALLS`) | 7ª chamada recusada no ack com `LIMITE_FERRAMENTAS`; agente encerra com erro |
+| Tempo por ferramenta | 15 s (`ASSISTANT_TOOL_TIMEOUT_MS`) | resultado `TEMPO_ESGOTADO` ao agente; o pedido continua |
+| Tempo por pedido | 90 s (`ASSISTANT_REQUEST_TIMEOUT_MS`), desde o aceite | PWA recebe `TEMPO_ESGOTADO`; agente recebe `assistant:cancelar` |
+| Ack do agente para `assistant:pergunta` | 5 s | `ASSISTENTE_INDISPONIVEL` |
+| Pedidos simultâneos por usuário | 1 | `LIMITE` (`detalhe: "em_andamento"`) |
+| Perguntas por usuário | 6/min e 60/h (`ASSISTANT_RATE_USER_PER_MIN`, `_PER_HOUR`) | `LIMITE` (`detalhe: "usuario"`) |
+| Perguntas por tenant | 60/min (`ASSISTANT_RATE_TENANT_PER_MIN`) | `LIMITE` (`detalhe: "tenant"`) |
+| Pedidos em andamento na instância | `max_concorrencia` do `hello` (padrão 4) | `LIMITE` (`detalhe: "capacidade"`) |
+| Texto da pergunta | 1 a 1.000 caracteres | `PEDIDO_INVALIDO` |
+| Resposta acumulada em deltas | 8.000 caracteres | pedido encerrado com `FALHA` |
+
+A taxa é contada em memória, por janela deslizante, no aceite. Pergunta recusada não conta.
+
+### 2.3 Histórico da conversa
+
+- Chave `(userId, session_id, tenantUuid, siteId, conversaId)`, só em memória, TTL de 30 min
+  renovado a cada turno (`ASSISTANT_CONVERSATION_TTL_MS`). No máximo 3 conversas por usuário
+  (a mais antiga sai) e 2.000 na instância (LRU).
+- **Zera** quando: muda o site (o `siteId` do pedido não bate com a chave, então nasce conversa
+  nova); muda o tenant ou a sessão (o socket cai em `assertSocketCurrent` e o backend apaga as
+  conversas daquele `session_id`); logout (idem); `assistant:conversa:nova`; TTL.
+- Formato guardado = formato enviado ao agente, OpenAI chat, **sem** a mensagem `system`:
+  `user`, `assistant` com `tool_calls` (`content: ""`), `tool` com `tool_call_id` e o resultado em
+  JSON compacto (`separators=(",",":")`, sem escape de não ASCII), e `assistant` com a resposta
+  final. É o mesmo formato do treino e do eval (`eval/run_eval.py:580-592`).
+- O backend só grava o turno quando o pedido termina com `assistant:resposta` válida. Pedido com
+  erro não entra no histórico.
+- **Orçamento:** no máximo 3 turnos anteriores (`ASSISTANT_HISTORY_MAX_TURNS`) e 16.000
+  caracteres serializados (`ASSISTANT_HISTORY_MAX_CHARS`). Se passar, o backend troca as
+  mensagens de ferramenta dos turnos mais antigos por nada (fica só `user` + `assistant` final) e,
+  se ainda passar, descarta turnos inteiros do mais antigo para o mais novo. Motivo: o prompt com
+  as ferramentas já ocupa cerca de 8 mil tokens e o treino usou `max_seq_length` 12288
+  (`training/config.yaml:24`).
+
+## 3. Eventos
+
+### 3.1 Resumo
+
+| Sentido | Evento | Ack | Quando |
+| --- | --- | --- | --- |
+| backend → PWA | `assistant:ready` | não | conexão autenticada |
+| backend → PWA | `assistant:status` | não | após `ready` e a cada mudança do agente |
+| PWA → backend | `assistant:ask` | **sim**, corpo `AssistantAceito` ou `AssistantRecusa` | nova pergunta |
+| PWA → backend | `assistant:cancelar` | sim | usuário fechou o painel ou cancelou |
+| PWA → backend | `assistant:conversa:nova` | sim | botão "nova conversa" |
+| backend → PWA | `assistant:resposta:delta` | não | streaming da resposta final |
+| backend → PWA | `assistant:resposta` | não | resposta final (autoritativa) |
+| backend → PWA | `assistant:erro` | não | erro depois do aceite |
+| agente → backend | `assistant:agent:hello` | sim | logo após conectar |
+| agente → backend | `assistant:agent:heartbeat` | não | a cada 10 s |
+| backend → agente | `assistant:pergunta` | sim (5 s) | pedido aceito |
+| backend → agente | `assistant:cancelar` | não | timeout, cancelamento ou dono caiu |
+| agente → backend | `assistant:tool:call` | sim | o modelo pediu ferramenta |
+| backend → agente | `assistant:tool:result` | não | ferramenta terminou |
+| agente → backend | `assistant:resposta:delta` | não | streaming |
+| agente → backend | `assistant:resposta` | sim | fim do pedido |
+| agente → backend | `assistant:erro` | sim | falha do lado do agente |
+
+Payload inválido (tipo, tamanho, campo extra) é recusado: no ack quando há ack, senão
+descartado com log de aviso sem conteúdo. Todos os objetos são `additionalProperties: false`.
+
+### 3.2 PWA → backend
+
+**`assistant:ask`**
+
+```ts
+type AssistantAsk = {
+  clientRef: string;      // ^[A-Za-z0-9_-]{8,64}$ (crypto.randomUUID() serve)
+  texto: string;          // 1..1000 após trim e NFC; caracteres de controle removidos
+  conversaId?: string;    // uuid recebido em AssistantAceito; ausente = conversa nova
+  siteId: number;         // activeSiteId de OperationalSiteContext (inteiro ≥ 1)
+  tela: {
+    pathname: string;     // ^/[A-Za-z0-9/_.:-]{0,199}$
+    query: Partial<Record<'incident'|'camera'|'tipo'|'from'|'to', string>>;
+    selecionados: Array<{ tipo: 'pessoa'|'veiculo'|'camera'|'local'|'dispositivo'|'ocorrencia'|'alarme'|'turno';
+                          id: string }>;  // id ^[A-Za-z0-9-]{1,64}$, no máximo 3
+  };
+};
+```
+
+- **`siteId` vem no pedido**, porque o JWT não carrega site e as rotas HTTP também recebem o site
+  por requisição. Ele sai de `activeSiteId` (`AccessOS-pwa/src/contexts/OperationalSiteContext.tsx:193-216`),
+  **nunca da URL**. O backend valida: o site existe no tenant, `AuthService.getOperationalSiteScope`
+  (`src/module/auth/auth.service.ts:2158`) o inclui quando `pwa_scope === 'SITE'`, e
+  `TenantPermissionsService.hasDirectOperationalSiteScope` (`tenant-permissions.service.ts:306`)
+  é verdadeiro. Se falhar, `SEM_PERMISSAO`.
+- `tela`: o backend aplica a lista branca. Chave de query fora de `incident`, `camera`, `tipo`,
+  `from` e `to` é descartada, assim como valor que não casa (`incident`/`camera`: `^\d{1,10}$`;
+  `tipo`: `^[a-z_]{1,40}$`; `from`/`to`: ISO-8601 com até 40 caracteres). `pathname` inválido vira
+  `null`, e itens a mais em `selecionados` são cortados. Erro em `tela` **não** recusa a pergunta.
+  Os selecionados ficam marcados como não verificados: a v1 não resolve nem autoriza esses ids.
+- Ordem de checagem no aceite (a primeira que falha define a recusa): payload →
+  `assertSocketCurrent` → tipo de conta e tenant → `ASSISTANT` ativo →
+  site → agente pronto → pedido em andamento do usuário → taxa → capacidade.
+
+Ack de sucesso:
+
+```ts
+type AssistantAceito = { ok: true; clientRef: string; requestId: string; conversaId: string; conversaNova: boolean };
+```
+
+Ack de recusa (nada foi enviado ao agente):
+
+```ts
+type AssistantRecusa = { ok: false; clientRef: string; codigo: CodigoPwa; detalhe?: string; mensagem: string };
+```
+
+Exemplo:
+
+```json
+{"clientRef":"f3b2c0de-6a1e-4c55-9d0e-2f7c1b8a9e10","texto":"quantas vezes a placa ABC1D23 passou hoje?",
+ "siteId":12,"tela":{"pathname":"/porteiro/historico","query":{},"selecionados":[]}}
+```
+```json
+{"ok":true,"clientRef":"f3b2c0de-6a1e-4c55-9d0e-2f7c1b8a9e10","requestId":"9f1c2a7be04d4c1f8a3e5b6d7c8e9f01",
+ "conversaId":"2b7e1c9a-3f4d-4e5a-8b6c-7d8e9f0a1b2c","conversaNova":true}
+```
+
+**`assistant:cancelar`** `{requestId}` → ack `{ok: boolean}`. Só o socket dono cancela. O backend
+encerra com estado `CANCELADO`, emite `assistant:cancelar` ao agente e não manda mais nada ao PWA.
+Desconexão do socket dono tem o mesmo efeito.
+
+**`assistant:conversa:nova`** `{conversaId}` → ack `{ok: true}`. Apaga a conversa se ela for do
+mesmo usuário e sessão; caso contrário, não faz nada e responde `ok: true` do mesmo jeito.
+
+### 3.3 Backend → PWA
+
+```ts
+type AssistantReady  = { socketId: string };
+type AssistantStatus = { disponivel: boolean; motivo?: 'AGENTE_DESCONECTADO'|'MODELO_INDISPONIVEL'|'MODULO_DESABILITADO' };
+type AssistantDelta  = { requestId: string; seq: number; texto: string; descartar?: true };
+type AssistantResposta = {
+  requestId: string; conversaId: string;
+  texto: string;                 // 1..4000, texto puro (o PWA nunca renderiza como HTML)
+  fontes: string[];              // valores do enum $defs/fonte, sem repetição, na ordem em que apareceram
+  link_tela: string | null;      // caminho do PWA começando com /porteiro/, ou null
+};
+type AssistantErro = { requestId: string; codigo: CodigoPwa; detalhe?: string; mensagem: string };
+```
+
+- `assistant:status` vai a todos os sockets do namespace na instância: não contém dado de tenant.
+  `disponivel` é falso sem agente conectado, sem heartbeat há mais de 30 s ou com
+  `modelo_ok: false` no último heartbeat.
+- `seq` começa em 1 e é contínuo. `descartar: true` (com `texto: ""`) manda o PWA apagar o texto
+  parcial; ocorre quando o agente descobre que o passo era chamada de ferramenta (§3.7, item 4).
+- `assistant:resposta` substitui o texto acumulado dos deltas. Depois dela ou de `assistant:erro`,
+  nada mais chega com aquele `requestId`.
+
+Exemplo de resposta:
+
+```json
+{"requestId":"9f1c2a7be04d4c1f8a3e5b6d7c8e9f01","conversaId":"2b7e1c9a-3f4d-4e5a-8b6c-7d8e9f0a1b2c",
+ "texto":"A placa ABC1D23 teve 4 passagens hoje (3 liberadas, 1 negada). Fonte: Logs de acesso, hoje de 00:00 a 16:10.",
+ "fontes":["Logs de acesso"],"link_tela":"/porteiro/historico"}
+```
+
+### 3.4 Backend ↔ agente: sessão
+
+**`assistant:agent:hello`** (agente → backend, com ack):
+
+```ts
+type AgentHello = {
+  versao_agente: string;               // semver do agent/, até 32 caracteres
+  contrato: { tools_sha256: string; results_sha256: string; prompt_sha256: string };
+  modelo: string;                      // nome servido no vLLM, ex.: accessos-lora-v1
+  max_concorrencia: number;            // 1..16
+};
+type AgentHelloAck =
+  | { ok: true; limites: { max_ferramentas: 6; timeout_ferramenta_ms: 15000; timeout_pedido_ms: 90000 } }
+  | { ok: false; motivo: 'CONTRATO_DIVERGENTE' | 'PAYLOAD_INVALIDO' };
+```
+
+Sem `hello` aceito em 10 s, o backend desconecta. Depois de `ok: false`, o backend desconecta.
+
+**`assistant:agent:heartbeat`** (agente → backend, a cada 10 s):
+`{em_andamento: number, modelo_ok: boolean}`. `modelo_ok` vem de `GET {VLLM_BASE_URL}/models`
+feito pelo agente a cada 30 s. O ping/pong do próprio Socket.IO continua cuidando do transporte.
+
+### 3.5 Backend → agente: pedido
+
+**`assistant:pergunta`** (com ack em até 5 s):
+
+```ts
+type AssistantPergunta = {
+  requestId: string;
+  mensagens: ChatMessage[];   // histórico (§2.3) + {role:'user', content: texto}; sem 'system'
+  agora: string;              // ISO-8601 com o deslocamento do fuso, sem frações: 2026-12-03T16:10:00-03:00
+  timezone: string;           // IANA, ex.: America/Sao_Paulo
+  site: { id: number; nome: string };
+  usuario: { nome: string; papel: string };
+  particao_cache: string | null; // HMAC opaco por tenant (§3.7); null sem ASSISTANT_CACHE_SALT_SECRET
+  prazo_em: string;           // ISO-8601 UTC do fim do prazo de 90 s
+};
+type AssistantPerguntaAck = { aceito: true } | { aceito: false; motivo: 'OCUPADO' | 'PAYLOAD_INVALIDO' };
+```
+
+- `usuario.nome` = `owner.name`. `papel` = `"Operador"` na v1 (lacuna: mapear a persona do site,
+  `site_contexts/site-contexts.service.ts:687-693`, para um rótulo). `site.nome` vem de `sites.name` do tenant.
+- `timezone` = `ASSISTANT_DEFAULT_TIMEZONE`. **Lacuna:** a tabela `sites` não tem fuso
+  (`prisma/tenant/schema.prisma:311`); todos os sites usam o padrão até isso existir.
+- Ack `aceito: false` ou sem ack: o pedido termina com `ASSISTENTE_INDISPONIVEL` (`OCUPADO` vira
+  `LIMITE` com `detalhe: "capacidade"`).
+
+**`assistant:tool:result`** (sem ack):
+
+```ts
+type AssistantToolResult = { requestId: string; callId: string; resultado: object }; // resultado conforme o schema, inclusive o formato `erro`
+```
+
+**`assistant:cancelar`** `{requestId, motivo: 'TEMPO_ESGOTADO'|'CANCELADO_PELO_USUARIO'|'DONO_DESCONECTADO'|'CONTEXTO_ALTERADO'|'MODULO_DESABILITADO'}`:
+o agente aborta a chamada HTTP ao vLLM e esquece o pedido. Eventos posteriores do agente com esse
+`requestId` são ignorados.
+
+### 3.6 Agente → backend: execução
+
+**`assistant:tool:call`** (com ack):
+
+```ts
+type AssistantToolCall = {
+  requestId: string;
+  callId: string;      // id do tool_call devolvido pelo vLLM, ^[A-Za-z0-9_.:-]{1,64}$, único no pedido
+  nome: string;        // um dos nomes de shared/tools.json
+  argumentos: string;  // exatamente function.arguments do modelo (string JSON), até 4.096 bytes
+};
+type AssistantToolCallAck =
+  | { aceito: true }
+  | { aceito: false; codigo: 'PEDIDO_DESCONHECIDO' | 'CALL_ID_REPETIDO' | 'LIMITE_FERRAMENTAS' | 'PAYLOAD_INVALIDO' };
+```
+
+- O agente **não** interpreta nem corrige os argumentos: manda a string crua. O backend faz o
+  parse e valida contra o `parameters` da ferramenta em `tools.json` (ajv 8 em modo draft 2020-12,
+  §4.1). JSON inválido, nome desconhecido ou schema violado viram
+  `resultado = {ferramenta, erro:{codigo:"PARAMETRO_INVALIDO", ...}}`, entregue em
+  `assistant:tool:result`, que o agente repassa ao modelo como mensagem `tool`.
+- Chamadas paralelas do mesmo passo são permitidas. O backend executa cada uma assim que chega;
+  o agente espera todos os `assistant:tool:result` do passo antes de chamar o vLLM de novo e os
+  coloca no histórico na ordem dos `tool_calls` do modelo.
+- Com `aceito: false` + `LIMITE_FERRAMENTAS`, o agente encerra com `assistant:erro`
+  `{codigo:"LIMITE_FERRAMENTAS"}`.
+
+**`assistant:resposta:delta`** `{requestId, seq, texto, descartar?}`: o backend confere o estado,
+que `seq` seja o próximo e o limite de 8.000 caracteres, e repassa ao dono com o mesmo `seq`.
+
+**`assistant:resposta`** (com ack `{ok: boolean}`):
+
+```ts
+type AgentResposta = { requestId: string; texto: string; fontes: string[]; link_tela: string | null };
+```
+
+O backend valida antes de entregar:
+- `texto` com 1 a 4.000 caracteres, sem `<tool_call>` nem `<think>`;
+- `fontes` ⊆ `fontesEmitidas` (as `fonte` de resultados **sem erro** deste pedido); o excedente é
+  removido;
+- `link_tela` ∈ `linksEmitidos` (os `link_tela` que o próprio backend pôs nos resultados deste
+  pedido); se não estiver, vira `null`.
+
+Depois disso, entrega `assistant:resposta` ao dono, grava o turno no histórico e fecha a
+auditoria.
+
+**`assistant:erro`** (com ack): `{requestId, codigo, mensagem_interna?}` com `codigo` em
+`MODELO_INDISPONIVEL | LIMITE_FERRAMENTAS | LIMITE_PASSOS | CONTEXTO_LONGO | RESPOSTA_INVALIDA | FALHA_INTERNA`.
+`mensagem_interna` (até 200 caracteres) só vai para o log; nunca para o PWA. Mapeamento em §5.3.
+
+### 3.7 O que o agente faz com cada pergunta
+
+1. Responde o ack de `assistant:pergunta` e monta o `system` a partir de `shared/system_prompt.md`:
+   - `{{agora}}` = `"<dia da semana>, DD/MM/AAAA HH:MM (<agora>)"`, por exemplo
+     `quinta-feira, 03/12/2026 16:10 (2026-12-03T16:10:00-03:00)`;
+   - `{{timezone}}` = `"<timezone> (UTC±HH:MM)"`, com o deslocamento tirado de `agora`;
+   - `{{site}}` = `site.nome`;
+   - `{{usuario}}` = `"<nome> (<papel>)"`.
+   É o formato do treino (`training/README.md`, "Convenções de data") e do eval
+   (`eval/run_eval.py:138-149`).
+2. Chama `POST {VLLM_BASE_URL}/chat/completions` com `model`, `messages = [system] + mensagens`,
+   `tools` = `shared/tools.json`, `tool_choice: "auto"`, `temperature: 0`, `max_tokens: 1024`,
+   `chat_template_kwargs: {"enable_thinking": false}`, `stream: true` e, quando
+   `particao_cache` não é nulo e a versão do vLLM aceita, `cache_salt: particao_cache`
+   (PLANO §3.3.6). `particao_cache` = `HMAC-SHA256(ASSISTANT_CACHE_SALT_SECRET, tenantUuid)` em
+   hex, 32 caracteres: não identifica o tenant para o agente.
+3. Se a resposta trouxer `tool_calls`, emite um `assistant:tool:call` por chamada, espera os
+   resultados, acrescenta as mensagens `assistant` (com `tool_calls`, `content: ""`) e `tool` e
+   volta ao passo 2. No máximo 6 chamadas ao vLLM por pedido (`ASSISTANT_MAX_PASSOS`, mesmo
+   padrão do eval, `run_eval.py:1019`); passou disso, `assistant:erro {codigo:"LIMITE_PASSOS"}`.
+4. **Streaming:** o agente só repassa deltas de conteúdo depois que o passo mostra ser de texto,
+   ou seja, já veio o primeiro caractere não branco de `content` sem nenhum delta de `tool_calls`.
+   Se mesmo assim surgir uma chamada de ferramenta, envia `{descartar:true, texto:""}` e segue
+   o ciclo. Os deltas são agrupados em pedaços de cerca de 40 caracteres ou 100 ms.
+5. No fim, remove `<think>...</think>` residual e emite `assistant:resposta` com `fontes` (as
+   `fonte` dos resultados sem erro, na ordem) e `link_tela` (o último `link_tela` não nulo dos
+   resultados sem erro).
+6. HTTP 400 de contexto longo no vLLM vira `CONTEXTO_LONGO`; erro de conexão ou 5xx, depois de
+   uma nova tentativa, vira `MODELO_INDISPONIVEL`.
+7. O agente não loga pergunta, argumentos, resultados nem resposta: só os 8 primeiros caracteres
+   do `requestId`, nomes de ferramenta, tempos e códigos.
+
+### 3.8 Sequência completa
+
+```
+PWA                          backend                                    agente               vLLM
+ │ assistant:ask ───────────► valida, cria requestId R, histórico
+ │ ◄── ack {ok,requestId:R}   assistant:pergunta {R, mensagens,...} ───► ack {aceito}
+ │                                                                      chat/completions ────►
+ │                                                                      ◄── tool_calls: contar_passagens
+ │                          ◄── assistant:tool:call {R, c1, "contar_passagens", "{\"placa\":\"ABC1D23\",...}"} (ack)
+ │                          autoriza, executa, projeta, valida schema
+ │                          assistant:tool:result {R, c1, resultado} ──►
+ │                                                                      chat/completions ────►
+ │ ◄── resposta:delta {R,1..n}◄── assistant:resposta:delta                ◄── texto (stream)
+ │ ◄── assistant:resposta     ◄── assistant:resposta {R,texto,fontes,link_tela} (ack)
+ │                          histórico += turno; auditoria
+```
+
+## 4. Ferramentas no backend
+
+### 4.1 Cadeia comum (`assistant-tools.service.ts`)
+
+Para cada `assistant:tool:call`, nesta ordem:
+
+1. **Registro:** `requestId` válido e não terminal, `callId` inédito, menos de 6 chamadas. Se
+   falhar, recusa no ack.
+2. **Sessão:** `assertSocketCurrent(owner)`. Se falhar, o pedido é abortado
+   (`CONTEXTO_ALTERADO` ao PWA, `assistant:cancelar` ao agente) e o socket dono é desconectado.
+3. **Módulo do assistente:** `TenantModulesService.assertTenantHasModules(tenant, ['ASSISTANT'])`
+   (`tenant-modules.service.ts:761`). Se falhar, o pedido é abortado com `MODULO_DESABILITADO`.
+4. **Argumentos:** `JSON.parse` + ajv 8 (`ajv/dist/2020` + `ajv-formats`, dependência nova de
+   produção; o `ajv` 6 do `package.json` é de dev e não entende 2020-12). → `PARAMETRO_INVALIDO`.
+5. **Site:** sem `site_id` nos argumentos, vale `registro.siteId`. Com `site_id` diferente, o
+   site precisa existir no tenant (senão `ENTIDADE_NAO_ENCONTRADA`) e passar pelas mesmas checagens
+   de §3.2 (senão `SEM_PERMISSAO`).
+6. **Módulo de dados:** `assertTenantHasModules(tenant, modulos, siteId)`, **sempre com o site**,
+   aplicando também a disponibilidade por site. → `MODULO_DESABILITADO`.
+7. **Permissão:** a regra da tabela de §4.2, sempre com `siteId` e `requireSiteIdWhenScoped: true`,
+   via `TenantPermissionsService.hasPermission`/`hasExplicitPermission`
+   (`tenant-permissions.service.ts:192,290`), mais `hasDirectOperationalSiteScope` (`:306`) em
+   **todas** as ferramentas. → `SEM_PERMISSAO`.
+8. **Período:** sem `inicio` e `fim`, últimas 24 h (12 h em `resumo_turno` sem turno aberto) com
+   `padrao_aplicado: true`; só `inicio` → até agora; `inicio > fim` → `PARAMETRO_INVALIDO`
+   ("O início do período é posterior ao fim."); janela maior que 92 dias → `PERIODO_MUITO_LONGO`.
+   Exceções de `shared/README.md` ("Convenções do retorno"). `limite` nunca passa de 50.
+9. **Execução** do serviço com `actor = owner` e prazo de 15 s (`Promise.race`; a consulta ao
+   banco pode seguir até terminar, mas o resultado é descartado).
+10. **Projeção** para `$defs/resultado_<nome>`: corte de itens, `truncado`, `total` real, datas
+    no fuso, máscaras, texto livre com até 500 caracteres e `link_tela` (§4.3).
+11. **Validação de saída** com ajv contra `resultado_<nome>`. Se falhar, loga o caminho do erro
+    (sem valores) e devolve `INDISPONIVEL`.
+12. Guarda a chamada (nome, argumentos normalizados, contagens, tempo, código) no registro para
+    o histórico e a auditoria, e emite `assistant:tool:result`.
+
+Exceções dos serviços: `BadRequestException` → `PARAMETRO_INVALIDO`; `NotFoundException` →
+`ENTIDADE_NAO_ENCONTRADA`; `ForbiddenException` → `SEM_PERMISSAO`; o resto → `INDISPONIVEL`.
+
+**Paridade com as rotas HTTP.** `assistant-tool-policies.ts` declara, por ferramenta, módulos e
+requisito de permissão. Um teste lê os metadados reais dos controllers com
+`Reflect.getMetadata(TENANT_PERMISSION_METADATA_KEY, Controller.prototype.metodo)` e
+`TENANT_MODULES_METADATA_KEY` (`src/decorators/tenant-permission.decorator.ts`,
+`require-module.decorator.ts`) e falha se a política do assistente ficar mais fraca que a rota
+reaproveitada.
+
+### 4.2 Mapeamento
+
+Caminhos relativos a `AccessOS-backend/src/module/`. "Escopo direto" =
+`hasDirectOperationalSiteScope` (aplicado a todas, §4.1.7).
+
+| Ferramenta | Serviço reaproveitado (rota de referência) | Módulo | Permissão | Observações de escopo |
+| --- | --- | --- | --- | --- |
+| `resolver_entidade` `tipo=pessoa` | `PersonService.search(siteId, tenant, termo)` `person/person.service.ts:792` (`GET person/search`, `person.controller.ts:143-167`) | — | `people:view` | mesma regra de `assertPersonSiteScope` (`person.controller.ts:648-666`) |
+| `resolver_entidade` `tipo=veiculo` | `ParkingService.listTagPage(tenant, siteId, filtro)` `parking/parking.service.ts:727` (`GET parking/tags/list/page`, `parking.controller.ts:226`) | `PARKING` | `parking:view` explícita | regra de `requireVehiclePlateView` (§4.4) |
+| `resolver_entidade` `tipo=unidade` | `CondominiumsService.getBySite(siteId, tenant)` `condominiums/condominiums.service.ts:66` | `CONDOMINIUMS` | `condominiums:view` (inferida pelo guard) | filtro por `termo` em memória |
+| `resolver_entidade` `tipo=local` | `LocationsService.findLocationsBySiteId(siteId, tenant)` `locations/locations.service.ts:31` | — | `locations:view` (inferida) | filtro em memória |
+| `resolver_entidade` `tipo=dispositivo` | `AcsDevicesService.findAll(tenant, siteId)` `acs_devices/acs-devices.service.ts:176` | — | `acs-devices:view` | filtro em memória |
+| `resolver_entidade` `tipo=camera` | `CameraDevicesService.findAll(tenant)` `camera_devices/camera-devices.service.ts:179` + `CameraSiteScopeService.filterBySite` | `VIDEO_MONITORING` | `cameras:view` (inferida) | manter só `siteId` do pedido |
+| `resolver_entidade` `tipo=site` | `SiteService.findAll(tenant, allowedSiteIds)` `sites/site.service.ts:67`, com `getOperationalSiteScope` como `site.controller.ts:131-147` | — | `sites:view` (inferida) | só sites do escopo do usuário |
+| `buscar_passagens` | `AccessEventsService.list(tenant, query, actor)` `access_events/access-events.service.ts:65` (`GET access-events`, `access-events.controller.ts:40-56`) | — | `access-events:view` | `access_only: true` sempre; `site_id` = site resolvido |
+| `contar_passagens` | mesmo `list` com `limit: 1` → `meta.total` e `meta.summary` (`:311-325`) | — | `access-events:view` | `agrupar_por` exige consulta nova (§4.4) |
+| `ultima_passagem` (pessoa) | `PresenceService.getPersonPresence(tenant, personId, siteId)` `presence/presence.service.ts:26` (`GET presence/person/:id`) | — | `people:view` **explícita** (`PresenceScopeGuard`, `presence/presence-scope.guard.ts`) | fonte `Presença` |
+| `ultima_passagem` (placa, ou pessoa com `apenas_concedidas`) | `AccessEventsService.list` com `limit: 1` (+ `granted: true`) | — | `access-events:view` | fonte `Logs de acesso` |
+| `observacoes_lpr` | `CameraAnalyticsService.listEvents(tenant, query, actor)` `camera_analytics/camera-analytics.service.ts:2257` com `type=vehicle_attributes`, `include_intelligence=true` (`GET camera-analytics/events`, `camera-analytics.controller.ts:119-132`) | `VIDEO_MONITORING` | `cameras:view` | itens = `data` (Heimdall) + `intelligence` (observações), ordenados por horário |
+| `veiculo_por_placa` | `ParkingService.findVehicleByPlate` `parking.service.ts:767`, `listVehicleAlerts` `:798`, `listLprBlacklist` `:901` (`parking.controller.ts:271-327,378`) | `PARKING` | `parking:view` explícita | regra de `requireVehiclePlateView` |
+| `eventos_camera` `lista` | `CameraAnalyticsService.listEvents` (`type`, `camera_id`, `triage_status`, `from`, `to`, `limit`) | `VIDEO_MONITORING` | `cameras:view` | — |
+| `eventos_camera` `resumo` | `CameraAnalyticsService.listEventsSummary` `camera-analytics.service.ts:2680` (`GET camera-analytics/events/summary`, `controller.ts:152-164`) | `VIDEO_MONITORING` | `cameras:view` | `days` = `dias`; `tz_offset_minutes` do fuso |
+| `ocorrencias` `lista` | `IncidentsService.list(tenant, filtros)` `incidents/incidents.service.ts:535` (`GET incidents`, `incidents.controller.ts:319-406`) | `INCIDENTS` (com disponibilidade por site, `:67-69`) | `incidents:view` | `minhas=true` → `assigned_user_uuid = owner.id`, como o controller faz com `mine` |
+| `ocorrencias` `metricas` | `IncidentsService.getMetrics(tenant, {site_id, window_days})` `:2483` (`incidents.controller.ts:256-278`) | `INCIDENTS` | `incidents:view` | — |
+| `alarmes` `lista` | `AlarmCenterService.list(tenant, dto, owner.id)` `alarm_center/alarm-center.service.ts:191` (`GET alarm-center`, `alarm-center.controller.ts:80-105`) | `ALARM_CENTER` | `alarm-center:view` | `minha_fila` → `audience: 'MY_QUEUE'`; site sempre presente, então `assertTenantWidePermission` não se aplica |
+| `alarmes` `metricas` | `AlarmCenterService.getMetrics` `:1932` (`alarm-center.controller.ts:259-275`) | `ALARM_CENTER` | `alarm-center:view` | — |
+| `resumo_turno` | `ShiftAccessService.assertSiteAccess(tenant, actor, siteId, 'view')` `operator_shifts/shift-access.service.ts:69` + `OperatorShiftsService.getCurrent(..., {includePaused:true})` `operator-shifts.service.ts:72`; `ShiftBookService.list` `shift_book/shift-book.service.ts:133`; `ShiftPendingItemsService.list(..., status:'OPEN')` `shift-pending-items.service.ts:148` | `SHIFT_BOOK` | regras de turno do próprio serviço | `actor` = `{name, userId}`, como `getActor` (`shift-book.controller.ts:190-199`) |
+| `visitas_abertas` | `VisitorsService.listOperatorInvites(tenant, {siteId, kind, status}, owner.id)` `visitors/visitors.service.ts:920` (`operator-visitor-invites.controller.ts:76-143`) | `VISITORS` (com disponibilidade por site) | `people:view` **explícita** (`VISITOR_PERMISSION`, `:50-54`) | `termo` filtrado em memória |
+
+Mapeamento de parâmetros e valores padrão: tabela "Mapeamento de parâmetros" de
+[`shared/README.md`](../shared/README.md). O backend não aceita nada fora de `tools.json`.
+
+### 4.3 Derivações e máscaras obrigatórias
+
+- **Datas:** toda data sai como ISO-8601 com o deslocamento de `ASSISTANT_DEFAULT_TIMEZONE`.
+  `periodo.fuso` = nome IANA.
+- **`site`** do envelope = `{id, nome}` do site resolvido.
+- **Passagens:** **nunca** usar `subject_identifier` de `AccessEventsService.list`, que pode
+  conter o CPF (`access-events.service.ts:300`). `credencial.valor_mascarado` vem de
+  `credential_value_masked`; código de TAG sai mascarado (`********1234`). `motivo_descricao`
+  usa os rótulos de `AccessOS-pwa/src/utils/accessEventReason.ts`, portados para
+  `src/module/assistant/access-reason-labels.ts` **(novo)** com teste de igualdade contra uma
+  cópia dos casos de `accessEventReason.test.ts`.
+- **`resolver_entidade`:** até 10 itens; `ambiguo = total > 1`, exceto quando exatamente um item
+  casa com o termo inteiro, sem diferença de caixa e acento. `cpf_mascarado` só em pessoa e só com
+  a máscara que `person/search` já devolve; `detalhe` = tipo de pessoa e unidade (pessoa), placa
+  e titular (veículo), local pai (local), sentido (dispositivo).
+- **`eventos_camera`:** `tipo_descricao` com os rótulos PT-BR da lista de analíticos do PWA
+  (`src/components/video-monitoring/CameraAnalyticsEventsList.tsx`), portados com teste.
+- **`observacoes_lpr`:** `origem` ← `INTELLIGENCE_LPR` para observações de `intelligence`,
+  `HEIMDALL_LPR`/`HEIMDALL_RADAR` pelo `vehicle_kind`; parâmetro `origem` → `vehicle_kind`
+  (`intelligence`, `heimdall_lpr`, `radar`); `cadastro` ← `vehicle_match`.
+- **Texto livre** (`titulo`, `descricao_resumo`, `texto`, nomes de câmera): cortado em 500
+  caracteres, sem caracteres de controle. Não há outra sanitização: a regra 7 do prompt trata.
+- **`visitas_abertas`:** `ultimo_acesso` só quando o serviço já anexou `latest_access_event`.
+  `listOperatorInvites` chama `processValidityForTenant`, que expira convites vencidos; a
+  auditoria marca `efeito_colateral: "expira_convites_vencidos"` (`shared/README.md`).
+- **`link_tela`** (rotas reais do `AccessOS-pwa/src/router.tsx`; a tela não precisa ler filtros):
+  `buscar_passagens`/`contar_passagens`/`ultima_passagem` por placa → `/porteiro/historico`;
+  `observacoes_lpr`/`eventos_camera` → `/porteiro/video-monitoramento/eventos`;
+  `alarmes` → `/porteiro/alarmes`; `ocorrencias` → `/porteiro/incidentes`, ou
+  `/porteiro/incidentes?incident=<id>` com exatamente um item (lido em `IncidentesPage.tsx:360`);
+  `resumo_turno` → `/porteiro/livro-de-turnos`; `visitas_abertas` → `/porteiro/visitantes`;
+  `veiculo_por_placa` → `/porteiro/estacionamento`; as demais → `null`. Isso corrige
+  `/logs-acesso` e afins do treino (`training/dataset/generate.py:1911-1916`). O modelo não
+  repete o link; trocar o valor não exige retreino.
+
+### 4.4 Lacunas (trabalho novo no backend)
+
+1. **`contar_passagens.agrupar_por`:** não existe agregação por dia/local/dispositivo/motivo.
+   Criar `AccessEventsService.countGrouped(tenant, query, agruparPor, timezone)` sobre
+   `accessEventReadScopeSql` (`access-events.service.ts:101`), com o mesmo escopo de `list`.
+   Sem `agrupar_por`, basta `meta.summary`.
+2. **`veiculo_por_placa` com `AMBIGUOUS`:** `findVehicleByPlate` devolve só `vehicle_id` (nulo
+   quando é ambíguo). Criar `ParkingService.findVehiclesByPlate` que devolva as tags (até 10),
+   com a mesma normalização e excluindo a lista de bloqueio. `lista_bloqueio` sai de
+   `listLprBlacklist(tenant, siteId)` filtrado pela placa.
+3. **`requireVehiclePlateView`** é privado em `parking.controller.ts:329-353`. Extrair para
+   `parking/parking-plate-access.ts` **(novo)** e usar no controller e no assistente.
+4. **`assertPersonSiteScope`** (`person.controller.ts:648`) e `PresenceScopeGuard` também têm
+   a regra dentro do controller/guard. O assistente replica a regra na política. O teste de
+   paridade cobre só os metadados, então essas duas regras ganham testes próprios.
+5. **Fuso por site** não existe (§3.5). **Busca textual** de `visitas_abertas` e dos cadastros de
+   `resolver_entidade` (local, unidade, dispositivo, câmera, site) é feita em memória sobre listas
+   do site. Aceitável na v1; ruim em sites muito grandes.
+6. **`ocorrencias.minhas`:** `tools.json` fala em "participante", mas o controller resolve `mine`
+   como `assigned_user_uuid` (`incidents.controller.ts:390-393`). O assistente segue o
+   controller, para ficar igual à fila "Meus" do PWA.
+7. **Filtros na tela:** `HistoricoPage` não lê `from`/`to` da URL. Por isso `link_tela` sai sem
+   período.
+
+## 5. Erros
+
+### 5.1 Dentro do `resultado` (backend → agente)
+
+Formato `$defs/erro`: `{"ferramenta": "<nome>", "erro": {"codigo": "...", "mensagem": "..."}}`.
+As mensagens usam **os mesmos textos do treino** (`training/dataset/generate.py:1923-1943`),
+com `{modulo}` vindo das tabelas `MODULO_DE`/`MODULO_NOME` do mesmo arquivo:
+
+| Código | Quando | Mensagem |
+| --- | --- | --- |
+| `SEM_PERMISSAO` | passo 7 de §4.1, site fora do escopo, `ForbiddenException` | "Você não tem permissão para consultar {MODULO_DE} neste site." |
+| `MODULO_DESABILITADO` | passo 6 | "O módulo {MODULO_NOME} não está habilitado neste site." |
+| `PARAMETRO_INVALIDO` | passo 4 ou 8, `BadRequestException` | frase curta e específica, ex.: "O início do período é posterior ao fim." |
+| `ENTIDADE_NAO_ENCONTRADA` | `NotFoundException`, site de `site_id` inexistente | "Não encontrei o cadastro informado neste site." |
+| `PERIODO_MUITO_LONGO` | janela > 92 dias | "O período máximo de consulta é de 92 dias. Reduza o intervalo." |
+| `TEMPO_ESGOTADO` | > 15 s | "A consulta demorou demais e foi interrompida." |
+| `INDISPONIVEL` | qualquer outra falha, inclusive saída fora do schema | "O serviço de {MODULO_NOME} está indisponível no momento." |
+
+A mensagem nunca traz detalhes internos (SQL, stack, ids de outros tenants).
+
+### 5.2 Para o PWA (`AssistantRecusa` e `assistant:erro`)
+
+| `codigo` | `detalhe` | Situação | Texto sugerido no PWA |
+| --- | --- | --- | --- |
+| `ASSISTENTE_INDISPONIVEL` | — | sem agente, agente sem `hello` ou sem heartbeat, ack da pergunta ausente, agente substituído, `MODELO_INDISPONIVEL` | "O assistente está indisponível no momento." |
+| `MODULO_DESABILITADO` | — | `ASSISTANT` inativo no aceite ou durante o pedido | "O assistente não está habilitado para esta organização." |
+| `SEM_PERMISSAO` | `conta` \| `site` \| `tenant_bloqueado` | conta interna ou de parceiro, site fora do escopo, tenant suspenso | "Você não pode usar o assistente neste site." |
+| `LIMITE` | `usuario` \| `tenant` \| `em_andamento` \| `capacidade` \| `ferramentas` \| `conversa` | §2.2; `ferramentas` = `LIMITE_FERRAMENTAS`/`LIMITE_PASSOS`; `conversa` = `CONTEXTO_LONGO` (o backend zera a conversa) | "Muitas perguntas seguidas. Tente em instantes." / "Comece uma nova conversa." |
+| `TEMPO_ESGOTADO` | — | 90 s | "A resposta demorou demais. Tente de novo." |
+| `PEDIDO_INVALIDO` | campo | payload fora do contrato | "Não foi possível enviar a pergunta." |
+| `CONTEXTO_ALTERADO` | — | sessão, tenant ou permissão mudou durante o pedido (o socket é desconectado) | sem texto: o PWA zera o painel |
+| `FALHA` | — | `RESPOSTA_INVALIDA`, `FALHA_INTERNA`, excesso de deltas | "Não consegui responder agora." |
+
+`mensagem` vai sempre preenchida com o texto sugerido, para o PWA não precisar de tabela própria.
+
+### 5.3 Códigos do agente → PWA
+
+`MODELO_INDISPONIVEL` → `ASSISTENTE_INDISPONIVEL`; `LIMITE_FERRAMENTAS` e `LIMITE_PASSOS` →
+`LIMITE/ferramentas`; `CONTEXTO_LONGO` → `LIMITE/conversa`; `RESPOSTA_INVALIDA` e
+`FALHA_INTERNA` → `FALHA`.
+
+## 6. Liga e desliga por tenant (módulo `ASSISTANT`)
+
+### 6.1 Backend
+
+`src/module/tenant_modules/tenant-modules.constants.ts`, em `TENANT_MODULE_DEFINITIONS`:
+
+```ts
+{
+  key: 'ASSISTANT',
+  label: 'Assistente IA',
+  description:
+    'Assistente em linguagem natural no PWA que responde perguntas de operadores consultando acessos, veículos, câmeras, ocorrências, alarmes, visitantes e o livro do posto, sempre somente leitura e com as permissões do usuário.',
+  category: 'operation',
+  functional: true,
+  icon: 'Bot',
+},
+```
+
+- Sem entrada em `MODULE_MANIFEST_OVERRIDES`: escopo de tenant (`site_scoped: false`), sem
+  dependências e `product_key: 'PLATFORM_SERVICES'`. Cada ferramenta checa o módulo do dado que
+  consulta (§4.2). `Bot` não é usado por nenhum outro módulo, o que respeita o teste de ícone único
+  (`tenant-modules.constants.spec.ts`).
+- `tenant-modules-catalog-v2.ts`: acrescentar `legacyItem('ASSISTANT')` ao grupo `OPERATIONS`.
+  O teste "publishes every V1 entitlement exactly once" (`tenant-modules-catalog-v2.spec.ts:15-22`)
+  exige isso.
+- O ligar e desligar usa o fluxo existente: `PUT /tenants/admin/:uuid/modules/:moduleKey`
+  (`src/module/tenants/tenant.controller.ts:133`), que emite `tenant-modules:updated`
+  (`tenant-modules.service.ts:178`).
+- Os gateways checam o módulo com `assertTenantHasModules(tenant, ['ASSISTANT'])` na conexão
+  de `/assistant-user`, em cada `assistant:ask` e antes de cada ferramenta (§4.1.3).
+- Regenerar o catálogo do painel:
+  `npx ts-node --transpile-only scripts/export-tenant-module-catalog.ts > ../AccessOS-frontend/src/lib/generated/tenant-module-catalog.json`.
+
+### 6.2 Painel de gestão (AccessOS-frontend)
+
+A lista do painel vem do backend. Os tipos e mapas locais precisam da chave nova:
+- `src/lib/admin-access.ts:89-117`: `| "ASSISTANT"` em `TenantModuleKey`;
+- `src/lib/generated/tenant-module-catalog.json`: regenerado (§6.1);
+- `src/app/admin/_components/admin-tenant-details-page.client.tsx`: `Bot` em
+  `MODULE_ICON_COMPONENTS` e `ASSISTANT: { brief: "Perguntas em linguagem natural no PWA, só leitura." }`
+  em `MODULE_VIEW_METADATA` (um `Record` exaustivo);
+- `src/app/organization/sites/[id]/capabilities/load-capabilities-data.ts`: entrada `ASSISTANT` em
+  `MODULE_PRESENTATION` (`icon: "Bot"`, `intent: "services"`, `permissionModule: null`, `href`
+  para a própria página de capacidades) e em `MODULE_ORDER`; `Bot` no mapa de ícones de
+  `site-capabilities.client.tsx`.
+
+### 6.3 PWA
+
+- `src/config/tenantModules.ts`: `ASSISTANT: "ASSISTANT"`.
+- O botão flutuante aparece só se
+  `hasTenantModule(effectiveModules, TENANT_MODULES.ASSISTANT)` (`OperationalSiteContext`) **e**
+  `mode === 'central'` (`contexts/OfflineControllerContext.tsx:34`, padrão de
+  `config/moduleAvailability.ts:61-67`) **e** fora do modo de prévia. A montagem fica em
+  `layouts/PorteiroLayout.tsx:86`, ao lado de `<FloatingReaderIntercom />`, o que já deixa de fora
+  `/videowall` e `/porteiro/terminal-visitantes`.
+- `tenant-modules:updated` já atualiza os módulos (`AuthContext.tsx:673`). Quando `ASSISTANT` some
+  ou o modo deixa de ser `central`, o painel fecha e o socket é desconectado.
+- `src/features/assistant/assistant-socket.ts` **(novo)**: singleton com chave
+  `[userId, tenantId]` no molde de `lib/backend-websocket.ts:78-161`; namespace
+  `/assistant-user`; `auth` = `buildSocketAuth()` (`:49-52`); `transports: ['websocket']`;
+  `withCredentials: true`; `autoConnect: false`. Conecta na primeira abertura do painel.
+  É descartado em `SV_HARD_LOGOUT_EVENT` e `CENTRAL_TENANT_CONTEXT_STALE_EVENT`.
+- Envio: `socket.timeout(10_000).emitWithAck('assistant:ask', ...)`, depois de `assistant:ready`.
+  Deltas, resposta e erro são filtrados pelo `requestId` do ack. Tempo-limite local de 95 s.
+- Troca de `scopeKey` (site), tenant ou sessão zera o painel e o `conversaId`. Nada vai para
+  `localStorage`.
+- `useAssistantScreenContext()` **(novo)** monta `tela`: `pathname` de `useLocation()`, query
+  filtrada pela constante `ASSISTANT_QUERY_ALLOWLIST = ['incident','camera','tipo','from','to']`
+  (num arquivo só) e `selecionados` só por URL nesta rodada (`/porteiro/pessoas/:id/editar` →
+  pessoa, `/porteiro/veiculos/:id/editar` → veículo, `?incident=` → ocorrência,
+  `/porteiro/turnos/:shiftUuid/relatorio` → turno, `?camera=` → câmera).
+- Resposta renderizada como texto puro (quebras de linha e listas simples, sem HTML). `link_tela`
+  vira navegação interna só se começar com `/porteiro/`.
+
+## 7. Auditoria
+
+Um registro por pedido, gravado ao chegar a um estado terminal, por
+`OperationalAuditService.record` (`src/module/operational_audit/operational-audit.service.ts:22`):
+
+```ts
+{
+  action: 'ASSISTANT_QUERY', targetType: 'ASSISTANT_REQUEST', targetIdentifier: auditId,
+  tenantUuid, actorUserUuid: owner.id, siteId, surface: 'PWA_ASSISTANT',
+  payload: {
+    pergunta: string,              // texto como chegou, com CPF e sequências de 11+ dígitos mascaradas
+    conversa: { id: conversaId, turno: number, nova: boolean },
+    tela: { pathname: string | null },   // segmentos numéricos e uuids trocados por ':id'
+    ferramentas: Array<{ nome: string, argumentos: object | null, codigo: 'OK' | CodigoErro,
+                         total: number | null, itens: number | null, truncado: boolean | null,
+                         latencia_ms: number, efeito_colateral?: string }>,
+    resposta: { chars: number, fontes: string[], link_tela: string | null } | null,
+    estado: 'CONCLUIDO' | 'ERRO' | 'TEMPO_ESGOTADO' | 'CANCELADO',
+    codigo_erro: string | null,
+    latencias: { total_ms: number, primeiro_delta_ms: number | null },
+    agente: { versao: string, modelo: string, prompt_sha256: string },
+  },
+}
+```
+
+- **Não** se gravam resultados de ferramenta, texto da resposta, deltas, histórico nem o
+  `requestId`: o `auditId` é outro identificador. `argumentos` são os já validados, sem campos
+  extras e com até 2 KB.
+- A gravação é assíncrona e não bloqueia a resposta. Se falhar, o backend loga o erro sem conteúdo
+  e incrementa um contador de falhas.
+- Logs de aplicação (`Logger`) do módulo trazem só `auditId`, nomes de ferramenta, códigos e
+  tempos. O `LogInterceptor` não se aplica a gateways e não deve ser acrescentado (PLANO §5.2).
+- Retenção e exportação seguem a auditoria operacional existente. A política específica do
+  assistente (PLANO §4.5) é pré-requisito da voz, não desta rodada.
+
+## 8. Configuração
+
+Nenhum segredo nem host vai para os repositórios. Os valores ficam no `.env` local de cada
+serviço (os `.env.example` recebem as chaves sem valor).
+
+**Backend (`AccessOS-backend/.env`):**
+
+| Variável | Padrão | Descrição |
+| --- | --- | --- |
+| `ASSISTANT_AGENT_TOKEN` | — (obrigatória para ligar) | token do agente, ≥ 32 bytes aleatórios (`openssl rand -base64 32`) |
+| `ASSISTANT_AGENT_TOKEN_PREVIOUS` | vazio | token anterior aceito durante a rotação |
+| `ASSISTANT_CACHE_SALT_SECRET` | vazio | segredo do HMAC de `particao_cache`; vazio = `null` |
+| `ASSISTANT_DEFAULT_TIMEZONE` | `America/Sao_Paulo` | fuso de todos os sites (§4.4.5) |
+| `ASSISTANT_MAX_TOOL_CALLS` | `6` | §2.2 |
+| `ASSISTANT_TOOL_TIMEOUT_MS` | `15000` | §2.2 |
+| `ASSISTANT_REQUEST_TIMEOUT_MS` | `90000` | §2.2 |
+| `ASSISTANT_RATE_USER_PER_MIN` / `_PER_HOUR` | `6` / `60` | §2.2 |
+| `ASSISTANT_RATE_TENANT_PER_MIN` | `60` | §2.2 |
+| `ASSISTANT_CONVERSATION_TTL_MS` | `1800000` | §2.3 |
+| `ASSISTANT_HISTORY_MAX_TURNS` / `_MAX_CHARS` | `3` / `16000` | §2.3 |
+
+**Agente (`AccessOS-Assistant/agent/.env`, fora do git):**
+
+| Variável | Exemplo | Descrição |
+| --- | --- | --- |
+| `ASSISTANT_BACKEND_URL` | `wss://<host do backend>` | base do Socket.IO; o agente acrescenta `/assistant` |
+| `ASSISTANT_AGENT_TOKEN` | — | o mesmo valor do backend |
+| `ASSISTANT_TLS_CA_FILE` | vazio | CA extra, se o backend usar certificado interno |
+| `VLLM_BASE_URL` | `http://127.0.0.1:8000/v1` | vLLM local, nunca exposto |
+| `VLLM_MODEL` | `accessos-lora-v1` | `LORA_NAME` de `deploy/.env.example:133` |
+| `ASSISTANT_SHARED_DIR` | `../shared` | de onde carregar `tools.json`, schema e prompt |
+| `ASSISTANT_MAX_CONCORRENCIA` | `4` | enviado no `hello` |
+| `ASSISTANT_MAX_PASSOS` / `ASSISTANT_MAX_TOKENS` / `ASSISTANT_TEMPERATURA` | `6` / `1024` / `0` | §3.7 |
+
+Cliente Socket.IO do agente: `python-socketio[asyncio_client]` 5.x,
+`AsyncClient(reconnection=True, reconnection_delay=1, reconnection_delay_max=30)`,
+`connect(url, namespaces=['/assistant'], auth={'token': ...}, transports=['websocket'])`,
+acks com `await sio.call(evento, dados, namespace='/assistant', timeout=5)`. Depois de cada
+reconexão, o agente envia `hello` de novo.
+
+**PWA e painel:** nenhuma variável nova. O PWA usa `VITE_WS_URL`/`VITE_API_URL`, como os outros
+sockets.
+
+## 9. Teste local
+
+### 9.1 Backend com agente falso (jest)
+
+No molde de `src/module/websocket/websocket.gateway.http.spec.ts`: aplicação Nest numa porta
+aleatória, `socket.io-client` (já está em `package.json`) como agente em `/assistant` e como
+PWA em `/assistant-user`, `AuthService.checkToken` e `TenantPermissionsService` simulados.
+Arquivo `src/module/assistant/assistant.gateway.http.spec.ts` **(novo)**. Casos mínimos:
+
+1. Sem agente: `assistant:ask` → recusa `ASSISTENTE_INDISPONIVEL`; `assistant:status` com `disponivel:false`.
+2. Caminho feliz: ask → agente recebe `assistant:pergunta` sem tenant ou usuário além de
+   `usuario.nome`/`papel` → `tool:call contar_passagens` → `tool:result` válido no schema → deltas
+   → `resposta`. O PWA recebe ack, deltas em ordem e a resposta, e a auditoria é chamada uma vez.
+3. `requestId` forjado ou de outro pedido → ack `PEDIDO_DESCONHECIDO`; nenhum serviço chamado.
+4. Agente manda `tenantUuid`/`userId`/`site_id` de outro tenant em `tool:call` → ignorados; site de
+   outro escopo em `argumentos` → `SEM_PERMISSAO`.
+5. Dono desconecta no meio → agente recebe `assistant:cancelar` com `DONO_DESCONECTADO`.
+6. `assertCurrent` passa a lançar antes da 2ª ferramenta → `CONTEXTO_ALTERADO`, socket desconectado.
+7. 7ª chamada → `LIMITE_FERRAMENTAS`. Ferramenta que passa de 15 s (timers falsos) →
+   `TEMPO_ESGOTADO` no resultado. Pedido que passa de 90 s → `assistant:erro TEMPO_ESGOTADO`.
+8. `ASSISTANT` desligado → `MODULO_DESABILITADO` no aceite e no meio do pedido.
+9. Token errado → desconexão sem derrubar o agente atual. Segundo agente válido → substitui o
+   primeiro, cujos pedidos terminam com `ASSISTENTE_INDISPONIVEL`. Hash de contrato divergente
+   → `CONTRATO_DIVERGENTE`.
+10. Taxa e pedido simultâneo → `LIMITE` com o `detalhe` certo.
+11. `link_tela` e `fontes` não emitidos pelo backend são removidos da resposta.
+
+Testes de unidade à parte: hashes do contrato; projeção de cada ferramenta validada com ajv contra
+o schema (fixtures do banco de teste, incluindo um evento com CPF para provar que ele não sai);
+paridade de políticas (§4.1); orçamento do histórico; máscara da auditoria.
+
+### 9.2 Agente contra um backend de desenvolvimento
+
+1. Backend: `ASSISTANT_AGENT_TOKEN=$(openssl rand -base64 32)` no `.env`; `npm run start:dev`
+   (porta `PORT`, 3333 no `.env.example`).
+2. Ligar o módulo no tenant de desenvolvimento: painel `/admin` → tenant → módulos →
+   "Assistente IA", ou `PUT /tenants/admin/<tenant>/modules/ASSISTANT {"enabled":true,"expected_updated_at":null}`
+   com sessão de administrador interno.
+3. vLLM: o servidor real por túnel (`ssh -L 8000:127.0.0.1:8000 <servidor GPU>`) ou um vLLM
+   falso em `agent/tests/fake_vllm.py` **(novo)**, que devolve `tool_calls` e texto roteirizados
+   no formato OpenAI com `stream`.
+4. Agente: `ASSISTANT_BACKEND_URL=ws://localhost:3333 ASSISTANT_AGENT_TOKEN=... VLLM_BASE_URL=http://127.0.0.1:8000/v1 python -m agent`.
+   O log precisa mostrar o `hello` aceito, e `assistant:status` passa a `disponivel:true`.
+5. Pergunta: pelo PWA em modo central (`npm run dev`), ou por
+   `agent/tools/perguntar_dev.py` **(novo)**, que conecta em `/assistant-user` com o token de um
+   usuário de teste (o mesmo que o PWA guarda em `sv_pwa_access_token`), espera
+   `assistant:ready` e emite `assistant:ask`.
+6. Sem backend: `agent/tests/fake_backend.py` **(novo)**, servidor `python-socketio` que
+   implementa `/assistant` deste documento e responde às ferramentas com
+   `eval/mock_backend` (mesmos formatos validados por `eval/mock_backend/esquema.py`). É o teste
+   de unidade do agente.
+
+## 10. Fora desta rodada
+
+Voz (`assistant:voice:*`, PLANO §2.2 e §4), `consultar_ajuda`, bloco `<contexto_sessao>` e
+pós-filtro (PLANO §3), resolução e autorização dos `selecionados`, `AssistantSelectionContext`,
+registro compartilhado entre instâncias, fuso por site, mapeamento persona → papel e APK.
+Quando o contrato do modelo mudar (PLANO §5.1), os hashes de §1.1 mudam juntos no backend e no
+agente.
