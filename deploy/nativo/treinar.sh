@@ -19,7 +19,7 @@
 #
 # Regras (equivalentes às do container):
 # - preflight "treino" antes de tudo o que usa GPU; guarda de GPU por UUID
-#   (TRAIN_GPU_UUID; + TRAIN_GPU_UUID_2 só no backend trl/FSDP2), conferência por
+#   (TRAIN_GPU_UUID; + TRAIN_GPU_UUID_2 com TREINO_NUM_GPUS=2 ou no backend trl/FSDP2), conferência por
 #   PID depois que o processo sobe e vigia contínua iniciada logo depois do
 #   lançamento (mata se aparecer na GPU 0); Ctrl+C ou queda do SSH antes de a
 #   vigia estar ativa mata o treino (falha fechada);
@@ -30,7 +30,9 @@
 # - em segundo plano (setsid + nohup): PID em ASSISTANT_DATA_DIR/run/treino.pid,
 #   log em <saída>/<nome>/logs/console.log (rotacionado) e em ASSISTANT_DATA_DIR/logs/treino-atual.log;
 # - dataset em TRAIN_DATA_DIR e saídas em TRAIN_OUTPUT_DIR (padrão: ASSISTANT_DATA_DIR/treino/...).
-# Variáveis opcionais: TREINO_BACKEND=unsloth|trl (padrão unsloth), TRAIN_MEM_LIMIT (96g).
+# Variáveis opcionais: TREINO_BACKEND=unsloth|trl (padrão unsloth), TRAIN_MEM_LIMIT (96g),
+#   TREINO_NUM_GPUS=1|2 (padrão 1; 2 = Unsloth em DDP via torchrun nas GPUs TRAIN_GPU_UUID e
+#   TRAIN_GPU_UUID_2, mesmo nó NUMA; o lote efetivo de config.yaml é mantido).
 set -euo pipefail
 
 # shellcheck source=ambiente.sh
@@ -129,6 +131,12 @@ case "$BACKEND" in unsloth|trl) ;; *) abortar "TREINO_BACKEND inválido: ${BACKE
 if [[ "$BACKEND" == "trl" && "$CMD" =~ ^(carga|smoke|completo)$ ]] && e_placeholder "${TRAIN_GPU_UUID_2:-}"; then
   abortar "TREINO_BACKEND=trl exige TRAIN_GPU_UUID_2 preenchido (FSDP2 em 2 GPUs). Numa GPU só, os pesos BF16 do 9B quase enchem a L4."
 fi
+NUM_GPUS="${TREINO_NUM_GPUS:-1}"
+case "$NUM_GPUS" in 1|2) ;; *) abortar "TREINO_NUM_GPUS inválido: ${NUM_GPUS} (use 1 ou 2)." ;; esac
+if [[ "$BACKEND" == "unsloth" && "$NUM_GPUS" == "2" && "$CMD" =~ ^(carga|smoke|completo)$ ]]; then
+  e_placeholder "${TRAIN_GPU_UUID_2:-}" && abortar "TREINO_NUM_GPUS=2 exige TRAIN_GPU_UUID_2 preenchido no deploy/.env (segunda GPU ociosa, mesmo nó NUMA)."
+  [[ "${TRAIN_GPU_UUID_2}" != "${TRAIN_GPU_UUID}" ]] || abortar "TRAIN_GPU_UUID_2 é igual a TRAIN_GPU_UUID."
+fi
 
 # Ambiente comum do treino: offline e sem telemetria.
 export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_DATASETS_OFFLINE=1 PYTHONUNBUFFERED=1
@@ -203,7 +211,7 @@ fi
 conferir_violacao_anterior treino "$VIOLACAO_CONFERIDA"
 
 UUIDS=("$TRAIN_GPU_UUID")
-if [[ "$BACKEND" == "trl" ]] && ! e_placeholder "${TRAIN_GPU_UUID_2:-}"; then UUIDS+=("$TRAIN_GPU_UUID_2"); fi
+if { [[ "$BACKEND" == "trl" ]] || [[ "$NUM_GPUS" == "2" ]]; } && ! e_placeholder "${TRAIN_GPU_UUID_2:-}"; then UUIDS+=("$TRAIN_GPU_UUID_2"); fi
 info "Preflight de treino (deploy/scripts/preflight.sh treino)..."
 "${DEPLOY_DIR}/scripts/preflight.sh" treino || abortar "Preflight reprovado. Nada foi iniciado."
 gpu_guard_antes treino "${UUIDS[@]}"
@@ -238,6 +246,16 @@ if [[ "$BACKEND" == "trl" && ${#UUIDS[@]} -gt 1 ]]; then
     || abortar "TREINO_BACKEND=trl com 2 GPUs exige o namespace de rede vazio (unshare -rn), indisponível aqui ou desligado por NATIVO_TREINO_SEM_REDE=env: o rendezvous do torch abriria uma porta em 0.0.0.0. Use o backend unsloth (1 GPU) ou rode onde 'unshare -rn true' funcione."
   PY_CMD=("$PY_TREINO" -m accelerate.commands.launch --config_file "${TRAINING_DIR}/accelerate_fsdp2.yaml"
           --num_processes "${#UUIDS[@]}" --main_process_ip 127.0.0.1 "${TRAINING_DIR}/train.py" "${ARGS_TREINO[@]}")
+elif [[ "$BACKEND" == "unsloth" && ${#UUIDS[@]} -gt 1 ]]; then
+  # DDP da Unsloth: um processo por GPU, cada um com o modelo inteiro (cabe: ~19 GiB
+  # de pico por L4). Só os gradientes do LoRA trafegam entre as GPUs. O rendezvous do
+  # torchrun (TCPStore) também escuta em 0.0.0.0: mesma exigência do namespace vazio.
+  (( ${#REDE_PREFIXO[@]} > 0 )) \
+    || abortar "TREINO_NUM_GPUS=2 exige o namespace de rede vazio (unshare -rn), indisponível aqui ou desligado por NATIVO_TREINO_SEM_REDE=env: o rendezvous do torch abriria uma porta em 0.0.0.0. Use TREINO_NUM_GPUS=1."
+  # Metade das CPUs do nó para cada processo (o torchrun poria 1 thread por padrão).
+  export OMP_NUM_THREADS="${OMP_NUM_THREADS:-8}"
+  PY_CMD=("$PY_TREINO" -m torch.distributed.run --standalone --nnodes 1 --nproc_per_node "${#UUIDS[@]}"
+          "${TRAINING_DIR}/train.py" "${ARGS_TREINO[@]}")
 else
   PY_CMD=("$PY_TREINO" "${TRAINING_DIR}/train.py" "${ARGS_TREINO[@]}")
 fi

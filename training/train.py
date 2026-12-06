@@ -255,7 +255,7 @@ def regex_alvos(cfg: dict) -> str:
     return rf"^(?!.*{excl}).*\.({alvos})$"
 
 
-def carregar_unsloth(cfg: dict):
+def carregar_unsloth(cfg: dict, distribuido: bool = False):
     import torch
 
     classe = cfg.get("unsloth", {}).get("classe", "auto")
@@ -273,6 +273,11 @@ def carregar_unsloth(cfg: dict):
             kw = dict(comum)
             if nome == "FastLanguageModel":
                 kw["load_in_16bit"] = True
+            if distribuido:
+                # DDP (torchrun): cada processo carrega uma cópia inteira na SUA GPU.
+                rank_local = int(os.environ.get("LOCAL_RANK", "0"))
+                torch.cuda.set_device(rank_local)
+                kw["device_map"] = {"": rank_local}
             model, tok = Cls.from_pretrained(**kw)
             peft_kw = dict(r=lc["r"], lora_alpha=lc["alpha"], lora_dropout=lc["dropout"], bias=lc["bias"],
                            target_modules=list(lc["target_modules"]), use_gradient_checkpointing=cfg["treino"]["gradient_checkpointing"],
@@ -534,7 +539,7 @@ def main(argv=None) -> int:
         tok = carregar_tokenizer_so(cfg)
         processor = None
     elif backend == "unsloth":
-        model, tok_ou_proc, classe = carregar_unsloth(cfg)
+        model, tok_ou_proc, classe = carregar_unsloth(cfg, distribuido)
         processor = tok_ou_proc if hasattr(tok_ou_proc, "tokenizer") else None
         tok = getattr(tok_ou_proc, "tokenizer", tok_ou_proc)
     elif backend == "trl":
@@ -580,6 +585,13 @@ def main(argv=None) -> int:
     tc = cfg["treino"]
     bs, ga = int(tc["batch_por_gpu"]), int(tc["acumulacao"])
     world = int(os.environ.get("WORLD_SIZE", "1"))
+    if world > 1:
+        # "acumulacao" está definida para 1 GPU: com N GPUs dividimos por N para manter o
+        # lote efetivo (e portanto lr, warmup e número de passos comparáveis entre rodadas).
+        if ga % world:
+            raise SystemExit(f"treino.acumulacao={ga} não é divisível pelo número de GPUs ({world}).")
+        ga //= world
+        log(f"Distribuído em {world} GPUs: acumulação {ga} por GPU (lote efetivo {bs * ga * world})")
     passos_epoca = max(1, math.ceil(len(treino) / (bs * ga * world)))
     if args.max_steps:
         max_steps = args.max_steps
@@ -615,6 +627,8 @@ def main(argv=None) -> int:
     )
     if backend == "trl" and not distribuido:
         desejados.update(gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False})
+    if backend == "unsloth" and distribuido:
+        desejados.update(ddp_find_unused_parameters=False)
     import inspect
 
     aceitos = set(inspect.signature(TrainingArguments.__init__).parameters)
@@ -643,7 +657,7 @@ def main(argv=None) -> int:
 
     class Registro(TrainerCallback):
         def on_log(self, a, state, control, logs=None, **kw):
-            if not logs:
+            if not logs or not state.is_world_process_zero:  # DDP: só o rank 0 registra
                 return
             reg = {"passo": state.global_step, "epoca": round(state.epoch or 0, 4), **logs}
             if torch.cuda.is_available():

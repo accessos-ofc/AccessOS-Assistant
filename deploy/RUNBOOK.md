@@ -193,6 +193,20 @@ tail -F /srv/dados/accessos-assistant/logs/treino-atual.log
 deploy/nativo/parar_treino.sh                 # para o treino em execução (config errada, liberar a GPU 3)
 ```
 
+**Em 2 GPUs (padrão a partir da rodada 2: GPUs 3 e 4, DDP da Unsloth).** Preencha
+`TRAIN_GPU_UUID_2` (GPU 4) no `deploy/.env` e use `TREINO_NUM_GPUS=2`. Cada GPU leva uma
+cópia inteira do modelo (~19 GiB de pico) e só os gradientes do LoRA trafegam entre elas;
+a acumulação é dividida por 2 para manter o lote efetivo 16. Valide antes com o smoke e
+compare `relatorio.json` (tokens/s, VRAM) com o smoke de 1 GPU:
+
+```bash
+TREINO_NUM_GPUS=2 deploy/nativo/treinar.sh smoke smoke-ddp-01
+TREINO_NUM_GPUS=2 deploy/nativo/treinar.sh completo accessos-lora-v2 --nao-seguir
+```
+
+Exige o namespace de rede vazio (`unshare -rn`), porque o rendezvous do torchrun escuta
+em 0.0.0.0. A GPU 1 continua de reserva (fica no nó NUMA da GPU 0).
+
 O treino roda em segundo plano (Ctrl+C só para de seguir o log; para parar,
 `deploy/nativo/parar_treino.sh`), com a vigia de GPU ativa desde o lançamento e a mesma
 guarda de GPU (GPU 3), CPUs e memória no NUMA1, sem rede (`HF_HUB_OFFLINE=1` e,
