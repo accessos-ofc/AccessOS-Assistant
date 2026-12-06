@@ -78,7 +78,7 @@ if [[ "$CMD" == "gerar" ]]; then
 fi
 if [[ "$CMD" == "destilar" ]]; then
   # Replay geral PT-BR gerado pela BASE (sem LoRA) servida pelo vLLM (nativo ou Docker), só HTTP.
-  N="${1:-650}"
+  N="${1:-2200}"
   "$PY_SIMPLES" "${TRAINING_DIR}/dataset/destilar_geral.py" --n "$N" --saida "${DATA_DIR}/geral_ptbr.jsonl" \
     --url "$(vllm_url)/v1" --modelo "${VLLM_SERVED_MODEL_NAME:-accessos-assistant}"
   exit 0

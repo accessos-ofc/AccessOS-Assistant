@@ -73,7 +73,7 @@ fi
 # LORA desligado ou servindo também a base pelo nome VLLM_SERVED_MODEL_NAME).
 # ---------------------------------------------------------------------------
 if [[ "$CMD" == "destilar" ]]; then
-  N="${1:-650}"
+  N="${1:-2200}"
   exigir_comando python3
   carregar_env
   mkdir -p "$DATA_DIR"
