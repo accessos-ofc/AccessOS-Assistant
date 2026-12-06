@@ -14,6 +14,10 @@ para quem lê o código.
    `TenantModuleGuard`, escopo de site), via `TenantPrismaManager`.
 5. O modelo redige a resposta citando a fonte; o PWA mostra link para a tela filtrada.
 
+Cada pergunta leva um bloco `<contexto_sessao>` montado e validado pelo **backend**
+(tela atual, site ativo, itens selecionados, entrada por texto ou voz). O prompt de
+sistema fica estático. Detalhes em [PLANO_V1_AJUDA_VOZ.md](PLANO_V1_AJUDA_VOZ.md).
+
 ## Ferramentas v1 (somente leitura, no backend)
 
 | Ferramenta | Reaproveita |
@@ -31,6 +35,24 @@ para quem lê o código.
 
 Padrões: site ativo e últimas 24 horas quando a pergunta não diz; até 50 linhas com total;
 credenciais mascaradas como já são hoje.
+
+## Ajuda contextual (v1)
+
+- Ferramenta `consultar_ajuda` (somente leitura, roda no agente, sem GPU): busca BM25 num corpus
+  versionado em `shared/ajuda/` (catálogo de telas e rótulos gerado do código do PWA + artigos
+  curtos por tela e tarefa, revisados por um responsável).
+- Filtrada pelos módulos e permissões do usuário no site ativo: não ensina tela que ele não pode abrir.
+- Ensina os passos e nunca executa. Um pós-filtro no agente barra rótulos de botão ou menu que não
+  vieram da ajuda e links para telas sem permissão.
+- CI `ajuda-sync` falha quando um artigo cita tela, rota ou rótulo que deixou de existir no PWA.
+
+## Voz (v1)
+
+- Push-to-talk no PWA (navegador e PWA instalado), até 30 s; transcrição sempre editável e só
+  enviada no toque em Enviar.
+- STT: faster-whisper + Whisper large-v3-turbo (MIT), na GPU do vLLM com teto de VRAM ou em CPU.
+- TTS opcional: Piper pt_BR (CPU), frase a frase; a parte falada nunca diz nome, placa ou unidade.
+- Áudio nunca é gravado; a auditoria guarda só a pergunta confirmada. Ligar a voz exige RIPD.
 
 ## Segurança
 
