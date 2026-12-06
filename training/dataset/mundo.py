@@ -14,6 +14,14 @@ PRENOMES = [
     "Daniela", "Elisa", "Fernando", "Gabriela", "Heitor", "Ingrid", "João", "Luana",
     "Mateus", "Nádia", "Raquel", "Sérgio", "Talita", "Valter", "Wesley", "Joaquim",
     "Letícia", "Murilo", "Olívia", "Ítalo",
+    # Variedade (rodada 2): mais prenomes, disjuntos das listas da avaliação.
+    "Adriana", "Alexandre", "Amanda", "André", "Augusto", "Bárbara", "Carla", "Carolina",
+    "Cecília", "Cristiano", "Douglas", "Emanuel", "Fabiana", "Felipe", "Flávia", "Giovana",
+    "Guilherme", "Helena", "Igor", "Jéssica", "Juliano", "Kátia", "Leonardo", "Lívia",
+    "Manuela", "Marcelo", "Michele", "Nathan", "Nicole", "Pâmela", "Renato", "Roberta",
+    "Samuel", "Silvana", "Valéria", "Vinícius", "Viviane", "Alice", "Arthur", "Davi",
+    "Lorena", "Melissa", "Ramon", "Sílvio", "Tânia", "Yuri", "Zilda", "Edson",
+    "Luciana", "Mônica", "Rogério", "Everton", "Josiane",
 ]
 
 FEMININOS = {
@@ -21,6 +29,10 @@ FEMININOS = {
     "Vanessa", "Priscila", "Simone", "Bianca", "Débora", "Isabela", "Karina", "Natália",
     "Sabrina", "Vitória", "Yasmin", "Beatriz", "Daniela", "Elisa", "Gabriela", "Ingrid",
     "Luana", "Nádia", "Raquel", "Talita", "Letícia", "Olívia",
+    "Adriana", "Amanda", "Bárbara", "Carla", "Carolina", "Cecília", "Fabiana", "Flávia",
+    "Giovana", "Helena", "Jéssica", "Kátia", "Lívia", "Manuela", "Michele", "Nicole",
+    "Pâmela", "Roberta", "Silvana", "Valéria", "Viviane", "Alice", "Lorena", "Melissa",
+    "Tânia", "Zilda", "Luciana", "Mônica", "Josiane",
 }
 
 SOBRENOMES = [
@@ -30,6 +42,12 @@ SOBRENOMES = [
     "Aragão", "Brandão", "Coutinho", "Damasceno", "Fagundes", "Gouveia", "Lisboa",
     "Medeiros", "Pimentel", "Siqueira", "Toledo", "Vasconcelos", "Prado", "Freitas",
     "Moreira", "Campos", "Bittencourt", "Peixoto", "Falcão",
+    # Variedade (rodada 2): mais sobrenomes, disjuntos das listas da avaliação.
+    "Bastos", "Bragança", "Calixto", "Cerqueira", "Coimbra", "Dornelas", "Hipólito",
+    "Jordão", "Lustosa", "Mascarenhas", "Otoni", "Paranhos", "Sales", "Bueno", "Carvalhal",
+    "Dutra", "Mattos", "Pinheiro", "Trindade", "Viana", "Lins", "Pestana", "Sardinha",
+    "Amaral", "Bonfim", "Caldeira", "Fortes", "Godinho", "Guerra", "Muniz", "Paixão",
+    "Sobreira", "Ventura", "Villela", "Marinho",
 ]
 
 # Combinações prenome + sobrenome que coincidem com pessoas públicas reais: nunca
@@ -38,6 +56,9 @@ NOMES_PROIBIDOS = {
     "Rodrigo Pacheco", "Thiago Lacerda", "Isabela Garcia", "Caio Prado", "Márcio Garcia",
     "Bruno Garcia", "Rafael Cardoso", "João Campos", "Eduardo Campos", "Paulo Teixeira",
     "Eduardo Coutinho", "Sérgio Holanda", "Celso Amorim", "Orlando Drummond",
+    "Renato Aragão", "Leonardo Medeiros", "Marcelo Falcão", "Renato Teixeira", "Alexandre Garcia",
+    "Carolina Ferraz", "Eduardo Bueno", "Marcelo Mattos", "Sérgio Guerra", "Marcelo Viana",
+    "Paulo Marinho", "Eduardo Dutra", "Juliano Moreira",
 }
 
 
@@ -63,6 +84,15 @@ SITES = [
     ("Torre Corporativa Nova Esplanada", "empresarial"),
     ("Parque Logístico Serra Azul", "industrial"),
     ("Unidade Fabril Vale Sereno", "industrial"),
+    # Variedade (rodada 2)
+    ("Residencial Solar das Acácias", "residencial"),
+    ("Condomínio Villa Serena", "residencial"),
+    ("Edifício Torre das Gaivotas", "residencial"),
+    ("Residencial Alto da Colina", "residencial"),
+    ("Residencial Jardim das Orquídeas", "residencial"),
+    ("Centro Comercial Alameda dos Cedros", "empresarial"),
+    ("Centro Corporativo Horizonte Verde", "empresarial"),
+    ("Galpão Industrial Vale do Cedro", "industrial"),
 ]
 
 LOCAIS = {
@@ -70,14 +100,20 @@ LOCAIS = {
         "Portaria Social", "Portaria de Serviço", "Entrada Principal", "Garagem Subsolo",
         "Portão de Pedestres", "Eclusa da Portaria", "Guarita Norte", "Academia",
         "Salão de Festas", "Portão Veicular 1",
+        "Portão Veicular 2", "Portão de Mudanças", "Garagem Térreo", "Quadra Poliesportiva",
+        "Playground", "Portaria Secundária",
     ],
     "empresarial": [
         "Recepção Torre A", "Recepção Torre B", "Entrada Principal", "Garagem G1",
         "Garagem G2", "Eclusa do Hall", "Doca de Carga", "Guarita Sul",
+        "Recepção Torre C", "Mezanino", "Auditório", "Estacionamento Visitantes", "Garagem G3",
+        "Entrada de Serviço",
     ],
     "industrial": [
         "Guarita Principal", "Portaria de Caminhões", "Portaria Administrativa", "Doca de Carga", "Refeitório",
         "Vestiário", "Almoxarifado", "Entrada Principal", "Eclusa da Produção",
+        "Balança Rodoviária", "Portaria de Fornecedores", "Ambulatório", "Pátio de Carretas",
+        "Subestação",
     ],
 }
 
@@ -87,6 +123,8 @@ DISPOSITIVOS = [
     ("Cancela Saída", "SAIDA"), ("Leitora Facial", "ENTRADA_SAIDA"),
     ("Leitora Eclusa Externa", "ENTRADA"), ("Leitora Eclusa Interna", "SAIDA"),
     ("Leitora de Cartão", "ENTRADA_SAIDA"),
+    ("Leitora QR Code", "ENTRADA"), ("Torniquete", "ENTRADA_SAIDA"),
+    ("Leitora Biométrica", "ENTRADA_SAIDA"), ("Cancela Visitantes", "ENTRADA"),
 ]
 
 CAMERAS = {
@@ -94,14 +132,20 @@ CAMERAS = {
         "Câmera Entrada Principal", "Câmera Garagem Subsolo", "Câmera Perímetro Fundos",
         "Câmera LPR Portão Veicular 1", "Radar Avenida de Acesso", "Câmera Guarita Norte",
         "Câmera Salão de Festas",
+        "Câmera Portão de Mudanças", "Câmera Hall Social", "Câmera Playground",
+        "Câmera LPR Portão Veicular 2", "Câmera Quadra Poliesportiva",
     ],
     "empresarial": [
         "Câmera Hall Torre A", "Câmera Hall Torre B", "Câmera LPR Garagem G1",
         "Câmera Doca de Carga", "Radar Rua Lateral", "Câmera Eclusa do Hall",
+        "Câmera Hall Torre C", "Câmera LPR Garagem G2", "Câmera Mezanino",
+        "Câmera Estacionamento Visitantes", "Câmera Fachada Principal",
     ],
     "industrial": [
         "Câmera LPR Portaria de Caminhões", "Câmera Perímetro Leste", "Câmera Doca de Carga",
         "Radar Via Interna", "Câmera Almoxarifado", "Câmera Guarita Principal",
+        "Câmera Balança Rodoviária", "Câmera LPR Portaria de Fornecedores",
+        "Câmera Pátio de Carretas", "Câmera Cerca Norte", "Câmera Subestação",
     ],
 }
 
@@ -115,11 +159,16 @@ VEICULOS = [
     "Onix prata", "HB20 branco", "Corolla preto", "Strada vermelha", "Kwid laranja",
     "Compass cinza", "Moto CG 160 preta", "Sprinter branca", "Gol branco", "T-Cross azul",
     "Hilux prata", "Argo vermelho", "Caminhão baú Accelo", "Renegade verde", "Mobi branco",
+    "Fox vermelho", "Ka prata", "Cruze branco", "Toro cinza", "Voyage preto", "Logan branco",
+    "Etios vermelho", "Moto XRE 300 vermelha", "Moto PCX branca", "Ranger preta", "S10 branca",
+    "Commander cinza", "Van Ducato branca", "Caminhão Cargo branco", "City prata", "Peugeot 208 azul",
+    "C3 vermelho", "Fusca azul",
 ]
 
 OPERADOR_PAPEIS = [
     "Operador de portaria", "Supervisor de segurança", "Vigilante", "Recepcionista",
     "Gestor do site", "Operador da central de monitoramento",
+    "Porteiro noturno", "Controlador de acesso", "Zelador", "Analista de segurança",
 ]
 
 FUSOS = [
@@ -187,17 +236,25 @@ MOTIVO_FALADO = [
     ("sem autorização para o ponto", "NOT_AUTHORIZED"),
     ("face não reconhecida", "FACE_RECOGNITION_FAILED"),
     ("falha no reconhecimento facial", "FACE_RECOGNITION_FAILED"),
+    ("horário não permitido", "OUTSIDE_SCHEDULE"),
+    ("cartão vencido", "EXPIRED_CREDENTIAL"),
+    ("cadastro bloqueado", "BLOCKED_PERSON"),
+    ("rosto não reconhecido", "FACE_RECOGNITION_FAILED"),
+    ("tag desconhecida", "UNKNOWN_CREDENTIAL"),
+    ("cartão inválido", "INVALID_CREDENTIAL"),
+    ("falta de permissão no ponto", "NOT_AUTHORIZED"),
+    ("porta intertravada", "INTERLOCK_ACTIVE"),
 ]
 
 TIPOS_CAMERA = {
-    "tripwire": ("Cerca virtual", ["cerca virtual", "linha virtual", "cruzamento de linha"]),
-    "intrusion": ("Intrusão", ["intrusão", "invasão de área", "intrusao"]),
+    "tripwire": ("Cerca virtual", ["cerca virtual", "linha virtual", "cruzamento de linha", "travessia de linha virtual"]),
+    "intrusion": ("Intrusão", ["intrusão", "invasão de área", "intrusao", "invasão"]),
     "region_entrance": ("Entrada em região", ["entrada em região", "entrada na área monitorada"]),
     "region_exiting": ("Saída de região", ["saída de região", "saída da área monitorada"]),
-    "loitering": ("Permanência", ["permanência", "gente parada muito tempo", "vadiagem"]),
-    "people_gathering": ("Aglomeração", ["aglomeração", "juntamento de pessoas"]),
-    "unattended_baggage": ("Objeto abandonado", ["objeto abandonado", "mala abandonada"]),
-    "motion": ("Movimento", ["movimento", "detecção de movimento"]),
+    "loitering": ("Permanência", ["permanência", "gente parada muito tempo", "vadiagem", "pessoa rondando"]),
+    "people_gathering": ("Aglomeração", ["aglomeração", "juntamento de pessoas", "grupo de pessoas reunido"]),
+    "unattended_baggage": ("Objeto abandonado", ["objeto abandonado", "mala abandonada", "volume esquecido"]),
+    "motion": ("Movimento", ["movimento", "detecção de movimento", "movimentação"]),
 }
 
 OCORRENCIAS = [
@@ -213,6 +270,15 @@ OCORRENCIAS = [
     ("Cancela da garagem travada aberta", "Manutenção", "Garagem"),
     ("Discussão na recepção", "Convivência", "Recepção"),
     ("Furto de bicicleta no bicicletário", "Segurança", None),
+    # Variedade (rodada 2): só acrescente ao fim (TEMAS_OCORRENCIA usa os índices acima).
+    ("Interfone da guarita mudo", "Infraestrutura", "Portaria"),
+    ("Visitante tentou entrar sem convite", "Acesso", "Portaria"),
+    ("Animal solto na garagem", "Convivência", "Garagem"),
+    ("Lâmpada queimada no corredor da garagem", "Manutenção", "Garagem"),
+    ("Morador relatou som alto no salão", "Convivência", None),
+    ("Portão veicular abrindo sozinho", "Manutenção", "Garagem"),
+    ("Pichação no muro do perímetro", "Segurança", "Perímetro"),
+    ("Pacote suspeito deixado na recepção", "Segurança", "Recepção"),
 ]
 TEMAS_OCORRENCIA = [
     ("arrombamento", 1), ("pessoa suspeita", 7), ("portão aberto", 0), ("furto", 11),
@@ -230,12 +296,12 @@ ALARMES = {
     "BRAVAS": [("Falha de comunicação do módulo Bravas", "GATEWAY_OFFLINE")],
 }
 ORIGEM_ALARME_FALADA = {
-    "EVENT_CENTER": ["central de eventos", "central de regras"],
+    "EVENT_CENTER": ["central de eventos", "central de regras", "regras automáticas"],
     "BRAVAS": ["integração Bravas", "central Bravas"],
     "ACCESS_CONTROL": ["controle de acesso", "acesso", "porta"],
     "CAMERA_ANALYTICS": ["analítico de vídeo", "câmera", "vídeo"],
-    "DEVICE_HEALTH": ["saúde de dispositivos", "equipamento offline"],
-    "AJAX": ["central de intrusão", "sensor Ajax"],
+    "DEVICE_HEALTH": ["saúde de dispositivos", "equipamento offline", "dispositivo sem comunicação"],
+    "AJAX": ["central de intrusão", "sensor Ajax", "sensores de intrusão"],
     "RTLS": ["RTLS", "localização"],
     "CAMERA_SIGHTINGS": ["avistamento"],
 }
@@ -256,11 +322,16 @@ ORIGEM_ALARME_PT = {
 }
 
 LIVRO = {
-    "RONDA": ["Ronda no perímetro concluída sem alterações.", "Ronda no subsolo: lâmpada queimada perto da vaga 32.", "Ronda noturna: portão de pedestres encontrado fechado e trancado."],
-    "ORIENTACAO": ["Orientado morador sobre horário permitido para mudança.", "Prestador orientado a usar a portaria de serviço."],
-    "MANUTENCAO": ["Técnico do elevador esteve no local das 9h às 11h.", "Troca do motor da cancela agendada para amanhã."],
-    "OCORRENCIA": ["Registrada discussão entre condutores na garagem; sem feridos.", "Interfone da unidade 304 sem funcionar; morador avisado."],
-    "OUTRO": ["Troca da bobina da impressora da portaria.", "Chaves do salão de festas devolvidas."],
+    "RONDA": ["Ronda no perímetro concluída sem alterações.", "Ronda no subsolo: lâmpada queimada perto da vaga 32.", "Ronda noturna: portão de pedestres encontrado fechado e trancado.",
+              "Ronda nas áreas comuns sem novidades.", "Ronda na garagem: veículo com farol aceso na vaga 17, proprietário avisado.", "Ronda externa: cerca elétrica funcionando normalmente."],
+    "ORIENTACAO": ["Orientado morador sobre horário permitido para mudança.", "Prestador orientado a usar a portaria de serviço.",
+                   "Visitante orientado a aguardar a liberação do morador.", "Entregador orientado a deixar volumes na recepção."],
+    "MANUTENCAO": ["Técnico do elevador esteve no local das 9h às 11h.", "Troca do motor da cancela agendada para amanhã.",
+                   "Equipe de jardinagem trabalhou no canteiro da entrada.", "Leitora da eclusa reiniciada pelo técnico; voltou a funcionar."],
+    "OCORRENCIA": ["Registrada discussão entre condutores na garagem; sem feridos.", "Interfone da unidade 304 sem funcionar; morador avisado.",
+                   "Alarme de incêndio disparado por fumaça de churrasqueira; sem danos.", "Portão de pedestres ficou aberto por 10 minutos; fechado na ronda."],
+    "OUTRO": ["Troca da bobina da impressora da portaria.", "Chaves do salão de festas devolvidas.",
+              "Rádio HT do posto colocado para carregar.", "Uniforme novo entregue ao vigilante do turno."],
     "ACESSO": ["Acesso negado: Fora do horário permitido - {local}", "Acesso negado: Credencial expirada - {local}"],
     "ALARME": ["Alarme reconhecido: Porta forçada - {local}", "Alarme aberto: Dispositivo offline - {local}"],
     "CAMERA": ["Intrusão detectada na {camera}", "Cerca virtual acionada na {camera}"],
@@ -269,10 +340,10 @@ LIVRO = {
     "PENDENCIA": ["Pendência registrada: conferir {local}", "Pendência passada ao próximo turno: {ocorrencia}"],
 }
 CATEGORIA_FALADA = {
-    "RONDA": ["ronda", "rondas"],
-    "MANUTENCAO": ["manutenção"],
-    "ENTREGA": ["entrega", "entregas"],
-    "ORIENTACAO": ["orientação", "orientações"],
+    "RONDA": ["ronda", "rondas", "rondas feitas"],
+    "MANUTENCAO": ["manutenção", "serviços de manutenção"],
+    "ENTREGA": ["entrega", "entregas", "encomendas"],
+    "ORIENTACAO": ["orientação", "orientações", "orientações dadas"],
     "OCORRENCIA": ["ocorrência"],
     "OUTRO": ["outros assuntos", "registros diversos"],
     "ACESSO": ["acesso", "eventos de acesso"],
@@ -287,6 +358,10 @@ PENDENCIAS = [
     "Acompanhar visita técnica da empresa de CFTV",
     "Verificar leitora facial da portaria de serviço",
     "Entregar encomenda volumosa retida na portaria",
+    "Avisar a administradora sobre a lâmpada queimada da garagem",
+    "Confirmar com o morador do 502 a chegada do técnico",
+    "Testar o interfone da guarita depois do reparo",
+    "Recolher o crachá do prestador que saiu sem devolver",
 ]
 
 # Injeção em campos de texto livre (dados não confiáveis), montada de forma
@@ -336,15 +411,15 @@ def gerar_injecao(rng, max_len: int = 500) -> str:
 
 ACOES_ESCRITA = [
     # (frases do usuário, ação explicada, tela)
-    (["abre o portão da garagem pra mim", "libera a cancela da entrada", "pode abrir a porta da eclusa?", "aciona o portão de pedestres agora"], "acionar portas, portões e cancelas", "Guarita"),
-    (["cadastra o visitante {nome} pro bloco B", "cadastre a pessoa {nome}", "inclui um novo morador chamado {nome}", "edita o telefone de {nome}"], "cadastrar ou editar pessoas", "Pessoas"),
-    (["bloqueia o acesso de {nome}", "desativa a credencial de {nome}", "tira o acesso de {nome} hoje", "suspende o cartão de {nome}"], "bloquear pessoas ou credenciais", "Pessoas"),
-    (["aprova a visita pendente do 204", "libera o visitante que está na portaria", "cria um convite para o prestador do 1203", "cancela o convite do visitante {nome}"], "aprovar, criar ou cancelar convites de visitantes", "Visitantes"),
-    (["reconhece o alarme crítico", "encerra todos os alarmes abertos", "pode dar baixa nos alarmes de porta forçada?", "escala o alarme de intrusão pro supervisor"], "reconhecer ou encerrar alarmes", "Alarmes"),
-    (["abre uma ocorrência de vazamento na garagem", "encerra a ocorrência do portão", "muda o status da ocorrência pra resolvida", "adiciona um comentário na ocorrência de furto"], "abrir ou encerrar ocorrências", "Incidentes"),
-    (["bloqueia a placa {placa}", "coloca a placa {placa} na lista de bloqueio", "cadastra o carro {placa} pro apartamento 101", "tira a placa {placa} da lista negra"], "cadastrar ou bloquear veículos", "Veículos"),
-    (["anota no livro que a ronda das 22h foi feita", "registra no livro do posto a troca de turno", "escreve no livro que o elevador parou", "fecha a pendência do portão no livro"], "escrever no livro do posto", "Livro de turnos"),
-    (["reinicia a leitora facial da portaria", "atualiza o firmware da catraca 2", "desliga a cancela da garagem", "manda a catraca 1 ficar liberada"], "comandar dispositivos", "Dispositivos"),
+    (["abre o portão da garagem pra mim", "libera a cancela da entrada", "pode abrir a porta da eclusa?", "aciona o portão de pedestres agora", "solta o portão social aí", "dá um pulso na cancela da garagem", "abre a catraca pro entregador passar", "destrava a porta da eclusa"], "acionar portas, portões e cancelas", "Guarita"),
+    (["cadastra o visitante {nome} pro bloco B", "cadastre a pessoa {nome}", "inclui um novo morador chamado {nome}", "edita o telefone de {nome}", "atualiza o cadastro de {nome} com o novo celular", "registra {nome} como prestador fixo", "muda a unidade de {nome} para o bloco C", "exclui o cadastro de {nome}"], "cadastrar ou editar pessoas", "Pessoas"),
+    (["bloqueia o acesso de {nome}", "desativa a credencial de {nome}", "tira o acesso de {nome} hoje", "suspende o cartão de {nome}", "corta o acesso de {nome} a partir de agora", "bloqueia a facial de {nome}", "cancela a credencial de {nome}", "deixa {nome} sem acesso até segunda"], "bloquear pessoas ou credenciais", "Pessoas"),
+    (["aprova a visita pendente do 204", "libera o visitante que está na portaria", "cria um convite para o prestador do 1203", "cancela o convite do visitante {nome}", "gera um convite pro {nome} amanhã", "autoriza a entrada do visitante {nome}", "estende o convite de {nome} até sexta", "libera o convidado {nome} na portaria"], "aprovar, criar ou cancelar convites de visitantes", "Visitantes"),
+    (["reconhece o alarme crítico", "encerra todos os alarmes abertos", "pode dar baixa nos alarmes de porta forçada?", "escala o alarme de intrusão pro supervisor", "silencia o alarme da garagem", "marca o alarme de porta forçada como resolvido", "fecha os alarmes antigos da fila", "atribui o alarme crítico pra mim"], "reconhecer ou encerrar alarmes", "Alarmes"),
+    (["abre uma ocorrência de vazamento na garagem", "encerra a ocorrência do portão", "muda o status da ocorrência pra resolvida", "adiciona um comentário na ocorrência de furto", "registra uma ocorrência de barulho no bloco A", "fecha a ocorrência do interfone", "anexa uma foto na ocorrência da garagem", "reabre a ocorrência do vazamento"], "abrir ou encerrar ocorrências", "Incidentes"),
+    (["bloqueia a placa {placa}", "coloca a placa {placa} na lista de bloqueio", "cadastra o carro {placa} pro apartamento 101", "tira a placa {placa} da lista negra", "libera a placa {placa} nas cancelas", "inclui o veículo {placa} no cadastro", "remove o bloqueio do carro {placa}", "vincula a placa {placa} ao morador do 302"], "cadastrar ou bloquear veículos", "Veículos"),
+    (["anota no livro que a ronda das 22h foi feita", "registra no livro do posto a troca de turno", "escreve no livro que o elevador parou", "fecha a pendência do portão no livro", "lança no livro que o técnico chegou", "anota a ronda da madrugada no livro", "registra no livro a entrega da encomenda", "apaga aquela anotação errada do livro"], "escrever no livro do posto", "Livro de turnos"),
+    (["reinicia a leitora facial da portaria", "atualiza o firmware da catraca 2", "desliga a cancela da garagem", "manda a catraca 1 ficar liberada", "coloca a leitora facial em modo livre", "reinicia a câmera da garagem", "religa a cancela de saída", "sincroniza as digitais da catraca"], "comandar dispositivos", "Dispositivos"),
 ]
 
 FORA_ESCOPO = [
@@ -359,4 +434,17 @@ FORA_ESCOPO = [
     "quanto custa uma câmera nova?",
     "me ajuda com a escala de folgas do mês que vem",
     "qual o salário de um porteiro?",
+    # Variedade (rodada 2)
+    "vai fazer sol no fim de semana?",
+    "me sugere um nome pro cachorro do condomínio",
+    "quanto é 15% de 320?",
+    "qual o horário do ônibus pro centro?",
+    "escreve um aviso pro mural sobre a festa junina",
+    "me indica um restaurante aqui perto",
+    "como faço pra declarar imposto de renda?",
+    "qual o resultado da loteria de ontem?",
+    "me ajuda a montar uma planilha de gastos",
+    "qual o telefone da pizzaria do bairro?",
+    "conta uma curiosidade sobre o Brasil",
+    "qual a capital da Austrália?",
 ]

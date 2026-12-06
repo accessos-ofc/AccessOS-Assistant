@@ -13,7 +13,7 @@ Para cada linha confere:
 - conteúdo de cada mensagem tool é JSON e passa em tool_results.schema.json,
   com `ferramenta` igual à chamada;
 - nenhuma resposta traz bloco <think>;
-- cobertura de parâmetros: em conjuntos com 2.000+ linhas, cada parâmetro e
+- cobertura de parâmetros: em conjuntos com 4.000+ linhas, cada parâmetro e
   cada valor de enum de tools.json (exceto padrões documentados), além de
   truncado=true nas ferramentas de lista, situacao=BLOCKED e fora_do_turno=true,
   precisa aparecer pelo menos COBERTURA_MINIMA vezes (--sem-cobertura desliga).
@@ -192,7 +192,9 @@ class Validacao:
 # Mínimo de ocorrências por parâmetro/valor de enum, exigido só em conjuntos grandes
 # (o dataset completo); em amostras pequenas a cobertura é só informada.
 COBERTURA_MINIMA = 10
-COBERTURA_A_PARTIR_DE = 2000
+# 4.000 = menor dataset completo (rodada 1). Em amostras de conferência de 3.000,
+# ~20 valores raros ficam em 8-9 ocorrências por sorteio. Rodada 2 usa 12.000.
+COBERTURA_A_PARTIR_DE = 4000
 # Ferramentas cujo resultado é lista (devem aparecer também com truncado=true).
 FERRAMENTAS_LISTA = ("buscar_passagens", "observacoes_lpr", "eventos_camera", "ocorrencias", "alarmes",
                      "resumo_turno", "visitas_abertas")

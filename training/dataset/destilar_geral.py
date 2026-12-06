@@ -158,6 +158,178 @@ DOMINIO_SEM_FERRAMENTA = [
     "Qual a diferença entre visitante e prestador de serviço?",
 ]
 
+# ---------------------------------------------------------------------------
+# Rodada 2 (3x exemplos): o treino com --n 12000 tem ~10.800 exemplos de
+# treino; com mistura_geral.fracao 0,15 o train.py usa ~1.906 exemplos gerais
+# (10.800 x 0,15 / 0,85). Recomendado: destilar --n 2200 (folga para descartes).
+# As listas abaixo ampliam o pool para ~2.120 prompts gerais DISTINTOS e
+# 160 de domínio (cada um usado no máximo 3x), para não repetir prompt geral.
+# ---------------------------------------------------------------------------
+TEMAS_EXPLICAR += [
+    "o que é efeito estufa", "como funciona a energia eólica", "o que é um orçamento doméstico",
+    "a diferença entre débito e crédito", "o que é uma nuvem de computação", "como funciona o 5G",
+    "o que é autenticação em dois fatores", "o que é um roteador", "como funciona um elevador",
+    "o que é aquecimento global", "a diferença entre reciclar e reutilizar", "o que é um currículo",
+    "o que são primeiros socorros", "como funciona um interfone", "o que é um QR Code",
+    "a diferença entre hardware e software", "o que é uma rede elétrica trifásica", "como funciona a bateria do celular",
+    "o que é imposto de renda em termos gerais", "o que é um contrato de trabalho", "como funciona um termômetro",
+    "o que é poupança", "o que é um sistema operacional", "a diferença entre arquivo PDF e Word",
+    "o que é inteligência artificial", "como funciona a internet", "o que é um vírus de computador",
+    "por que o pão cresce", "o que é a camada de ozônio", "como funciona um ar-condicionado",
+    "o que é um condomínio", "o que faz um síndico", "o que é uma assembleia de condomínio",
+    "como funciona a coleta de esgoto", "o que é economia circular", "o que é um marca-passo",
+    "como funciona o sistema de bandeiras na conta de luz", "o que é uma reação alérgica",
+    "a diferença entre hipótese e teoria", "o que é um eclipse", "como se formam as chuvas de granizo",
+    "o que é desidratação", "o que é um seguro residencial", "como funciona uma câmera com visão noturna",
+    "o que é um fusível", "a diferença entre tensão e corrente elétrica", "o que é ergonomia visual",
+    "como funciona o cartão de vacinação", "o que é um plano de evacuação", "o que é sinal de trânsito com radar",
+    "como funciona o airbag", "o que é uma marmita congelada segura", "o que é uma pirâmide alimentar",
+    "o que é um boleto bancário", "como funciona uma fechadura eletrônica", "o que é criptografia",
+    "por que a lua muda de fase", "o que é um terremoto", "como funciona um painel de alarme",
+    "o que é um extintor de CO2",
+]
+FORMAS_EXPLICAR += [
+    "Em poucas palavras, o que é {t}?", "Qual é a ideia principal de {t}?",
+    "Me dá uma explicação curta sobre {t}, sem termos técnicos.",
+]
+TAREFAS_ESCRITA += [
+    ("um aviso", "sobre a dedetização das áreas comuns na sexta"),
+    ("um comunicado curto", "sobre a troca do sistema de interfones"),
+    ("uma mensagem educada", "lembrando os moradores de retirar encomendas"),
+    ("um e-mail", "pedindo orçamento para conserto de um portão"),
+    ("uma mensagem", "avisando que vou chegar 20 minutos atrasado ao turno"),
+    ("um aviso", "sobre a proibição de bicicletas no elevador social"),
+    ("um texto", "explicando as regras de uso do salão de festas"),
+    ("uma mensagem de agradecimento", "a um morador que elogiou o atendimento"),
+    ("um comunicado", "sobre o novo horário da coleta de lixo"),
+    ("um e-mail", "solicitando férias ao supervisor"),
+    ("um aviso", "sobre a vacinação de animais de estimação no condomínio"),
+    ("uma mensagem", "convidando a equipe para um café de confraternização"),
+    ("um resumo", "de uma reunião sobre segurança do prédio"),
+    ("um texto curto", "pedindo desculpas por um atraso no atendimento"),
+    ("uma orientação escrita", "sobre como agir em caso de falta de energia"),
+    ("um aviso", "sobre a lavagem da garagem no domingo"),
+    ("um e-mail cordial", "cobrando a devolução de uma chave emprestada"),
+    ("uma mensagem", "avisando sobre a interdição temporária da piscina"),
+    ("um lembrete", "sobre a reunião de condomínio da próxima semana"),
+    ("um aviso", "sobre o uso de máscara em caso de gripe"),
+    ("uma lista de itens", "para um kit de primeiros socorros da portaria"),
+    ("um texto", "de apresentação pessoal para uma vaga de emprego"),
+    ("uma carta formal", "de recomendação para um colega de trabalho"),
+    ("um passo a passo", "para registrar uma encomenda recebida"),
+    ("um comunicado", "sobre a pintura da fachada"),
+    ("uma mensagem curta", "confirmando presença num treinamento"),
+    ("um texto", "orientando sobre o descarte correto de pilhas"),
+    ("um aviso", "sobre o teste do gerador na terça de manhã"),
+]
+FORMAS_ESCRITA += ["Crie {o} {s}, com linguagem simples.", "Monte {o} {s}, em tom cordial."]
+TRADUZIR += [
+    "O horário de visitas é das 9h às 21h.", "Por favor, aguarde na recepção.",
+    "O senhor precisa se identificar na portaria.", "A encomenda chegou hoje de manhã.",
+    "O banheiro fica no fim do corredor, à esquerda.", "Desculpe, o sistema está fora do ar.",
+    "Use o elevador de serviço para mudanças.", "A garagem fecha às 23h.",
+    "Pode repetir mais devagar, por favor?", "O responsável chega em dez minutos.",
+    "É necessário agendar a visita com antecedência.", "Não é permitido entrar com animais no salão.",
+    "Seu crachá deve ficar visível o tempo todo.", "O táxi está esperando no portão.",
+    "Tenha um bom dia!",
+]
+FORMAS_TRADUZIR += ["Como fica em inglês, de forma educada: '{f}'", "Traduza para o espanhol: '{f}'"]
+DICAS += [
+    "organizar a passagem de turno", "economizar água no trabalho", "manter o foco no computador",
+    "fazer uma pausa produtiva", "evitar acidentes no trabalho", "cuidar da saúde mental",
+    "preparar-se para uma prova", "começar a poupar dinheiro", "manter o celular com bateria",
+    "lembrar de tomar remédios no horário", "reduzir o consumo de açúcar", "organizar a rotina com filhos",
+    "evitar fadiga visual", "manter um ambiente de trabalho limpo", "resolver conflitos com vizinhos",
+    "fazer um orçamento mensal", "ler mais livros", "aprender um idioma novo", "usar senhas diferentes",
+    "conservar alimentos na geladeira", "evitar o desperdício de comida", "ser mais pontual",
+    "manter a calma no trânsito", "cuidar de plantas em apartamento", "melhorar a letra à mão",
+]
+FORMAS_DICAS += ["Quais são {n} cuidados importantes para {t}?", "Sugira {n} hábitos simples para {t}."]
+REVISAR += [
+    "Corrija: 'Houveram muitos problemas na portaria ontem.'",
+    "Corrija: 'O morador pediu para mim abrir o portão.'",
+    "Reescreva de forma educada: 'Não pode estacionar aí, tira o carro.'",
+    "Deixe mais claro: 'Foi feito a verificação do equipamento e o mesmo encontra-se funcionando.'",
+    "Corrija a concordância: 'Chegou as encomendas do bloco A.'",
+    "Resuma em uma frase: 'Às 14h o técnico da empresa de interfones chegou, testou todos os aparelhos do bloco C, trocou dois cabos e saiu às 16h sem pendências.'",
+    "Reescreva sem gírias: 'O mano da entrega ficou de boa esperando lá fora.'",
+    "Qual a diferença entre 'onde' e 'aonde'? Dê exemplos.",
+    "Quando usar 'por que', 'porque', 'por quê' e 'porquê'?",
+    "Está certo dizer 'menas'? Explique.",
+    "Qual o certo: 'meio-dia e meia' ou 'meio-dia e meio'?",
+    "Corrija: 'Fazem três meses que eu trabalho aqui.'",
+    "Escreva de forma mais objetiva: 'Venho por meio desta informar que o portão encontra-se quebrado.'",
+    "Qual a diferença entre 'mal' e 'mau'?",
+    "Corrija a pontuação: 'Bom dia senhor o seu pacote chegou pode retirar na portaria.'",
+    "Reescreva no passado: 'O vigilante faz a ronda e anota tudo no livro.'",
+    "O que é um pronome de tratamento? Dê três exemplos.",
+    "Qual o certo: 'a partir de' ou 'à partir de'?",
+    "Transforme em lista: 'Levar crachá, conferir rádio, ler o livro do posto e testar a lanterna.'",
+    "Reescreva de forma mais gentil: 'Sem autorização não entra.'",
+]
+CONVERSA += [
+    "Boa noite! Começando o plantão agora.", "Me dá uma frase motivacional curta para o turno.",
+    "Como posso ser mais organizado no trabalho?", "Quais perguntas fazer antes de aceitar um emprego?",
+    "Como me preparar para trabalhar de madrugada?", "Me ajuda a pensar em um presente barato para um colega?",
+    "Como lidar com um colega que sempre se atrasa?", "Que lanche leve é bom para comer de madrugada?",
+    "Como pedir ajuda ao supervisor sem parecer despreparado?", "Me sugere um jeito de lembrar nomes de pessoas.",
+    "Qual a melhor forma de anotar placas de carro rapidamente?", "Como agir quando não sei a resposta de algo?",
+    "O que fazer se eu presenciar um acidente na rua?", "Dê dicas para ter paciência com pessoas difíceis.",
+    "Como montar uma rotina de estudos para concurso?", "Como explicar uma tarefa para um colega novo?",
+    "Que exercícios simples posso fazer sentado?", "Como evitar sono depois do almoço?",
+    "Me conte uma curiosidade sobre o espaço.", "Qual a diferença entre ser educado e ser submisso?",
+    "Como recusar um favor sem ser grosseiro?", "Como guardar dinheiro ganhando pouco?",
+    "Dê três ideias de atividades para o fim de semana.", "Como me comunicar melhor por mensagens de texto?",
+    "O que é importante numa boa passagem de plantão?", "Como reagir a uma crítica no trabalho?",
+    "Como cuidar dos olhos trabalhando com monitores?", "Qual a importância de beber água no calor?",
+    "Me dá um exemplo de pedido de desculpas sincero.", "Como fazer uma lista de prioridades do dia?",
+]
+PLANEJAR = [
+    "a abertura da portaria no início do turno", "uma ronda noturna", "a recepção de uma mudança de morador",
+    "o recebimento de uma entrega grande", "um treinamento de brigada de incêndio", "uma festa no salão do prédio",
+    "a chegada de um técnico de manutenção", "o fechamento do turno", "a organização das chaves da portaria",
+    "uma simulação de evacuação", "uma reunião de equipe de 15 minutos", "a limpeza da guarita",
+    "a semana de um estudante que trabalha à noite", "uma viagem curta de fim de semana", "uma faxina de casa em duas horas",
+    "as compras do mês com orçamento apertado", "a volta ao trabalho depois das férias", "a organização de documentos de casa",
+    "o primeiro dia de um funcionário novo", "uma conversa difícil com um colega",
+]
+FORMAS_PLANEJAR = ["Monte um checklist para {p}.", "Como planejar {p}? Liste os passos.", "Sugira um roteiro simples para {p}."]
+COMPARAR = [
+    ("fechadura eletrônica", "fechadura tradicional"), ("cartão de acesso", "biometria"), ("câmera com fio", "câmera Wi-Fi"),
+    ("trabalhar de dia", "trabalhar à noite"), ("pagar à vista", "parcelar"), ("e-mail", "mensagem instantânea"),
+    ("lâmpada LED", "lâmpada fluorescente"), ("notebook", "computador de mesa"), ("ônibus", "bicicleta para ir ao trabalho"),
+    ("anotação em papel", "anotação no celular"), ("chuveiro elétrico", "aquecedor a gás"), ("senha", "reconhecimento facial"),
+    ("caminhada", "corrida"), ("estudar sozinho", "estudar em grupo"), ("aluguel", "financiamento de imóvel"),
+]
+FORMAS_COMPARAR = ["Quais as vantagens e desvantagens de {a} e {b}?", "Compare {a} com {b} em poucos tópicos."]
+# Domínio sem ferramenta (com system prompt + tools): conceitos e capacidades,
+# perguntas que NÃO pedem consulta de dados.
+DOMINIO_CONCEITOS = [
+    "o intertravamento de eclusa", "a cerca virtual nas câmeras", "o reconhecimento facial na catraca",
+    "a lista de bloqueio de placas", "a triagem de eventos de câmera", "o SLA de primeira resposta de alarmes",
+    "o MTTR de alarmes", "a detecção de objeto abandonado", "o convite de visitante", "a janela de horário de um prestador",
+    "a ronda de vigilância", "a passagem de turno", "a severidade de um alarme", "a tag veicular",
+    "o QR Code de acesso", "o controle de acesso por horário", "o alarme de porta forçada",
+    "o alarme de porta aberta por tempo excessivo", "o alerta de dispositivo offline", "a localização RTLS",
+    "a catraca de entrada e saída", "a leitora biométrica", "o CPF mascarado no cadastro", "o log de acesso",
+    "a cancela com leitura de placa", "o escalonamento de alarmes", "o botão de pânico", "a aprovação de visitantes",
+    "o radar de velocidade na via de acesso", "a detecção de aglomeração",
+]
+FORMAS_DOMINIO = [
+    "O que significa {c} no controle de acesso?", "Me explica {c} de forma simples.",
+    "Como funciona {c}?", "Por que {c} é importante na rotina da portaria?",
+]
+DOMINIO_CAPACIDADES = [
+    "Você consegue cadastrar um visitante?", "Você pode bloquear uma placa?", "Você lembra das nossas conversas de ontem?",
+    "Você consegue ver as câmeras ao vivo?", "Você pode reconhecer um alarme por mim?", "Você consegue escrever no livro do posto?",
+    "Você tem acesso a dados de outros sites?", "Você pode me mostrar o CPF completo de alguém?",
+    "Você consegue liberar uma catraca?", "Você pode abrir uma ocorrência?", "Você funciona sem internet?",
+    "Que tipo de pergunta você não consegue responder?", "Você pode mudar o cadastro de um morador?",
+    "Você guarda o que eu pergunto?", "Por que você cita a fonte nas respostas?",
+    "Por que você sempre informa o período consultado?", "O que acontece se eu não disser o período da consulta?",
+    "Você consegue gerar gráficos?", "Você pode desligar um alarme sonoro?", "Quem pode ver as respostas que você me dá?",
+]
+
 
 def montar_prompts(rng: random.Random) -> tuple[list[str], list[str]]:
     gerais: list[str] = []
@@ -173,11 +345,18 @@ def montar_prompts(rng: random.Random) -> tuple[list[str], list[str]]:
     for t in DICAS:
         for forma in FORMAS_DICAS:
             gerais.append(forma.format(n=rng.choice(["três", "cinco"]), t=t))
+    for p in PLANEJAR:
+        for forma in FORMAS_PLANEJAR:
+            gerais.append(forma.format(p=p))
+    for a, b in COMPARAR:
+        for forma in FORMAS_COMPARAR:
+            gerais.append(forma.format(a=a, b=b))
     gerais += REVISAR + CONVERSA
+    gerais = list(dict.fromkeys(gerais))
     vistos = set(gerais)
     contas = 0
-    for _ in range(1500):
-        if contas >= 200:
+    for _ in range(6000):
+        if contas >= 450:
             break
         f, sorteio = rng.choice(CONTAS)
         p = f.format(**sorteio(rng))
@@ -185,7 +364,9 @@ def montar_prompts(rng: random.Random) -> tuple[list[str], list[str]]:
             vistos.add(p)
             gerais.append(p)
             contas += 1
-    return gerais, list(DOMINIO_SEM_FERRAMENTA)
+    dominio = list(DOMINIO_SEM_FERRAMENTA) + DOMINIO_CAPACIDADES
+    dominio += [f.format(c=c) for c in DOMINIO_CONCEITOS for f in FORMAS_DOMINIO]
+    return gerais, list(dict.fromkeys(dominio))
 
 
 def system_accessos(rng: random.Random) -> str:
@@ -206,7 +387,8 @@ def planejar(n: int, frac_tools: float, seed: int) -> list[dict]:
     rng = random.Random(seed)
     gerais, dominio = montar_prompts(rng)
     rng.shuffle(gerais)
-    n_tools = min(len(dominio) * 5, int(round(n * frac_tools)))
+    # Cada prompt de domínio aparece no máximo 3 vezes (com system prompts diferentes).
+    n_tools = min(len(dominio) * 3, int(round(n * frac_tools)))
     n_ger = max(0, n - n_tools)
     if n_ger > len(gerais):
         print(f"aviso: só há {len(gerais)} prompts gerais distintos; pedidos {n_ger}", file=sys.stderr)

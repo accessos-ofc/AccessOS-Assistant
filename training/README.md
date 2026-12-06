@@ -71,8 +71,9 @@ training/run_train.sh carga carga-01
 #    copie output/carga-01/adapter para deploy/adapters/v0-carga e siga deploy/RUNBOOK.md, seção 11
 #    (deploy/scripts/teste_carga_lora.sh precisa aprovar)
 
-# 4b. Replay geral PT-BR (~650 respostas da BASE no vLLM, sem LoRA) -> training/data/geral_ptbr.jsonl
-training/run_train.sh destilar
+# 4b. Replay geral PT-BR (respostas da BASE no vLLM, sem LoRA) -> training/data/geral_ptbr.jsonl
+#     rodada 1 (gerar 4000): ~650; rodada 2 (gerar 12000 -> 10.800 de treino x 0,15/0,85 = ~1.906): 2200
+training/run_train.sh destilar 2200
 
 # 5. Smoke test de 40 passos: VRAM de pico, tokens/s e horas por época
 training/run_train.sh smoke smoke-01      # -> output/smoke-01/relatorio.json
@@ -218,7 +219,8 @@ Também:
   métrica de ferramentas de `eval/`, não só pela loss.
 - **Mistura geral PT-BR (obrigatória no completo):** `mistura_geral.arquivo`
   (`/workspace/data/geral_ptbr.jsonl`) é gerado por `run_train.sh destilar`
-  (`dataset/destilar_geral.py`): ~650 prompts PT-BR gerais e operacionais, sem
+  (`dataset/destilar_geral.py`): prompts PT-BR gerais e operacionais (pool de
+  ~2.120 gerais distintos e 160 de domínio; use `--n 2200` com 12 mil exemplos), sem
   dados reais, respondidos pela própria base no vLLM (`enable_thinking=false`).
   Parte deles vai com o system prompt e as ferramentas, para ensinar respostas
   sem chamada; respostas com `tool_calls` ou `<think>` são descartadas.
