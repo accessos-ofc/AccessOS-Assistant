@@ -473,6 +473,8 @@ def main(argv=None) -> int:
     modo.add_argument("--so-tokenizar", action="store_true", help="só mede tamanhos e mostra a máscara (sem GPU)")
     ap.add_argument("--max-steps", type=int, default=None, help="sobrescreve o número de passos")
     ap.add_argument("--retomar", action="store_true", help="retoma do último checkpoint de output/<nome>")
+    ap.add_argument("--mais-longos", action="store_true",
+                    help="carga/smoke: treina só com os exemplos mais longos (teste de VRAM de pior caso)")
     ap.add_argument("--sem-mistura", action="store_true",
                     help="treino completo SEM o replay geral PT-BR (mistura_geral); só com decisão consciente")
     args = ap.parse_args(argv)
@@ -561,6 +563,12 @@ def main(argv=None) -> int:
     rng = random.Random(seed)
     treino = treino + geral
     rng.shuffle(treino)
+    if args.mais_longos:
+        if not (args.smoke or args.carga):
+            raise SystemExit("--mais-longos só vale com --smoke ou --carga.")
+        treino.sort(key=lambda x: len(x["input_ids"]), reverse=True)
+        treino = treino[:512]
+        log(f"--mais-longos: {len(treino)} exemplos, de {len(treino[-1]['input_ids'])} a {len(treino[0]['input_ids'])} tokens")
     dados_info = {
         "arquivos": {k: {"caminho": dcfg[k], "sha256": sha256_arquivo(Path(dcfg[k]))} for k in ("treino", "validacao")},
         "prefixo_system_tools_tokens": {"min": prefixos[0], "max": prefixos[-1], "p50": prefixos[len(prefixos) // 2]} if prefixos else None,

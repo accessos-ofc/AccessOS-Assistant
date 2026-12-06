@@ -47,7 +47,7 @@ lora:
   excluir_regex: "(visual|vision|mtp)"
 
 treino:
-  epocas: 2
+  epocas: 1                 # rodada 2: 3x dados; a 2ª época da rodada 1 rendeu +0,7 p.p.
   batch_por_gpu: 1
   acumulacao: 16            # lote efetivo 16 (com 1 GPU)
   lr: 1.0e-4

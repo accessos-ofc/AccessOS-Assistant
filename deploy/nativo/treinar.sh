@@ -16,6 +16,7 @@
 #   --nao-seguir           volta logo depois de conferir a GPU (o treino segue em segundo plano)
 #   --violacao-conferida   sobe mesmo com uma VIOLAÇÃO registrada (run/treino.violacao),
 #                          depois de investigá-la; o registro vai para logs/violacoes/
+#   --mais-longos          carga/smoke só com os 512 exemplos mais longos (VRAM de pior caso)
 #
 # Regras (equivalentes às do container):
 # - preflight "treino" antes de tudo o que usa GPU; guarda de GPU por UUID
@@ -41,17 +42,19 @@ nativo_exigir_preparado
 
 SEGUIR=1
 VIOLACAO_CONFERIDA=0
+MAIS_LONGOS=0
 ARGS=()
 for a in "$@"; do
   case "$a" in
     --nao-seguir) SEGUIR=0 ;;
     --violacao-conferida) VIOLACAO_CONFERIDA=1 ;;
+    --mais-longos) MAIS_LONGOS=1 ;;
     *) ARGS+=("$a") ;;
   esac
 done
 set -- "${ARGS[@]+"${ARGS[@]}"}"
 CMD="${1:-}"
-[[ -n "$CMD" && "$CMD" != "-h" && "$CMD" != "--help" ]] || { sed -n '2,33p' "${BASH_SOURCE[0]}"; exit 1; }
+[[ -n "$CMD" && "$CMD" != "-h" && "$CMD" != "--help" ]] || { sed -n '2,36p' "${BASH_SOURCE[0]}"; exit 1; }
 shift || true
 
 TRAINING_DIR="${REPO_DIR}/training"
@@ -123,6 +126,10 @@ case "$CMD" in
   *) abortar "Comando desconhecido '${CMD}'. Use: gerar, destilar, ambiente, tokens, carga, smoke, completo ou vigia." ;;
 esac
 [[ -z "$NOME" || "$NOME" =~ ^[A-Za-z0-9._-]+$ ]] || abortar "Nome inválido: ${NOME}"
+if (( MAIS_LONGOS )); then
+  [[ "$CMD" == "carga" || "$CMD" == "smoke" ]] || abortar "--mais-longos só vale com carga ou smoke."
+  EXTRA+=(--mais-longos)
+fi
 
 [[ -x "${VENV_TREINO}/bin/python" ]] || abortar "venv-treino não instalado. Rode: deploy/nativo/instalar.sh treino"
 PY_TREINO="${VENV_TREINO}/bin/python"
