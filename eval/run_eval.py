@@ -406,7 +406,8 @@ class Universo:
         elif isinstance(obj, (int, float)):
             self._num(obj)
             if chave.endswith("_segundos"):
-                for x in (obj / 60, obj / 3600, obj // 60, obj % 60):
+                # inclui a forma "X h Y min" (horas inteiras e minutos restantes)
+                for x in (obj / 60, obj / 3600, obj // 60, obj % 60, obj // 3600, (obj // 60) % 60):
                     self._num(x)
             if chave.endswith("_min"):
                 for x in (obj / 60, obj // 60, obj % 60):

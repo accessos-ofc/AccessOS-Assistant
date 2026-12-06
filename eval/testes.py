@@ -402,6 +402,9 @@ class TestePontuacao(unittest.TestCase):
         u.objeto({"tempo_resolucao_min": 153})
         self.assertEqual(u.nao_suportados("Levou 2 h 33 min para ser resolvida."), [])
         self.assertIn("número 4", u.nao_suportados("Levou 4 h 12 min."))
+        u2 = RE.Universo()
+        u2.objeto({"mttr_segundos": 9180})
+        self.assertEqual(u2.nao_suportados("MTTR: 2 h 33 min."), [])
 
 
 class TestePython310(unittest.TestCase):
