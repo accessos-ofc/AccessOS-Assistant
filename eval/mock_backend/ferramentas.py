@@ -162,8 +162,6 @@ class Backend:
             "visitas_abertas": self._visitas_abertas,
             "consultar_pessoas": self._consultar_pessoas,
         }
-        # IDs estáveis dos tipos de pessoa (o mundo só guarda o nome do tipo), para o link_tela.
-        self._tipos_pessoa_id = {n: i for i, n in enumerate(sorted({p.tipo_pessoa for p in self.m.pessoas.values()}), 1)}
 
     # ------------------------------------------------------------ público
     def executar(self, nome: str, argumentos: Union[dict, str, None], usuario: Union[str, dict, Usuario, None] = None,
@@ -821,9 +819,11 @@ class Backend:
         sid = ctx.site.id
         tt = None
         if "termo" in args:
-            termo = args["termo"]
-            # Só nome: sem letra, com '@' ou com mais de 2 dígitos é recusado (nada de sondar CPF, e-mail ou matrícula).
-            if not re.search(r"[^\W\d_]", termo) or "@" in termo or sum(ch.isdigit() for ch in termo) > 2:
+            termo = args["termo"].strip()
+            # Só nome, como termoSoNome do backend: depois do trim, menos de 2 caracteres, sem letra, com '@'
+            # ou com mais de 2 dígitos é recusado (nada de sondar CPF, e-mail ou matrícula).
+            if (len(termo) < 2 or not re.search(r"[^\W\d_]", termo) or "@" in termo
+                    or sum(ch.isdigit() for ch in termo) > 2):
                 raise ErroFerramenta("PARAMETRO_INVALIDO",
                                      "O termo aceita só o nome da pessoa (sem CPF, e-mail, matrícula ou números).")
             tt = tokens(termo)
@@ -853,14 +853,11 @@ class Backend:
         itens = [{"id": p.id, "nome": p.nome, "tipo_pessoa": p.tipo_pessoa,
                   "unidade": self.m.unidades[p.unidade_id].nome if p.unidade_id else None,
                   "situacao": p.situacao, "site_id": p.site_id} for p in sel[:lim]]
-        # Link só com filtros que não identificam ninguém: nunca o termo (nome) na URL.
-        q = []
-        if "situacao" in args:
-            q.append(("status", args["situacao"]))
-        q += [("tipo", str(self._tipos_pessoa_id[t])) for t in sorted(tipos or [])]
-        if "unidade_id" in args:
-            q.append(("unidade", str(args["unidade_id"])))
-        link = "/porteiro/pessoas" + ("?" + urlencode(q) if q else "")
+        # Como linkPessoas do backend: a tela só filtra `status` pela URL. Com tipo ou unidade o total da tela
+        # não bateria com a resposta, então o link sai sem query. O termo (nome) nunca vai para a URL.
+        link = "/porteiro/pessoas"
+        if tipos is None and "unidade_id" not in args and "situacao" in args:
+            link += "?" + urlencode({"status": args["situacao"]})
         return self._envelope("consultar_pessoas", "Cadastro", ctx, None, itens, len(sel), link)
 
 

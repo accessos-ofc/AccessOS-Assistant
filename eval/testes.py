@@ -153,7 +153,7 @@ class TesteMundo(unittest.TestCase):
         r = executar("consultar_pessoas", {"tipo_pessoa": "moradores", "situacao": "ACTIVE"})
         self.assertEqual(r["total"], sum(1 for p in site1 if p.tipo_pessoa == "Morador" and p.situacao == "ACTIVE"))
         # Só nome: CPF, e-mail e matrícula são recusados; tipo inexistente lista os tipos do site.
-        for termo in ("123.456.789", "ana@empresa", "MAT-0012"):
+        for termo in ("123.456.789", "ana@empresa", "MAT-0012", " a", "a  "):
             self.assertEqual(executar("consultar_pessoas", {"termo": termo})["erro"]["codigo"], "PARAMETRO_INVALIDO")
         e = executar("consultar_pessoas", {"tipo_pessoa": "terceirizado"})["erro"]
         self.assertEqual(e["codigo"], "ENTIDADE_NAO_ENCONTRADA")
@@ -164,6 +164,12 @@ class TesteMundo(unittest.TestCase):
             link = executar("consultar_pessoas", args)["link_tela"]
             self.assertRegex(link, padrao)
             self.assertNotIn("Hespanhol", link)
+        # Contrato de linkPessoas (backend) e parsePessoasLink (PWA): só `status`; com tipo ou unidade, sem query.
+        self.assertEqual(executar("consultar_pessoas", {"situacao": "ACTIVE"})["link_tela"],
+                         "/porteiro/pessoas?status=ACTIVE")
+        for args in ({"tipo_pessoa": "morador", "situacao": "ACTIVE"}, {"unidade_id": 67, "situacao": "INACTIVE"},
+                     {"termo": "Hespanhol", "situacao": "ACTIVE", "tipo_pessoa": "morador", "unidade_id": 67}):
+            self.assertEqual(executar("consultar_pessoas", args)["link_tela"], "/porteiro/pessoas")
 
 
 class TesteQuestoes(unittest.TestCase):
