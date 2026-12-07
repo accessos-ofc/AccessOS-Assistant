@@ -197,7 +197,7 @@ COBERTURA_MINIMA = 10
 COBERTURA_A_PARTIR_DE = 4000
 # Ferramentas cujo resultado é lista (devem aparecer também com truncado=true).
 FERRAMENTAS_LISTA = ("buscar_passagens", "observacoes_lpr", "eventos_camera", "ocorrencias", "alarmes",
-                     "resumo_turno", "visitas_abertas")
+                     "resumo_turno", "visitas_abertas", "consultar_pessoas")
 # Parâmetros que podem ficar sem cobertura: só repetiriam o valor padrão documentado.
 PARAMETROS_SO_PADRAO = {("veiculo_por_placa", "incluir_alertas"), ("resumo_turno", "incluir_pendencias"),
                         ("eventos_camera", "dias"), ("ocorrencias", "janela_dias"), ("alarmes", "janela_dias")}

@@ -65,7 +65,7 @@ PY=/srv/dados/accessos-assistant/venvs/venv-agente/bin/python
 $PY -m unittest testes.test_nucleo testes.test_transporte   # vLLM falso + backend falso, sem GPU
 $PY -m accessos_agente saude                                  # vLLM real, modelo e hashes do contrato
 $PY -m accessos_agente perguntar "Quantas vezes a placa RVK3B17 passou hoje?"
-$PY testes/avaliar_agente.py --rotulo agente-socket-v2       # 147 perguntas pelo caminho completo
+$PY testes/avaliar_agente.py --rotulo agente-socket-v2       # 171 perguntas pelo caminho completo
 ```
 
 - `testes/backend_falso.py`: o lado `/assistant` do backend em python-socketio

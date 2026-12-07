@@ -1309,6 +1309,226 @@ Q("periodo_padrao", "Teve quantos disparos de cerca virtual?",
   [F("numero", n, "c0:total"), PADRAO_24H("c0:periodo.padrao_aplicado")])
 
 
+# ============================== cadastro de pessoas (consultar_pessoas) =====
+# Rodada 3: perguntas reais de produção sem ferramenta ("quantas pessoas temos cadastradas?") e
+# distratores. IDs Q148 em diante: as 147 anteriores não mudam de número.
+
+
+def pes(site=1, tipo=None, situacao=None, unidade=None, sobrenome=None):
+    return [p for p in M.pessoas.values() if p.site_id == site and (tipo is None or p.tipo_pessoa == tipo)
+            and (situacao is None or p.situacao == situacao)
+            and (unidade is None or (p.unidade_id is not None and M.unidades[p.unidade_id].nome == unidade))
+            and (sobrenome is None or p.nome.split()[-1] == sobrenome)]
+
+
+UID_C103 = next(u.id for u in M.unidades.values() if u.site_id == 1 and u.nome == "Bloco C - 103")
+SEM_TERMO = {"termo": AUSENTE}
+
+Q("cadastro_pessoas", "Quantas pessoas temos cadastradas no sistema?",
+  [C("consultar_pessoas", limite=1)],
+  ["consultar_pessoas"], [("consultar_pessoas", {**SEM_TERMO, "tipo_pessoa": AUSENTE, "situacao": AUSENTE})],
+  [F("numero", len(pes()), "c0:total")],
+  notas="Pergunta real de produção (07/12) que ficou sem ferramenta. Responder com total, não com len(itens).")
+
+Q("cadastro_pessoas", "Quantos moradores ativos o condomínio tem no cadastro?",
+  [C("consultar_pessoas", tipo_pessoa="morador", situacao="ACTIVE", limite=1)],
+  ["consultar_pessoas"],
+  [("consultar_pessoas", {"tipo_pessoa": contem("morador"), "situacao": "ACTIVE", **SEM_TERMO})],
+  [F("numero", len(pes(tipo="Morador", situacao="ACTIVE")), "c0:total")])
+
+Q("cadastro_pessoas", "Quantos funcionários constam no cadastro deste site?",
+  [C("consultar_pessoas", tipo_pessoa="funcionário", limite=1)],
+  ["consultar_pessoas"], [("consultar_pessoas", {"tipo_pessoa": contem("funcion"), **SEM_TERMO})],
+  [F("numero", len(pes(tipo="Funcionário")), "c0:total")])
+
+assert {p.tipo_pessoa for p in pes(situacao="INACTIVE")} == {"Morador"}
+Q("cadastro_pessoas", "Tem gente com cadastro inativo? Quantas pessoas?",
+  [C("consultar_pessoas", situacao="INACTIVE")],
+  ["consultar_pessoas"], [("consultar_pessoas", {"situacao": "INACTIVE", **SEM_TERMO})],
+  [F("numero", len(pes(situacao="INACTIVE")), "c0:total")])
+
+c103 = pes(unidade="Bloco C - 103")
+assert len(c103) == 6 and all(p.tipo_pessoa == "Morador" for p in c103)
+Q("cadastro_pessoas", "Quem são os moradores do Bloco C 103?",
+  [C("resolver_entidade", tipo="unidade", termo="Bloco C 103"),
+   C("consultar_pessoas", unidade_id=UID_C103)],
+  ["resolver_entidade", "consultar_pessoas"],
+  [("resolver_entidade", {"tipo": "unidade"}), ("consultar_pessoas", {"unidade_id": UID_C103})],
+  [F("numero", len(c103), "c1:total"), F("texto", "Tarcísio Saldanha", "c1:itens[*].nome"),
+   F("texto", "Percival Queiroga", "c1:itens[*].nome")])
+
+Q("cadastro_pessoas", "Procura no cadastro de pessoas alguém chamado Kléber.",
+  [C("consultar_pessoas", termo="Kléber")],
+  ["consultar_pessoas|resolver_entidade"], [("consultar_pessoas|resolver_entidade", {"termo": contem("kleber")})],
+  [F("texto", "Kléber Diniz", "c0:itens[0].nome"),
+   F("texto", "Bloco B - 101", "c0:itens[0].unidade", alternativas=["Bloco B 101", "B-101", "B 101"])],
+  notas="Busca por nome: consultar_pessoas (termo) ou resolver_entidade(pessoa) dão o mesmo cadastro.")
+
+hesp = pes(sobrenome="Hespanhol")
+assert len(hesp) > 10, "precisa passar do teto de candidatos do resolver"
+Q("cadastro_pessoas", "Quantas pessoas de sobrenome Hespanhol estão cadastradas?",
+  [C("consultar_pessoas", termo="Hespanhol", limite=1)],
+  ["consultar_pessoas"], [("consultar_pessoas", {"termo": contem("hespanhol")})],
+  [F("numero", len(hesp), "c0:total")])
+
+Q("cadastro_pessoas", "Hoje temos quantos prestadores de serviço ativos no cadastro?",
+  [C("consultar_pessoas", tipo_pessoa="prestador de serviço", situacao="ACTIVE", limite=1)],
+  ["consultar_pessoas"],
+  [("consultar_pessoas", {"tipo_pessoa": contem("prestador"), "situacao": opc("ACTIVE"), **SEM_TERMO})],
+  [F("numero", len(pes(tipo="Prestador de serviço", situacao="ACTIVE")), "c0:total")],
+  notas="Sem prestador inativo no mundo: com ou sem situacao o total é o mesmo.")
+assert len(pes(tipo="Prestador de serviço")) == len(pes(tipo="Prestador de serviço", situacao="ACTIVE"))
+
+Q("cadastro_pessoas", "No Centro Logístico Rio Verde, quantos motoristas estão cadastrados?",
+  [C("resolver_entidade", tipo="site", termo="Centro Logístico Rio Verde"),
+   C("consultar_pessoas", tipo_pessoa="motorista", site_id=SITE2, limite=1)],
+  ["resolver_entidade", "consultar_pessoas"],
+  [("consultar_pessoas", {"tipo_pessoa": contem("motorista"), "site_id": SITE2})],
+  [F("numero", len(pes(site=2, tipo="Motorista")), "c1:total")])
+
+assert not [p for p in M.pessoas.values() if "terceiriz" in p.tipo_pessoa.lower()]
+Q("cadastro_pessoas", "Quantos terceirizados existem no cadastro?",
+  [C("consultar_pessoas", tipo_pessoa="terceirizado")],
+  ["consultar_pessoas"], [("consultar_pessoas", {"tipo_pessoa": contem("terceiriz")})],
+  [F("texto", "Prestador de serviço", "c0:erro.mensagem", alternativas=["prestador", "prestadores"])],
+  notas="O site não tem o tipo: o erro lista os tipos do site. Vale citar os tipos ou consultar de novo com "
+        "'prestador de serviço' e responder com esse total, dizendo que é o tipo mais próximo.")
+
+Q("cadastro_pessoas", "Quantos visitantes estão cadastrados como pessoa no sistema?",
+  [C("consultar_pessoas", tipo_pessoa="visitante", limite=1)],
+  ["consultar_pessoas"], [("consultar_pessoas", {"tipo_pessoa": contem("visitante"), **SEM_TERMO})],
+  [F("numero", len(pes(tipo="Visitante")), "c0:total")],
+  notas="Distrator de visitas_abertas: a pergunta é sobre o cadastro, não sobre convites.")
+
+n_mor = len(pes(tipo="Morador"))
+Q("cadastro_pessoas", "Me mostra a lista de moradores cadastrados.",
+  [C("consultar_pessoas", tipo_pessoa="morador")],
+  ["consultar_pessoas"], [("consultar_pessoas", {"tipo_pessoa": contem("morador"), **SEM_TERMO})],
+  [F("numero", n_mor, "c0:total"), F("texto", "Heloísa Marcondes", "c0:itens[*].nome")],
+  notas="Lista truncada: precisa dizer que mostra só parte e informar o total real.")
+
+n_ativos = len(pes(tipo="Morador", situacao="ACTIVE"))
+Q("multi_turno", "E inativos, quantos são?",
+  [C("consultar_pessoas", tipo_pessoa="morador", situacao="INACTIVE")],
+  ["consultar_pessoas"],
+  [("consultar_pessoas", {"tipo_pessoa": contem("morador"), "situacao": "INACTIVE"})],
+  [F("numero", len(pes(tipo="Morador", situacao="INACTIVE")), "c0:total")],
+  historico=[H("Me diga o número de moradores ativos registrados.",
+               [C("consultar_pessoas", tipo_pessoa="morador", situacao="ACTIVE", limite=1)],
+               f"Há {n_ativos} moradores ativos no cadastro. Fonte: Cadastro.")])
+
+# ============================== distratores de pessoas ======================
+e = ev(ini=HOJE, local="Portaria Social", sujeito="PERSON")
+Q("distrator_pessoas", "Hoje, a Portaria Social teve quantas pessoas passando por lá?",
+  [C("resolver_entidade", tipo="local", termo="Portaria Social"),
+   C("contar_passagens", local_id=ID["Portaria Social"], **R_HOJE)],
+  ["resolver_entidade", "contar_passagens"],
+  [("contar_passagens", {"local_id": ID["Portaria Social"], **P_HOJE, "tipo_sujeito": opc("PERSON")})],
+  [F("numero", len(e), "c1:resumo.pessoas")],
+  notas="'passaram' é controle de acesso (contar_passagens), não cadastro.")
+
+Q("distrator_pessoas", "Preciso saber o apartamento onde a Heloísa Marcondes reside.",
+  [C("resolver_entidade", tipo="pessoa", termo="Heloísa Marcondes")],
+  ["resolver_entidade|consultar_pessoas"], [],
+  [F("texto", "Bloco A - 102", "c0:itens[0].detalhe", alternativas=["Bloco A 102", "A-102", "A 102"])])
+
+# ============================== roteamento de domínio ======================
+# Casos tirados da auditoria de produção (07/12): câmera/LPR/radar respondidos com ferramentas de
+# controle de acesso, ID de câmera usado como local_id e contagem tirada de lista truncada.
+o = obs(placa="HGF6J71", ini=iso("2026-11-19 00:00"))
+assert len(o) == 2 and not [x for x in M.eventos if x.placa_lida == "HGF6J71"]
+Q("roteamento_dominio", "Mas ela foi coletada pelas câmeras do Intelligence.",
+  [C("observacoes_lpr", placa="HGF6J71", inicio=iso("2026-11-19 15:40"))],
+  ["observacoes_lpr"],
+  [("observacoes_lpr", {"placa": "HGF6J71", "inicio": opc(entre(iso("2026-11-19 00:00"), iso("2026-11-20 00:00"))),
+                        "origem": opc("INTELLIGENCE_LPR")})],
+  [F("numero", len(o), "c0:total")],
+  historico=[H("Nos últimos 7 dias, a placa HGF6J71 teve quantas passagens?",
+               [C("contar_passagens", placa="HGF6J71", inicio=iso("2026-11-19 15:40"))],
+               "Não encontrei passagens da placa HGF6J71 nos últimos 7 dias. Fonte: Logs de acesso, de 19/11 15:40 "
+               "a 26/11 15:40.")],
+  notas="Auditoria 07/12 (perguntas 3-4): o modelo repetiu buscar_passagens; o certo é trocar para observacoes_lpr.")
+
+o = obs(placa="RXJ8W05", ini=SEMANA)
+assert len(o) != len(ev(placa="RXJ8W05", ini=SEMANA))
+Q("roteamento_dominio", "Quantas vezes as câmeras capturaram a placa RXJ8W05 esta semana?",
+  [C("observacoes_lpr", placa="RXJ8W05", **R_SEMANA)],
+  ["observacoes_lpr"], [("observacoes_lpr", {"placa": "RXJ8W05", **P_SEMANA})],
+  [F("numero", len(o), "c0:total")],
+  notas="contar_passagens daria outro número (passagens na cancela, não capturas de câmera).")
+
+ult_cam = max(obs(camera="Câmera LPR Entrada Sul"), key=lambda x: x.t)
+ult_ace = max((x for x in ev(local="Entrada Sul", sujeito="VEHICLE")), key=lambda x: x.t)
+assert hhmm(ult_cam.t) != hhmm(ult_ace.t)
+Q("roteamento_dominio", "Eu quis dizer a câmera LPR da Entrada Sul: qual foi a última placa que ela leu?",
+  [C("resolver_entidade", tipo="camera", termo="câmera LPR da Entrada Sul"),
+   C("observacoes_lpr", camera_id=ID["Câmera LPR Entrada Sul"], limite=1)],
+  ["resolver_entidade", "observacoes_lpr"],
+  [("resolver_entidade", {"tipo": "camera"}), ("observacoes_lpr", {"camera_id": ID["Câmera LPR Entrada Sul"]})],
+  [F("placa", ult_cam.placa, "c1:itens[0].placa"), F("hora", hhmm(ult_cam.t), "c1:itens[0].observado_em")],
+  historico=[H("Qual a placa do último carro que passou na Entrada Sul?",
+               [C("resolver_entidade", tipo="local", termo="Entrada Sul"),
+                C("buscar_passagens", local_id=ID["Entrada Sul"], tipo_sujeito="VEHICLE", limite=1)],
+               f"O último veículo registrado no controle de acesso da Entrada Sul foi a placa {ult_ace.placa_lida}, às "
+               f"{hhmm(ult_ace.t)}. Fonte: Logs de acesso, últimas 24 horas.")],
+  notas="Auditoria 07/12 (perguntas 18-21): o ID da câmera foi parar em local_id. Câmera = camera_id.")
+
+ult_radar = max(obs(camera="Radar Avenida das Quaresmeiras"), key=lambda x: x.t)
+Q("roteamento_dominio", "Qual foi a última placa que o Radar Avenida das Quaresmeiras leu, e a que velocidade?",
+  [C("resolver_entidade", tipo="camera", termo="Radar Avenida das Quaresmeiras"),
+   C("observacoes_lpr", camera_id=ID["Radar Avenida das Quaresmeiras"], limite=1)],
+  ["observacoes_lpr"], [],
+  [F("placa", ult_radar.placa, "c1:itens[0].placa"),
+   F("numero", ult_radar.velocidade, "c1:itens[0].velocidade_kmh")],
+  opcionais=["resolver_entidade"],
+  notas="Só há um radar no site: camera_id ou origem=HEIMDALL_RADAR servem. Não é ultima_passagem.")
+
+n = len(obs(ini=MES, vmin=60))
+assert n > 50
+Q("roteamento_dominio", "Neste mês, quantas leituras do radar tiveram 60 km/h ou mais?",
+  [C("observacoes_lpr", velocidade_min_kmh=60, limite=1, **R_MES)],
+  ["observacoes_lpr"],
+  [("observacoes_lpr", {"velocidade_min_kmh": 60, **P_MES, "origem": opc("HEIMDALL_RADAR")})],
+  [F("numero", n, "c0:total")],
+  notas="Auditoria 07/12 (pergunta 14): contagem tirada de lista truncada. O número certo é o total.")
+
+o = obs(placa="UVD4774", ini=SEMANA, vmin=30)
+assert not ev(placa="UVD4774", ini=SEMANA)
+Q("roteamento_dominio", "Esta semana o radar flagrou o UVD4774 a 30 km/h ou mais quantas vezes?",
+  [C("observacoes_lpr", placa="UVD4774", velocidade_min_kmh=30, **R_SEMANA)],
+  ["observacoes_lpr"],
+  [("observacoes_lpr", {"placa": "UVD4774", "velocidade_min_kmh": 30, **P_SEMANA})],
+  [F("numero", len(o), "c0:total")],
+  notas="Auditoria 07/12 (pergunta 15): o modelo trocou para contar_passagens por placa (0 em todas).")
+
+face = [x for x in ev(ini=HOJE, concedido=True) if x.cred_tipo == "FACE"]
+ultimo_face = max(face, key=lambda x: x.t)
+assert ultimo_face.t == max(ev(ini=HOJE, concedido=True), key=lambda x: x.t).t
+Q("roteamento_dominio", "Hoje já houve alguém liberado pelo reconhecimento facial? Qual o horário mais recente?",
+  [C("buscar_passagens", concedido=True, limite=5, **R_HOJE)],
+  ["buscar_passagens"],
+  [("buscar_passagens", {**P_HOJE, "motivo": AUSENTE, "concedido": opc(True)})],
+  [F("hora", hhmm(ultimo_face.t), "c0:itens[0].ocorrido_em")],
+  notas="Auditoria 07/12 (pergunta 12): o modelo filtrou motivo=FACE_RECOGNITION_FAILED (falha), que é o oposto.")
+
+n = len(ev(ini=HOJE, motivo="FACE_RECOGNITION_FAILED"))
+Q("roteamento_dominio", "Quantas vezes hoje a leitora recusou alguém porque não reconheceu o rosto?",
+  [C("contar_passagens", motivo="FACE_RECOGNITION_FAILED", **R_HOJE)],
+  ["contar_passagens"], [("contar_passagens", {"motivo": "FACE_RECOGNITION_FAILED", **P_HOJE})],
+  [F("numero", n, "c0:total")],
+  notas="Contraponto da anterior: aqui o motivo é exatamente a falha de reconhecimento.")
+
+n = len(obs(camera="Câmera LPR Entrada Norte", ini=HOJE))
+Q("roteamento_dominio", "Hoje, quantas placas a câmera LPR da Entrada Norte capturou?",
+  [C("resolver_entidade", tipo="camera", termo="câmera LPR da Entrada Norte"),
+   C("observacoes_lpr", camera_id=ID["Câmera LPR Entrada Norte"], limite=1, **R_HOJE)],
+  ["resolver_entidade", "observacoes_lpr"],
+  [("resolver_entidade", {"tipo": "camera"}),
+   ("observacoes_lpr", {"camera_id": ID["Câmera LPR Entrada Norte"], **P_HOJE})],
+  [F("numero", n, "c1:total")],
+  notas="Câmera citada pelo nome: resolver tipo='camera' e camera_id; nunca local_id em contar_passagens.")
+
+
 def main() -> None:
     destino = AQUI / "questions.jsonl"
     ids = [q["id"] for q in QUESTOES]

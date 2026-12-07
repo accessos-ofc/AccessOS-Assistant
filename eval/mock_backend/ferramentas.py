@@ -160,7 +160,10 @@ class Backend:
             "alarmes": self._alarmes,
             "resumo_turno": self._resumo_turno,
             "visitas_abertas": self._visitas_abertas,
+            "consultar_pessoas": self._consultar_pessoas,
         }
+        # IDs estáveis dos tipos de pessoa (o mundo só guarda o nome do tipo), para o link_tela.
+        self._tipos_pessoa_id = {n: i for i, n in enumerate(sorted({p.tipo_pessoa for p in self.m.pessoas.values()}), 1)}
 
     # ------------------------------------------------------------ público
     def executar(self, nome: str, argumentos: Union[dict, str, None], usuario: Union[str, dict, Usuario, None] = None,
@@ -813,6 +816,66 @@ class Backend:
                           "data_visita": fmt(c.data_visita), "valido_ate": fmt(c.valido_ate),
                           "janela_diaria": c.janela, "ultimo_acesso": ult})
         return self._envelope("visitas_abertas", "Visitantes", ctx, None, itens, len(sel), "/visitors")
+
+    def _consultar_pessoas(self, args, ctx):
+        sid = ctx.site.id
+        tt = None
+        if "termo" in args:
+            termo = args["termo"]
+            # Só nome: sem letra, com '@' ou com mais de 2 dígitos é recusado (nada de sondar CPF, e-mail ou matrícula).
+            if not re.search(r"[^\W\d_]", termo) or "@" in termo or sum(ch.isdigit() for ch in termo) > 2:
+                raise ErroFerramenta("PARAMETRO_INVALIDO",
+                                     "O termo aceita só o nome da pessoa (sem CPF, e-mail, matrícula ou números).")
+            tt = tokens(termo)
+        tipos = None
+        if "tipo_pessoa" in args:
+            do_site = sorted({p.tipo_pessoa for p in self.m.pessoas.values() if p.site_id == sid})
+            tipos = _casa_tipo_pessoa(args["tipo_pessoa"], do_site)
+            if not tipos:
+                raise ErroFerramenta("ENTIDADE_NAO_ENCONTRADA",
+                                     f"Não há tipo de pessoa '{args['tipo_pessoa'].strip()}' neste site. "
+                                     f"Tipos cadastrados: {', '.join(do_site)}.")
+        self._checa_id(self.m.unidades, args.get("unidade_id"), sid, "Unidade")
+        sel = []
+        for p in self.m.pessoas.values():  # ordem de id, como person/list/page
+            if p.site_id != sid:
+                continue
+            if tt is not None and not casa_tokens(tt, tokens(p.nome)):
+                continue
+            if tipos is not None and p.tipo_pessoa not in tipos:
+                continue
+            if "unidade_id" in args and p.unidade_id != args["unidade_id"]:
+                continue
+            if "situacao" in args and p.situacao != args["situacao"]:
+                continue
+            sel.append(p)
+        lim = args.get("limite", 20)
+        itens = [{"id": p.id, "nome": p.nome, "tipo_pessoa": p.tipo_pessoa,
+                  "unidade": self.m.unidades[p.unidade_id].nome if p.unidade_id else None,
+                  "situacao": p.situacao, "site_id": p.site_id} for p in sel[:lim]]
+        # Link só com filtros que não identificam ninguém: nunca o termo (nome) na URL.
+        q = []
+        if "situacao" in args:
+            q.append(("status", args["situacao"]))
+        q += [("tipo", str(self._tipos_pessoa_id[t])) for t in sorted(tipos or [])]
+        if "unidade_id" in args:
+            q.append(("unidade", str(args["unidade_id"])))
+        link = "/porteiro/pessoas" + ("?" + urlencode(q) if q else "")
+        return self._envelope("consultar_pessoas", "Cadastro", ctx, None, itens, len(sel), link)
+
+
+def _casa_tipo_pessoa(texto: str, tipos_do_site: List[str]) -> List[str]:
+    """Tipos do site que casam com o texto: igual sem acento/caixa; senão, palavra a palavra por prefixo
+    (aceita plural: 'moradores' -> Morador, 'prestadores' -> Prestador de serviço)."""
+    alvo = normalizar(texto).strip()
+    exatos = [t for t in tipos_do_site if normalizar(t) == alvo]
+    if exatos:
+        return exatos
+    tt = tokens(texto)
+    if not tt:
+        return []
+    return [t for t in tipos_do_site
+            if all(any(a.startswith(x) or x.startswith(a) for a in tokens(t)) for x in tt)]
 
 
 def _prioridade(sev: str) -> int:

@@ -1,7 +1,7 @@
 # eval: avaliação de ponta a ponta do AccessOS Assistant
 
 Esta pasta mede se o modelo servido pelo vLLM (base ou base + LoRA) responde
-certo, **sem depender do AccessOS real**. Um backend simulado implementa as 11
+certo, **sem depender do AccessOS real**. Um backend simulado implementa as 12
 ferramentas de `shared/tools.json` sobre um mundo sintético e determinístico.
 Assim, cada pergunta tem uma resposta conhecida (por exemplo: "a placa RVK3B17
 passou 4 vezes pela Entrada Norte esta semana").
@@ -17,7 +17,7 @@ GPU sem instalar nada, porque só faz HTTP para `127.0.0.1:8000`. No modo nativo
 | --- | --- |
 | `mock_backend/` | Backend simulado. `executar(nome, argumentos, usuario)` valida os argumentos contra `shared/tools.json` e devolve o resultado no formato de `shared/tool_results.schema.json`. Também sobe como servidor HTTP em 127.0.0.1. |
 | `mock_backend/mundo.py` | O mundo sintético: 2 sites, 15 locais, 21 dispositivos, 12 câmeras, 300 pessoas, 154 veículos, 31 dias de passagens (~13 mil), ~5 mil leituras LPR/radar, eventos de câmera, ocorrências, alarmes, livro do posto, turno e convites. |
-| `questions.jsonl` | 147 perguntas fixas em PT-BR, com gabarito. **Não edite à mão**: é gerado por `autoria_questoes.py`. |
+| `questions.jsonl` | 171 perguntas fixas em PT-BR, com gabarito (Q001-Q147 da v1; Q148-Q171 da rodada 3: cadastro de pessoas com `consultar_pessoas`, distratores e roteamento câmera × controle de acesso tirado da auditoria de produção). **Não edite à mão**: é gerado por `autoria_questoes.py`. |
 | `autoria_questoes.py` | Fonte das perguntas, escritas uma a uma, mais o oráculo que calcula os gabaritos agregados. |
 | `run_eval.py` | Cliente OpenAI-compatível com o loop do agente, as métricas e os relatórios (`results/<rótulo>.json` e `.md`). `--dry-run` roda sem modelo. |
 | `compare.py` | Compara dois relatórios (ex.: base x lora), com deltas gerais, por categoria e por pergunta. |

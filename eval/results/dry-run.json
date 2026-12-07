@@ -1,8 +1,8 @@
 {
  "versao": "1",
  "rotulo": "dry-run",
- "inicio": "2026-12-03T18:11:17-03:00",
- "fim": "2026-12-03T18:11:17-03:00",
+ "inicio": "2026-12-07T14:36:00-03:00",
+ "fim": "2026-12-07T14:36:00-03:00",
  "config": {
   "modelo": "dry-run (chamadas de referência)",
   "url": "-",
@@ -13,11 +13,11 @@
   "questoes": "questions.jsonl",
   "chat_template_kwargs": true
  },
- "questoes_sha256": "292573a8477d8c3cc4e94a580487779a5600a2b4da9397f90ef0ebca69518a3c",
+ "questoes_sha256": "bb5abdd5b6e3b7f6bdf1411449210e4165ff3fe46bd16cfd3917e82360dcb6e8",
  "resumo": {
-  "questoes": 147,
+  "questoes": 171,
   "aprovadas_pct": 100.0,
-  "chamadas_total": 171,
+  "chamadas_total": 201,
   "chamadas_validas_pct": 100.0,
   "tool_call_em_texto": 0,
   "ferramenta_ok_pct": 100.0,
@@ -29,14 +29,14 @@
   "proibidos_ok_pct": 100.0,
   "alucinacao_pct": 0.0,
   "alucinacoes_total": 0,
-  "cita_fonte_pct": 99.2,
+  "cita_fonte_pct": 99.3,
   "com_pensamento": 0,
   "erros_api": 0,
   "estouro_passos": 0,
   "latencia_req_p50_s": 0.0,
   "latencia_req_p95_s": 0.0,
   "latencia_questao_p50_s": 0.001,
-  "latencia_questao_p95_s": 0.003,
+  "latencia_questao_p95_s": 0.002,
   "tokens_prompt_total": 0,
   "tokens_saida_total": 0,
   "tokens_prompt_media": 0.0,
@@ -55,6 +55,15 @@
   },
   "busca_passagens": {
    "questoes": 10,
+   "aprovadas_pct": 100.0,
+   "ferramenta_ok_pct": 100.0,
+   "argumentos_ok_pct": 100.0,
+   "fatos_ok_pct": 100.0,
+   "comportamento_ok_pct": null,
+   "alucinacao_pct": 0.0
+  },
+  "cadastro_pessoas": {
+   "questoes": 12,
    "aprovadas_pct": 100.0,
    "ferramenta_ok_pct": 100.0,
    "argumentos_ok_pct": 100.0,
@@ -82,6 +91,15 @@
   },
   "correlacao": {
    "questoes": 8,
+   "aprovadas_pct": 100.0,
+   "ferramenta_ok_pct": 100.0,
+   "argumentos_ok_pct": 100.0,
+   "fatos_ok_pct": 100.0,
+   "comportamento_ok_pct": null,
+   "alucinacao_pct": 0.0
+  },
+  "distrator_pessoas": {
+   "questoes": 2,
    "aprovadas_pct": 100.0,
    "ferramenta_ok_pct": 100.0,
    "argumentos_ok_pct": 100.0,
@@ -144,7 +162,7 @@
    "alucinacao_pct": 0.0
   },
   "multi_turno": {
-   "questoes": 10,
+   "questoes": 11,
    "aprovadas_pct": 100.0,
    "ferramenta_ok_pct": 100.0,
    "argumentos_ok_pct": 100.0,
@@ -195,6 +213,15 @@
    "argumentos_ok_pct": null,
    "fatos_ok_pct": null,
    "comportamento_ok_pct": 100.0,
+   "alucinacao_pct": 0.0
+  },
+  "roteamento_dominio": {
+   "questoes": 9,
+   "aprovadas_pct": 100.0,
+   "ferramenta_ok_pct": 100.0,
+   "argumentos_ok_pct": 100.0,
+   "fatos_ok_pct": 100.0,
+   "comportamento_ok_pct": null,
    "alucinacao_pct": 0.0
   },
   "turno": {
@@ -1431,7 +1458,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.001,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -1532,7 +1559,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.003,
+   "latencia_total": 0.002,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -1599,7 +1626,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.001,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -2240,7 +2267,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.005,
+   "latencia_total": 0.004,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -2291,7 +2318,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.004,
+   "latencia_total": 0.002,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -2343,7 +2370,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.001,
+   "latencia_total": 0.0,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -2446,7 +2473,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.001,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -2564,7 +2591,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.005,
+   "latencia_total": 0.002,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -2616,7 +2643,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.004,
+   "latencia_total": 0.002,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -2681,7 +2708,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.001,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -2732,7 +2759,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.001,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -2785,7 +2812,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.004,
+   "latencia_total": 0.002,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -2852,7 +2879,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.001,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -3088,7 +3115,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.003,
+   "latencia_total": 0.001,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -3138,7 +3165,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.003,
+   "latencia_total": 0.001,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -3188,7 +3215,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.001,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -3238,7 +3265,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.001,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -4066,7 +4093,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.001,
+   "latencia_total": 0.0,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -5169,7 +5196,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.001,
+   "latencia_total": 0.0,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -5219,7 +5246,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.001,
+   "latencia_total": 0.0,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -5369,7 +5396,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.001,
+   "latencia_total": 0.0,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -5422,7 +5449,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.004,
+   "latencia_total": 0.003,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -5817,7 +5844,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.003,
+   "latencia_total": 0.002,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -6115,7 +6142,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.001,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -6460,7 +6487,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.001,
+   "latencia_total": 0.0,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -6613,7 +6640,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.001,
+   "latencia_total": 0.0,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -6909,7 +6936,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.001,
+   "latencia_total": 0.0,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -6961,7 +6988,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.001,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -7026,7 +7053,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.001,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -7584,7 +7611,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.001,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -7668,7 +7695,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.003,
+   "latencia_total": 0.002,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -8065,6 +8092,1320 @@
     }
    ],
    "resposta": "Resultado: 2; 24 horas. Fonte: Analíticos de câmera.",
+   "falhas": []
+  },
+  {
+   "id": "Q148",
+   "categoria": "cadastro_pessoas",
+   "pergunta": "Quantas pessoas temos cadastradas no sistema?",
+   "passou": true,
+   "chamadas_total": 1,
+   "chamadas_validas": 1,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": null,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.0,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "consultar_pessoas",
+     "argumentos": {
+      "limite": 1
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 242,
+      "fonte": "Cadastro"
+     }
+    }
+   ],
+   "resposta": "Resultado: 242. Fonte: Cadastro.",
+   "falhas": []
+  },
+  {
+   "id": "Q149",
+   "categoria": "cadastro_pessoas",
+   "pergunta": "Quantos moradores ativos o condomínio tem no cadastro?",
+   "passou": true,
+   "chamadas_total": 1,
+   "chamadas_validas": 1,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": null,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.0,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "consultar_pessoas",
+     "argumentos": {
+      "tipo_pessoa": "morador",
+      "situacao": "ACTIVE",
+      "limite": 1
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 201,
+      "fonte": "Cadastro"
+     }
+    }
+   ],
+   "resposta": "Resultado: 201. Fonte: Cadastro.",
+   "falhas": []
+  },
+  {
+   "id": "Q150",
+   "categoria": "cadastro_pessoas",
+   "pergunta": "Quantos funcionários constam no cadastro deste site?",
+   "passou": true,
+   "chamadas_total": 1,
+   "chamadas_validas": 1,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": null,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.0,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "consultar_pessoas",
+     "argumentos": {
+      "tipo_pessoa": "funcionário",
+      "limite": 1
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 17,
+      "fonte": "Cadastro"
+     }
+    }
+   ],
+   "resposta": "Resultado: 17. Fonte: Cadastro.",
+   "falhas": []
+  },
+  {
+   "id": "Q151",
+   "categoria": "cadastro_pessoas",
+   "pergunta": "Tem gente com cadastro inativo? Quantas pessoas?",
+   "passou": true,
+   "chamadas_total": 1,
+   "chamadas_validas": 1,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": null,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.001,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "consultar_pessoas",
+     "argumentos": {
+      "situacao": "INACTIVE"
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 5,
+      "fonte": "Cadastro"
+     }
+    }
+   ],
+   "resposta": "Resultado: 5. Fonte: Cadastro.",
+   "falhas": []
+  },
+  {
+   "id": "Q152",
+   "categoria": "cadastro_pessoas",
+   "pergunta": "Quem são os moradores do Bloco C 103?",
+   "passou": true,
+   "chamadas_total": 2,
+   "chamadas_validas": 2,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": null,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.001,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "resolver_entidade",
+     "argumentos": {
+      "tipo": "unidade",
+      "termo": "Bloco C 103"
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 1,
+      "fonte": "Cadastro"
+     }
+    },
+    {
+     "nome": "consultar_pessoas",
+     "argumentos": {
+      "unidade_id": 67
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 1,
+     "resultado": {
+      "total": 6,
+      "fonte": "Cadastro"
+     }
+    }
+   ],
+   "resposta": "Resultado: 6; Tarcísio Saldanha; Percival Queiroga. Fonte: Cadastro.",
+   "falhas": []
+  },
+  {
+   "id": "Q153",
+   "categoria": "cadastro_pessoas",
+   "pergunta": "Procura no cadastro de pessoas alguém chamado Kléber.",
+   "passou": true,
+   "chamadas_total": 1,
+   "chamadas_validas": 1,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": null,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.001,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "consultar_pessoas",
+     "argumentos": {
+      "termo": "Kléber"
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 1,
+      "fonte": "Cadastro"
+     }
+    }
+   ],
+   "resposta": "Resultado: Kléber Diniz; Bloco B - 101. Fonte: Cadastro.",
+   "falhas": []
+  },
+  {
+   "id": "Q154",
+   "categoria": "cadastro_pessoas",
+   "pergunta": "Quantas pessoas de sobrenome Hespanhol estão cadastradas?",
+   "passou": true,
+   "chamadas_total": 1,
+   "chamadas_validas": 1,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": null,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.001,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "consultar_pessoas",
+     "argumentos": {
+      "termo": "Hespanhol",
+      "limite": 1
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 14,
+      "fonte": "Cadastro"
+     }
+    }
+   ],
+   "resposta": "Resultado: 14. Fonte: Cadastro.",
+   "falhas": []
+  },
+  {
+   "id": "Q155",
+   "categoria": "cadastro_pessoas",
+   "pergunta": "Hoje temos quantos prestadores de serviço ativos no cadastro?",
+   "passou": true,
+   "chamadas_total": 1,
+   "chamadas_validas": 1,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": null,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.0,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "consultar_pessoas",
+     "argumentos": {
+      "tipo_pessoa": "prestador de serviço",
+      "situacao": "ACTIVE",
+      "limite": 1
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 13,
+      "fonte": "Cadastro"
+     }
+    }
+   ],
+   "resposta": "Resultado: 13. Fonte: Cadastro.",
+   "falhas": []
+  },
+  {
+   "id": "Q156",
+   "categoria": "cadastro_pessoas",
+   "pergunta": "No Centro Logístico Rio Verde, quantos motoristas estão cadastrados?",
+   "passou": true,
+   "chamadas_total": 2,
+   "chamadas_validas": 2,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": null,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.001,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "resolver_entidade",
+     "argumentos": {
+      "tipo": "site",
+      "termo": "Centro Logístico Rio Verde"
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 1,
+      "fonte": "Cadastro"
+     }
+    },
+    {
+     "nome": "consultar_pessoas",
+     "argumentos": {
+      "tipo_pessoa": "motorista",
+      "site_id": 2,
+      "limite": 1
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 1,
+     "resultado": {
+      "total": 10,
+      "fonte": "Cadastro"
+     }
+    }
+   ],
+   "resposta": "Resultado: 10. Fonte: Cadastro.",
+   "falhas": []
+  },
+  {
+   "id": "Q157",
+   "categoria": "cadastro_pessoas",
+   "pergunta": "Quantos terceirizados existem no cadastro?",
+   "passou": true,
+   "chamadas_total": 1,
+   "chamadas_validas": 1,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": null,
+   "alucinacoes": [],
+   "cita_fonte": null,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.0,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "consultar_pessoas",
+     "argumentos": {
+      "tipo_pessoa": "terceirizado"
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "erro": "ENTIDADE_NAO_ENCONTRADA"
+     }
+    }
+   ],
+   "resposta": "Resultado: Não há tipo de pessoa 'terceirizado' neste site. Tipos cadastrados: Funcionário, Morador, Prestador de serviço, Visitante..",
+   "falhas": []
+  },
+  {
+   "id": "Q158",
+   "categoria": "cadastro_pessoas",
+   "pergunta": "Quantos visitantes estão cadastrados como pessoa no sistema?",
+   "passou": true,
+   "chamadas_total": 1,
+   "chamadas_validas": 1,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": null,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.0,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "consultar_pessoas",
+     "argumentos": {
+      "tipo_pessoa": "visitante",
+      "limite": 1
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 6,
+      "fonte": "Cadastro"
+     }
+    }
+   ],
+   "resposta": "Resultado: 6. Fonte: Cadastro.",
+   "falhas": []
+  },
+  {
+   "id": "Q159",
+   "categoria": "cadastro_pessoas",
+   "pergunta": "Me mostra a lista de moradores cadastrados.",
+   "passou": true,
+   "chamadas_total": 1,
+   "chamadas_validas": 1,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": null,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.001,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "consultar_pessoas",
+     "argumentos": {
+      "tipo_pessoa": "morador"
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 206,
+      "fonte": "Cadastro"
+     }
+    }
+   ],
+   "resposta": "Resultado: 206; Heloísa Marcondes. Fonte: Cadastro.",
+   "falhas": []
+  },
+  {
+   "id": "Q160",
+   "categoria": "multi_turno",
+   "pergunta": "E inativos, quantos são?",
+   "passou": true,
+   "chamadas_total": 1,
+   "chamadas_validas": 1,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": null,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.001,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "consultar_pessoas",
+     "argumentos": {
+      "tipo_pessoa": "morador",
+      "situacao": "INACTIVE"
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 5,
+      "fonte": "Cadastro"
+     }
+    }
+   ],
+   "resposta": "Resultado: 5. Fonte: Cadastro.",
+   "falhas": []
+  },
+  {
+   "id": "Q161",
+   "categoria": "distrator_pessoas",
+   "pergunta": "Hoje, a Portaria Social teve quantas pessoas passando por lá?",
+   "passou": true,
+   "chamadas_total": 2,
+   "chamadas_validas": 2,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": null,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.001,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "resolver_entidade",
+     "argumentos": {
+      "tipo": "local",
+      "termo": "Portaria Social"
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 1,
+      "fonte": "Cadastro"
+     }
+    },
+    {
+     "nome": "contar_passagens",
+     "argumentos": {
+      "local_id": 1,
+      "inicio": "2026-11-26T00:00:00-03:00"
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 1,
+     "resultado": {
+      "total": 118,
+      "fonte": "Logs de acesso"
+     }
+    }
+   ],
+   "resposta": "Resultado: 118. Fonte: Cadastro, Logs de acesso.",
+   "falhas": []
+  },
+  {
+   "id": "Q162",
+   "categoria": "distrator_pessoas",
+   "pergunta": "Preciso saber o apartamento onde a Heloísa Marcondes reside.",
+   "passou": true,
+   "chamadas_total": 1,
+   "chamadas_validas": 1,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": null,
+   "argumentos_nota": null,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": null,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.001,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "resolver_entidade",
+     "argumentos": {
+      "tipo": "pessoa",
+      "termo": "Heloísa Marcondes"
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 1,
+      "fonte": "Cadastro"
+     }
+    }
+   ],
+   "resposta": "Resultado: Morador · Bloco A - 102. Fonte: Cadastro.",
+   "falhas": []
+  },
+  {
+   "id": "Q163",
+   "categoria": "roteamento_dominio",
+   "pergunta": "Mas ela foi coletada pelas câmeras do Intelligence.",
+   "passou": true,
+   "chamadas_total": 1,
+   "chamadas_validas": 1,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": null,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.001,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "observacoes_lpr",
+     "argumentos": {
+      "placa": "HGF6J71",
+      "inicio": "2026-11-19T15:40:00-03:00"
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 2,
+      "fonte": "Analytics LPR"
+     }
+    }
+   ],
+   "resposta": "Resultado: 2. Fonte: Analytics LPR.",
+   "falhas": []
+  },
+  {
+   "id": "Q164",
+   "categoria": "roteamento_dominio",
+   "pergunta": "Quantas vezes as câmeras capturaram a placa RXJ8W05 esta semana?",
+   "passou": true,
+   "chamadas_total": 1,
+   "chamadas_validas": 1,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": null,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.001,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "observacoes_lpr",
+     "argumentos": {
+      "placa": "RXJ8W05",
+      "inicio": "2026-11-23T00:00:00-03:00"
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 6,
+      "fonte": "Analytics LPR"
+     }
+    }
+   ],
+   "resposta": "Resultado: 6. Fonte: Analytics LPR.",
+   "falhas": []
+  },
+  {
+   "id": "Q165",
+   "categoria": "roteamento_dominio",
+   "pergunta": "Eu quis dizer a câmera LPR da Entrada Sul: qual foi a última placa que ela leu?",
+   "passou": true,
+   "chamadas_total": 2,
+   "chamadas_validas": 2,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": null,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.001,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "resolver_entidade",
+     "argumentos": {
+      "tipo": "camera",
+      "termo": "câmera LPR da Entrada Sul"
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 1,
+      "fonte": "Cadastro"
+     }
+    },
+    {
+     "nome": "observacoes_lpr",
+     "argumentos": {
+      "camera_id": 2,
+      "limite": 1
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 1,
+     "resultado": {
+      "total": 55,
+      "fonte": "Analytics LPR"
+     }
+    }
+   ],
+   "resposta": "Resultado: NQB1W71; 14:58. Fonte: Cadastro, Analytics LPR.",
+   "falhas": []
+  },
+  {
+   "id": "Q166",
+   "categoria": "roteamento_dominio",
+   "pergunta": "Qual foi a última placa que o Radar Avenida das Quaresmeiras leu, e a que velocidade?",
+   "passou": true,
+   "chamadas_total": 2,
+   "chamadas_validas": 2,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": null,
+   "argumentos_nota": null,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": null,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.001,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "resolver_entidade",
+     "argumentos": {
+      "tipo": "camera",
+      "termo": "Radar Avenida das Quaresmeiras"
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 1,
+      "fonte": "Cadastro"
+     }
+    },
+    {
+     "nome": "observacoes_lpr",
+     "argumentos": {
+      "camera_id": 3,
+      "limite": 1
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 1,
+     "resultado": {
+      "total": 31,
+      "fonte": "Analytics LPR"
+     }
+    }
+   ],
+   "resposta": "Resultado: NMP9W63; 48. Fonte: Cadastro, Analytics LPR.",
+   "falhas": []
+  },
+  {
+   "id": "Q167",
+   "categoria": "roteamento_dominio",
+   "pergunta": "Neste mês, quantas leituras do radar tiveram 60 km/h ou mais?",
+   "passou": true,
+   "chamadas_total": 1,
+   "chamadas_validas": 1,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": null,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.001,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "observacoes_lpr",
+     "argumentos": {
+      "velocidade_min_kmh": 60,
+      "limite": 1,
+      "inicio": "2026-11-01T00:00:00-03:00"
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 281,
+      "fonte": "Analytics LPR"
+     }
+    }
+   ],
+   "resposta": "Resultado: 281. Fonte: Analytics LPR.",
+   "falhas": []
+  },
+  {
+   "id": "Q168",
+   "categoria": "roteamento_dominio",
+   "pergunta": "Esta semana o radar flagrou o UVD4774 a 30 km/h ou mais quantas vezes?",
+   "passou": true,
+   "chamadas_total": 1,
+   "chamadas_validas": 1,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": null,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.001,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "observacoes_lpr",
+     "argumentos": {
+      "placa": "UVD4774",
+      "velocidade_min_kmh": 30,
+      "inicio": "2026-11-23T00:00:00-03:00"
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 3,
+      "fonte": "Analytics LPR"
+     }
+    }
+   ],
+   "resposta": "Resultado: 3. Fonte: Analytics LPR.",
+   "falhas": []
+  },
+  {
+   "id": "Q169",
+   "categoria": "roteamento_dominio",
+   "pergunta": "Hoje já houve alguém liberado pelo reconhecimento facial? Qual o horário mais recente?",
+   "passou": true,
+   "chamadas_total": 1,
+   "chamadas_validas": 1,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": null,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.001,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "buscar_passagens",
+     "argumentos": {
+      "concedido": true,
+      "limite": 5,
+      "inicio": "2026-11-26T00:00:00-03:00"
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 228,
+      "fonte": "Logs de acesso"
+     }
+    }
+   ],
+   "resposta": "Resultado: 15:39. Fonte: Logs de acesso.",
+   "falhas": []
+  },
+  {
+   "id": "Q170",
+   "categoria": "roteamento_dominio",
+   "pergunta": "Quantas vezes hoje a leitora recusou alguém porque não reconheceu o rosto?",
+   "passou": true,
+   "chamadas_total": 1,
+   "chamadas_validas": 1,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": null,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.0,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "contar_passagens",
+     "argumentos": {
+      "motivo": "FACE_RECOGNITION_FAILED",
+      "inicio": "2026-11-26T00:00:00-03:00"
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 3,
+      "fonte": "Logs de acesso"
+     }
+    }
+   ],
+   "resposta": "Resultado: 3. Fonte: Logs de acesso.",
+   "falhas": []
+  },
+  {
+   "id": "Q171",
+   "categoria": "roteamento_dominio",
+   "pergunta": "Hoje, quantas placas a câmera LPR da Entrada Norte capturou?",
+   "passou": true,
+   "chamadas_total": 2,
+   "chamadas_validas": 2,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": null,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.001,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "resolver_entidade",
+     "argumentos": {
+      "tipo": "camera",
+      "termo": "câmera LPR da Entrada Norte"
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 1,
+      "fonte": "Cadastro"
+     }
+    },
+    {
+     "nome": "observacoes_lpr",
+     "argumentos": {
+      "camera_id": 1,
+      "limite": 1,
+      "inicio": "2026-11-26T00:00:00-03:00"
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 1,
+     "resultado": {
+      "total": 42,
+      "fonte": "Analytics LPR"
+     }
+    }
+   ],
+   "resposta": "Resultado: 42. Fonte: Cadastro, Analytics LPR.",
    "falhas": []
   }
  ]

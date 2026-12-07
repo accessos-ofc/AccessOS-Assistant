@@ -1899,20 +1899,27 @@ def envelope(ctx: Ctx, nome: str, fonte: str, periodo, itens: list, total: int |
     return res
 
 
+def _utc_z(valor: str) -> str:
+    """Instante do período em UTC com 'Z' (toISOString do backend): nunca '+hh:mm' na URL."""
+    return datetime.fromisoformat(valor).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
 def _link(base: str):
     def f(per):
         if not per:
             return base
-        return f"{base}?from={per['inicio'].replace('+', '%2B')}&to={per['fim'].replace('+', '%2B')}"
+        return f"{base}?from={_utc_z(per['inicio'])}&to={_utc_z(per['fim'])}"
     return f
 
 
-# Caminhos de tela do PWA (o modelo não precisa repeti-los; aparecem como no backend real).
+# Rotas reais do PWA (AccessOS-pwa/src/router.tsx), como o backend emite (docs/PROTOCOLO_AGENTE.md §4.3).
+# O modelo não precisa repeti-las; trocar o valor não muda o sorteio do gerador.
 LINK_TELA = {
-    "buscar_passagens": _link("/logs-acesso"), "contar_passagens": _link("/logs-acesso"),
-    "observacoes_lpr": _link("/analytics-lpr"), "eventos_camera": _link("/camera-analytics"),
-    "alarmes": _link("/alarm-center"), "ocorrencias": lambda per: "/incidents",
-    "resumo_turno": lambda per: "/shift-book", "visitas_abertas": lambda per: "/visitors",
+    "buscar_passagens": _link("/porteiro/historico"), "contar_passagens": _link("/porteiro/historico"),
+    "observacoes_lpr": _link("/porteiro/video-monitoramento/eventos"),
+    "eventos_camera": _link("/porteiro/video-monitoramento/eventos"),
+    "alarmes": lambda per: "/porteiro/alarmes", "ocorrencias": lambda per: "/porteiro/incidentes",
+    "resumo_turno": lambda per: "/porteiro/livro-de-turnos", "visitas_abertas": lambda per: "/porteiro/visitantes",
 }
 
 
@@ -1933,6 +1940,7 @@ MODULO_DE = {
     "veiculo_por_placa": "o estacionamento", "eventos_camera": "os analíticos de câmera",
     "ocorrencias": "as ocorrências", "alarmes": "a Central de Alarmes",
     "resumo_turno": "o livro do posto", "visitas_abertas": "os visitantes",
+    "consultar_pessoas": "os cadastros",
 }
 MODULO_NOME = {
     "buscar_passagens": "Logs de acesso", "contar_passagens": "Logs de acesso",
@@ -1940,6 +1948,7 @@ MODULO_NOME = {
     "veiculo_por_placa": "Estacionamento", "eventos_camera": "Analíticos de câmera",
     "ocorrencias": "Ocorrências", "alarmes": "Central de Alarmes",
     "resumo_turno": "Livro do posto", "visitas_abertas": "Visitantes",
+    "consultar_pessoas": "Cadastro",
 }
 
 

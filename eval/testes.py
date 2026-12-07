@@ -123,7 +123,8 @@ class TesteMundo(unittest.TestCase):
                   ("observacoes_lpr", {"limite": 50}), ("eventos_camera", {"modo": "resumo", "dias": 31}),
                   ("ocorrencias", {"limite": 50}), ("alarmes", {"modo": "metricas", "janela_dias": 365}),
                   ("resumo_turno", {"limite": 50}), ("visitas_abertas", {"status": "PENDING"}),
-                  ("ultima_passagem", {"placa": "ZZZ9Z99"}), ("veiculo_por_placa", {"placa": "MXL5H33"})]
+                  ("ultima_passagem", {"placa": "ZZZ9Z99"}), ("veiculo_por_placa", {"placa": "MXL5H33"}),
+                  ("consultar_pessoas", {"limite": 50}), ("consultar_pessoas", {"situacao": "INACTIVE"})]
         for nome, args in casos:
             for site in (1, 2):
                 executar(nome, {**args, "site_id": site} if nome != "resolver_entidade" or args["tipo"] != "site"
@@ -141,6 +142,28 @@ class TesteMundo(unittest.TestCase):
         self.assertEqual(executar("buscar_passagens", {"inicio": "2025-01-01T00:00:00-03:00"})["erro"]["codigo"],
                          "PERIODO_MUITO_LONGO")
         self.assertEqual(executar("ultima_passagem", {"pessoa_id": 999999})["erro"]["codigo"], "ENTIDADE_NAO_ENCONTRADA")
+
+    def test_consultar_pessoas(self):
+        m = mundo_padrao()
+        site1 = [p for p in m.pessoas.values() if p.site_id == 1]
+        r = executar("consultar_pessoas", {"limite": 5}, validar_saida=True)
+        self.assertEqual(r["total"], len(site1))  # total real, não o tamanho da página
+        self.assertTrue(r["truncado"])
+        self.assertEqual(set(r["itens"][0]), {"id", "nome", "tipo_pessoa", "unidade", "situacao", "site_id"})
+        r = executar("consultar_pessoas", {"tipo_pessoa": "moradores", "situacao": "ACTIVE"})
+        self.assertEqual(r["total"], sum(1 for p in site1 if p.tipo_pessoa == "Morador" and p.situacao == "ACTIVE"))
+        # Só nome: CPF, e-mail e matrícula são recusados; tipo inexistente lista os tipos do site.
+        for termo in ("123.456.789", "ana@empresa", "MAT-0012"):
+            self.assertEqual(executar("consultar_pessoas", {"termo": termo})["erro"]["codigo"], "PARAMETRO_INVALIDO")
+        e = executar("consultar_pessoas", {"tipo_pessoa": "terceirizado"})["erro"]
+        self.assertEqual(e["codigo"], "ENTIDADE_NAO_ENCONTRADA")
+        self.assertIn("Morador", e["mensagem"])
+        # link_tela: rota real do PWA, caracteres do LINK_PATTERN e nunca o nome procurado.
+        padrao = re.compile(r"^/porteiro/[a-z0-9/-]+(\?[A-Za-z0-9_=&:.+%-]{1,200})?$")
+        for args in ({"termo": "Hespanhol"}, {"tipo_pessoa": "morador", "situacao": "ACTIVE", "unidade_id": 67}):
+            link = executar("consultar_pessoas", args)["link_tela"]
+            self.assertRegex(link, padrao)
+            self.assertNotIn("Hespanhol", link)
 
 
 class TesteQuestoes(unittest.TestCase):
