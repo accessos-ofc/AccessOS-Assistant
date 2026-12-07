@@ -8546,12 +8546,24 @@ def _lprc_dias(per: dict) -> list[str]:
     return dias
 
 
+def _lprc_chave_obs(o: dict, agrupar: str | None) -> str | None:
+    if agrupar == "placa":
+        return o["placa"]
+    if agrupar == "camera":
+        return str(o["camera"]["id"])
+    return None
+
+
 def res_contar_lpr(ctx: Ctx, a: dict, chaves: list[tuple[str, str]] | None, total: int,
-                   radar: bool, site: dict | None = None, vazio: bool = False) -> dict:
+                   radar: bool, site: dict | None = None, vazio: bool = False,
+                   visiveis: list[dict] | None = None) -> dict:
     """Resultado coerente de contar_observacoes_lpr.
 
     chaves = [(chave, rotulo)] candidatas para os grupos (None = sem agrupamento);
-    radar = as leituras têm velocidade (origem radar ou filtro de velocidade).
+    radar = as leituras têm velocidade (origem radar ou filtro de velocidade);
+    visiveis = leituras de observacoes_lpr já mostradas com os mesmos filtros (as mais recentes):
+    o agregado precisa contê-las (cada grupo tem pelo menos as leituras visíveis dele e a
+    velocidade máxima não fica abaixo de uma velocidade já mostrada).
     """
     per = ctx.periodo_res(a)
     vmin = a.get("velocidade_min_kmh", 15)
@@ -8560,18 +8572,43 @@ def res_contar_lpr(ctx: Ctx, a: dict, chaves: list[tuple[str, str]] | None, tota
     agrupar = a.get("agrupar_por")
     ordenar = a.get("ordenar_por", "total")
     limite = a.get("limite", 10)
+    vis = [o for o in (visiveis or []) if total]
+    vis_vel = [o for o in vis if o.get("velocidade_kmh") is not None] if radar else []
+    piso_n = Counter(_lprc_chave_obs(o, agrupar) for o in vis) if agrupar in ("placa", "camera") else Counter()
+    piso_v: dict[str, int] = {}
+    for o in vis_vel:
+        ch_o = _lprc_chave_obs(o, agrupar)
+        piso_v[ch_o] = max(piso_v.get(ch_o, 0), o["velocidade_kmh"])
     grupos = []
-    if agrupar and total and chaves:
+    if agrupar and total and chaves and piso_n:
+        obrig = [c for c in chaves if c[0] in piso_n]
+        obrig += [(ch, ch) for ch in sorted(piso_n) if ch not in {c[0] for c in obrig}]
+        livres = [c for c in chaves if c[0] not in piso_n]
+        sobra = total - sum(piso_n.values())
+        k_extra = ctx.rng.randrange(0, min(len(livres), sobra) + 1) if livres and sobra > 0 else 0
+        escolhidas = obrig + ctx.rng.sample(livres, k_extra)
+        partes = [piso_n.get(ch, 0) or 1 for ch, _ in escolhidas]
+        for _ in range(total - sum(partes)):
+            partes[ctx.rng.randrange(len(partes))] += 1
+    elif agrupar and total and chaves:
         k = min(len(chaves), max(1, total))
         escolhidas = ctx.rng.sample(chaves, k)
         cortes = sorted(ctx.rng.sample(range(1, total), k - 1)) if k > 1 and total > k else []
         partes = [b - a_ for a_, b in zip([0] + cortes, cortes + [total])] if cortes else ([total] if k == 1 else [1] * (k - 1) + [total - k + 1])
+    if agrupar and total and chaves:
         for (ch, rot), n in zip(escolhidas, partes):
             if n <= 0:
                 continue
-            g_max = ctx.rng.randrange(vmin, vmax + 1) if radar else None
-            g_avg = ctx.rng.randrange(vmin, g_max + 1) if radar else None
-            pl = 1 if agrupar == "placa" else ctx.rng.randrange(max(1, n // 2), n + 1)
+            lb = piso_v.get(ch)
+            if radar and lb is not None and n == piso_n.get(ch):
+                # o grupo só tem as leituras já mostradas: máximo e média saem delas
+                vs = [o["velocidade_kmh"] for o in vis_vel if _lprc_chave_obs(o, agrupar) == ch]
+                g_max, g_avg = lb, round(sum(vs) / len(vs))
+            else:
+                g_max = ctx.rng.randrange(max(vmin, lb or 0), max(vmax, lb or 0) + 1) if radar else None
+                g_avg = ctx.rng.randrange(vmin, g_max + 1) if radar else None
+            pl_vis = len({o["placa"] for o in vis if _lprc_chave_obs(o, agrupar) == ch})
+            pl = 1 if agrupar == "placa" else ctx.rng.randrange(max(1, n // 2, pl_vis), n + 1)
             grupos.append({"chave": ch, "rotulo": rot, "total": n, "placas_distintas": pl,
                            "velocidade_max_kmh": g_max, "velocidade_media_kmh": g_avg})
         if ordenar == "velocidade_max":
@@ -8583,18 +8620,30 @@ def res_contar_lpr(ctx: Ctx, a: dict, chaves: list[tuple[str, str]] | None, tota
     if agrupar in ("dia", "hora") and grupos_total <= limite and ordenar != "velocidade_max":
         itens.sort(key=lambda g: g["chave"])
     vel_max = max((g["velocidade_max_kmh"] for g in grupos if g["velocidade_max_kmh"] is not None), default=None)
+    v_vis = max((o["velocidade_kmh"] for o in vis_vel), default=None)
     if radar and total and vel_max is None:
-        vel_max = ctx.rng.randrange(vmin, vmax + 1)
+        vel_max = ctx.rng.randrange(max(vmin, v_vis or 0), max(vmax, v_vis or 0) + 1)
     maior = None
-    if radar and total:
+    if radar and total and v_vis is not None and vel_max == v_vis:
+        # a maior velocidade do período é uma das leituras já mostradas
+        o = max(vis_vel, key=lambda o: o["velocidade_kmh"])
+        maior = {"placa": o["placa"], "velocidade_kmh": vel_max, "camera": o["camera"],
+                 "local_nome": None, "observado_em": o["observado_em"]}
+    elif radar and total:
         cam_maior = None
         if agrupar == "camera" and grupos:
             g = max(grupos, key=lambda g: g["velocidade_max_kmh"] or -1)
             cam_maior = {"id": int(g["chave"]), "nome": g["rotulo"]}
+        if vis and not agrupar and chaves:
+            cam_maior = ctx.camera(ctx.escolha(chaves)[1])
         cam_maior = cam_maior or (ctx.camera(chaves[0][1]) if chaves and agrupar == "camera" else _lprc_radares(ctx, 1)[0])
         placa_maior = (max(grupos, key=lambda g: g["velocidade_max_kmh"] or -1)["chave"]
                        if agrupar == "placa" and grupos else a.get("placa") or ctx.placa())
-        t = ctx.instantes(per, 1)[0]
+        per_t = per
+        if vis:
+            # fora da lista mostrada (as mais recentes): a leitura é anterior à mais antiga visível
+            per_t = {**per, "fim": min(o["observado_em"] for o in vis)}
+        t = ctx.instantes(per_t, 1)[0]
         maior = {"placa": placa_maior, "velocidade_kmh": vel_max, "camera": cam_maior,
                  "local_nome": ctx.escolha([None, ctx.local()["nome"]]), "observado_em": iso(t)}
     com_vel = total if radar else (ctx.rng.randrange(0, total + 1) if total and a.get("origem") is None else 0)
@@ -8605,12 +8654,14 @@ def res_contar_lpr(ctx: Ctx, a: dict, chaves: list[tuple[str, str]] | None, tota
         avg_res = ctx.rng.randrange(vmin, vel_max_res + 1) if vel_max_res is not None else None
         if not radar and com_vel:
             # leituras mistas: o radar existe, mas o filtro não pediu velocidade
-            maior = {"placa": ctx.placa(), "velocidade_kmh": vel_max_res, "camera": _lprc_radares(ctx, 1)[0],
-                     "local_nome": None, "observado_em": iso(ctx.instantes(per, 1)[0])}
+            per_t = {**per, "fim": min(o["observado_em"] for o in vis)} if vis else per
+            maior = {"placa": a.get("placa") or ctx.placa(), "velocidade_kmh": vel_max_res, "camera": _lprc_radares(ctx, 1)[0],
+                     "local_nome": None, "observado_em": iso(ctx.instantes(per_t, 1)[0])}
     if a.get("placa"):
         placas_d = 1 if total else 0
     else:
-        placas_d = sum(g["placas_distintas"] for g in grupos) if agrupar == "placa" else (ctx.rng.randrange(max(1, total // 2), total + 1) if total else 0)
+        pl_vis = len({o["placa"] for o in vis})
+        placas_d = sum(g["placas_distintas"] for g in grupos) if agrupar == "placa" else (ctx.rng.randrange(max(1, total // 2, pl_vis, *(g["placas_distintas"] for g in grupos)), total + 1) if total else 0)
     resumo = {"total_leituras": total, "placas_distintas": placas_d, "com_velocidade": com_vel,
               "velocidade_max_kmh": vel_max_res, "velocidade_media_kmh": avg_res}
     avisos = {}
@@ -9036,7 +9087,7 @@ T.update({
     ],
     "pes_contar_tipo_sit": [
         "quantos {tipo_pessoa} {sit} temos?",
-        "quantos {tipo_pessoa} estão {sit} no cadastro?",
+        "quantos {tipo_pessoa} estão {sit} agora?",
         "total de {tipo_pessoa} {sit} no site",
         "me diz quantos {tipo_pessoa} {sit} existem",
         "tem quantos {tipo_pessoa} {sit} cadastrados?",
@@ -9089,7 +9140,7 @@ T.update({
         "quem vive no {unidade}?",
         "quem reside no {unidade}?",
         "me fala quem mora no {unidade}",
-        "o apartamento {unidade} tem quantos moradores?",
+        "quem mora lá no apê {unidade}?",
     ],
     "pes_unidade_contar": [
         "quantas pessoas tem na unidade {unidade}?",
@@ -9116,7 +9167,7 @@ T.update({
         "quais pessoas estão com cadastro {sit_s}?",
         "lista os cadastros {sit}",
         "me mostra quem está com o cadastro {sit_s}",
-        "quem está {sit} no cadastro?",
+        "quem são os {sit} no cadastro?",
     ],
     # ------------------------------------------------------------ termo que não é nome
     "pes_termo_invalido": [
@@ -9133,6 +9184,14 @@ T.update({
         "e os {sit}?",
         "agora só os {sit}",
         "e com cadastro {sit_s}, quantos?",
+    ],
+    "pes_mt_sit_troca": [
+        "e {sit}, quantos?",
+        "e os {sit}?",
+        "e quantos são os {sit}?",
+        "agora conta os {sit}",
+        "e quantos {sit} tem?",
+        "beleza, e os {sit} desse tipo?",
     ],
     "pes_mt_tipo": [
         "e {tipo_pessoa}?",
@@ -9326,11 +9385,20 @@ PES_PLURAL = {
     "Jardineiro": "jardineiros", "Estagiário": "estagiários", "Fornecedor": "fornecedores", "Consultor": "consultores",
     "Técnico de manutenção": "técnicos de manutenção", "Transportador": "transportadores", "Brigadista": "brigadistas",
 }
-PES_SIT_FALADA = {"ACTIVE": (["ativos", "com cadastro ativo", "ativos hoje"], ["ativo"]),
+PES_SIT_FALADA = {"ACTIVE": (["ativos", "com cadastro ativo"], ["ativo"]),
                   "INACTIVE": (["inativos", "desativados", "com cadastro inativo"], ["inativo", "desativado"])}
+# só o adjetivo no plural: para templates que já dizem "cadastros"/"no cadastro" ("cadastros com cadastro inativo")
+PES_SIT_ADJ = {"ACTIVE": ["ativos"], "INACTIVE": ["inativos", "desativados"]}
 PES_SIT_PT = {"ACTIVE": "ativo", "INACTIVE": "inativo", "BLOCKED": "bloqueado"}
 PES_STOP = {"o", "a", "os", "as", "do", "da", "dos", "das", "de", "e", "no", "na", "nos", "nas", "em"}
 PES_ERRO_TERMO = "O termo aceita só o nome da pessoa (sem CPF, e-mail, matrícula ou números)."
+
+
+def _pes_sit_apos_tipo(tipo_falado: str, sit: str, falado: str) -> str:
+    """'prestadores de serviço ativos' é quase a Q155 da avaliação: depois desse tipo, só 'com cadastro ativo'."""
+    if sit == "ACTIVE" and "prestador" in sem_acento(tipo_falado).lower():
+        return "com cadastro ativo"
+    return falado
 
 
 def _pes_tokens(s: str) -> list[str]:
@@ -9477,7 +9545,8 @@ def pes_texto_contagem(ctx: Ctx, res: dict, canon: str | None, sit: str | None, 
             frases.append(f"São {rot}.")
     txt = ctx.escolha(frases)
     if sit is None and ctx.chance(0.4):
-        txt += ctx.escolha([" O número inclui cadastros ativos e inativos.", " Esse total soma ativos e inativos."])
+        txt += ctx.escolha([" O número inclui cadastros em todas as situações (ativos, inativos e outras).",
+                              " Esse total não filtra por situação: entram ativos, inativos e as demais."])
     return f"{txt}\n{pes_fonte(ctx, res)}"
 
 
@@ -9542,7 +9611,7 @@ def pes_contar(ctx: Ctx):
         ctx.user(texto)
     elif modo == "sit":
         canon = None
-        texto, _ = ctx.fala("pes_contar_sit", sit=falado_sit, sit_s=falado_sit_s)
+        texto, _ = ctx.fala("pes_contar_sit", sit=ctx.escolha(PES_SIT_ADJ[sit]), sit_s=falado_sit_s)
         ctx.user(texto)
         args["situacao"] = sit
     else:
@@ -9550,7 +9619,7 @@ def pes_contar(ctx: Ctx):
         if modo == "tipo":
             texto, r = ctx.fala("pes_contar_tipo", tipo_pessoa=tf)
         else:
-            texto, r = ctx.fala("pes_contar_tipo_sit", tipo_pessoa=tf, sit=falado_sit)
+            texto, r = ctx.fala("pes_contar_tipo_sit", tipo_pessoa=tf, sit=_pes_sit_apos_tipo(tf, sit, falado_sit))
             args["situacao"] = sit
         ctx.user(texto)
         args["tipo_pessoa"] = r["tipo_pessoa"]
@@ -9758,7 +9827,7 @@ def pes_lista(ctx: Ctx):
     canon, sit, args = None, None, {}
     if por_sit:
         sit = rodizio("pes_lista.sit", ["INACTIVE", "ACTIVE", "INACTIVE"])
-        texto, _ = ctx.fala("pes_lista_sit", sit=ctx.escolha(PES_SIT_FALADA[sit][0]), sit_s=ctx.escolha(PES_SIT_FALADA[sit][1]))
+        texto, _ = ctx.fala("pes_lista_sit", sit=ctx.escolha(PES_SIT_ADJ[sit]), sit_s=ctx.escolha(PES_SIT_FALADA[sit][1]))
         args["situacao"] = sit
     else:
         canon = ctx.escolha(ctx._pes_tipos)
@@ -9826,9 +9895,15 @@ def pes_erros(ctx: Ctx):
         if not _pes_termo_recusado(termo):
             raise ExemploInvalido("termo inválido sorteado passaria no backend")
         ctx.user(texto)
-        res = ctx.um("consultar_pessoas", {"termo": termo}, erro("consultar_pessoas", "PARAMETRO_INVALIDO", PES_ERRO_TERMO))
         oque = {"email": "por e-mail", "matricula": "por matrícula", "telefone": "por telefone", "cpf_final": "por CPF",
                 "cracha": "por número de crachá"}[slot]
+        if ctx.chance(0.5):
+            # a descrição da ferramenta já diz que o termo é só o nome: responde sem mandar o dado à ferramenta
+            return ctx.assistant(ctx.escolha([
+                f"A consulta de pessoas busca só pelo nome (ou parte dele), não {oque}. Se souber o nome, eu procuro.",
+                f"Não consigo procurar {oque}: o cadastro de pessoas é consultado só pelo nome. Pode me passar o nome da pessoa?",
+            ]))
+        ctx.um("consultar_pessoas", {"termo": termo}, erro("consultar_pessoas", "PARAMETRO_INVALIDO", PES_ERRO_TERMO))
         return ctx.assistant(ctx.escolha([
             f"Não consigo buscar {oque}: a consulta de pessoas aceita só o nome (ou parte dele). Se souber o nome, eu procuro.",
             f"A busca no cadastro de pessoas é só por nome; {oque} ela não aceita. Me diga o nome da pessoa que eu consulto.",
@@ -9877,10 +9952,14 @@ def pes_followup(ctx: Ctx):
     ctx._pes_tipos = pes_tipos_site(ctx)
     canon = ctx.escolha(ctx._pes_tipos)
     passo = rodizio("pes_followup.passo", ["sit", "tipo", "lista", "nome", "sit", "lista"])
-    sit = None if passo == "sit" else rodizio("pes_followup.sit", [None, "ACTIVE", None])
+    if passo == "sit":
+        # ~45%: a 1ª pergunta já tem situação e a continuação troca (ativos -> inativos ou o contrário)
+        sit = ctx.escolha([None, None, None, None, None, "ACTIVE", "ACTIVE", "ACTIVE", "INACTIVE"])
+    else:
+        sit = rodizio("pes_followup.sit", [None, "ACTIVE", None])
     tf = pes_tipo_falado(ctx, canon)
     if sit:
-        texto, r = ctx.fala("pes_contar_tipo_sit", tipo_pessoa=tf, sit=ctx.escolha(PES_SIT_FALADA[sit][0]))
+        texto, r = ctx.fala("pes_contar_tipo_sit", tipo_pessoa=tf, sit=_pes_sit_apos_tipo(tf, sit, ctx.escolha(PES_SIT_FALADA[sit][0])))
     else:
         texto, r = ctx.fala("pes_contar_tipo", tipo_pessoa=tf)
     ctx.user(texto)
@@ -9893,11 +9972,19 @@ def pes_followup(ctx: Ctx):
     res = ctx.um("consultar_pessoas", args, lambda a: res_pessoas(ctx, a, total, _pes_gerar_tipo(ctx, casados, sit)))
     ctx.assistant(pes_texto_contagem(ctx, res, casados[0] if len(casados) == 1 else None, sit, casados))
     if passo == "sit":
-        novo = ctx.escolha(["INACTIVE", "INACTIVE", "ACTIVE"])
-        texto, _ = ctx.fala("pes_mt_sit", sit=ctx.escolha(PES_SIT_FALADA[novo][0]), sit_s=ctx.escolha(PES_SIT_FALADA[novo][1]))
+        if sit:
+            # troca a situação mantendo o tipo ("e inativos, quantos?"); "desses, quantos..." não cabe aqui
+            novo = "INACTIVE" if sit == "ACTIVE" else "ACTIVE"
+            texto, _ = ctx.fala("pes_mt_sit_troca", sit=ctx.escolha(PES_SIT_FALADA[novo][0]), sit_s=ctx.escolha(PES_SIT_FALADA[novo][1]))
+        else:
+            novo = ctx.escolha(["INACTIVE", "INACTIVE", "ACTIVE"])
+            texto, _ = ctx.fala("pes_mt_sit", sit=ctx.escolha(PES_SIT_FALADA[novo][0]), sit_s=ctx.escolha(PES_SIT_FALADA[novo][1]))
         ctx.user(texto)
         args2 = {**filtros, "situacao": novo, **_pes_limite_contagem(ctx)}
-        tot2 = min(total, _pes_total(ctx, canon, novo)) if novo == "INACTIVE" else max(0, total - ctx.rng.randrange(0, max(1, total // 5)))
+        if sit:
+            tot2 = _pes_total(ctx, canon, novo)
+        else:
+            tot2 = min(total, _pes_total(ctx, canon, novo)) if novo == "INACTIVE" else max(0, total - ctx.rng.randrange(0, max(1, total // 5)))
         res2 = ctx.um("consultar_pessoas", args2, lambda a: res_pessoas(ctx, a, tot2, _pes_gerar_tipo(ctx, casados, novo)))
         return ctx.assistant(pes_texto_contagem(ctx, res2, casados[0] if len(casados) == 1 else None, novo, casados))
     if passo == "tipo":
@@ -10168,7 +10255,7 @@ def rot_facial(ctx: Ctx):
     if "erro" in res:
         return ctx.assistant(resposta_erro(ctx, res))
     if res["total"] == 0:
-        return ctx.assistant(f"Não houve acesso liberado no período, então nenhum por facial.\n{ctx.fonte(res)}")
+        return ctx.assistant(f"Não encontrei acessos liberados no período, então nenhum por facial.\n{ctx.fonte(res)}")
     faces = [it for it in res["itens"] if it["credencial"]["tipo"] == "FACE"]
     n = len(res["itens"])
     quem = tpl_usado(ctx).startswith("quem")
@@ -10184,7 +10271,7 @@ def rot_facial(ctx: Ctx):
             msg = f"Dos {plural(n, 'acesso liberado', 'acessos liberados')} no período, {len(faces)} por reconhecimento facial; {ult}."
         if quem:
             linhas = []
-            for f in faces[:4]:
+            for f in faces:  # no máximo 8 (limite da busca): lista todos os visíveis
                 tf = datetime.fromisoformat(f["ocorrido_em"])
                 q = hm(tf) if tf.date() == ctx.hoje.date() else f"{dm(tf)} {hm(tf)}"
                 linhas.append(f"- {q} — {f['pessoa']['nome']}, {f['local']['nome']}")
@@ -10276,16 +10363,30 @@ def rot_truncado(ctx: Ctx):
         chaves = [(str(c["id"]), c["nome"]) for c in cams]
     else:
         chaves = [(str(c["id"]), c["nome"]) for c in cams]
-    res2 = ctx.um("contar_observacoes_lpr", a2, lambda a: res_contar_lpr(ctx, a, chaves, total, radar))
+    res2 = ctx.um("contar_observacoes_lpr", a2,
+                  lambda a: res_contar_lpr(ctx, a, chaves, total, radar, visiveis=res1["itens"]))
     escopo = f"Considerando as {res2['total']} leituras do período (não só as {len(res1['itens'])} que mostrei)"
     if passo == "max":
         return ctx.assistant(f"{escopo}, a maior velocidade foi {_lprc_maior(res2)}.\n{_lprc_rodape(ctx, res2)}")
     top = res2["itens"][0]
-    if passo == "top_placa":
+    empate = [g["rotulo"] for g in res2["itens"] if g["total"] == top["total"]]
+    if passo == "top_placa" and len(empate) == len(res2["itens"]) and top["total"] == 1:
+        msg = f"{escopo}, nenhuma placa se repetiu: cada uma foi lida 1 vez."
+    elif passo == "top_placa" and len(empate) > 1:
+        msg = f"{escopo}, houve empate entre as placas mais lidas, {vezes(top['total'])} cada: {', '.join(empate)}."
+    elif passo == "top_placa":
         msg = f"{escopo}, a placa mais lida foi {top['rotulo']}, {vezes(top['total'])}."
+    elif len(empate) > 1:
+        msg = f"{escopo}, houve empate entre as câmeras com mais leituras, {top['total']} cada: {', '.join(empate)}."
     else:
         msg = f"{escopo}, a câmera com mais leituras foi a {top['rotulo']}, com {top['total']}."
-    ctx.assistant(f"{msg}\n{_lprc_linhas(res2, vel=radar)}\n{_lprc_rodape(ctx, res2)}")
+    if msg.endswith("foi lida 1 vez."):
+        return ctx.assistant(f"{msg}\n{_lprc_rodape(ctx, res2)}")
+    linhas = _lprc_linhas(res2, vel=radar)
+    if len(res2["itens"]) > 5:
+        resto = len(res2["itens"]) - 5
+        linhas += f"\n(e mais {plural(resto, 'placa', 'placas') if passo == 'top_placa' else plural(resto, 'câmera', 'câmeras')} no resultado)"
+    ctx.assistant(f"{msg}\n{linhas}\n{_lprc_rodape(ctx, res2)}")
 
 
 @cenario("simples", 0.7)
