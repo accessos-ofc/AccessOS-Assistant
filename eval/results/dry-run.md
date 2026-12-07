@@ -1,7 +1,7 @@
 # Avaliação: dry-run
 
 - Modelo: `dry-run (chamadas de referência)` em `-`
-- Data: 2026-12-07T14:36:00-03:00 | perguntas: 171 | max_passos: 6 | paralelo: 1 | temperatura: 0.0
+- Data: 2026-12-07T15:16:15-03:00 | perguntas: 171 | max_passos: 6 | paralelo: 1 | temperatura: 0.0
 - Questões: `questions.jsonl` (sha256 bb5abdd5b6e3)
 
 ## Resumo
@@ -27,7 +27,7 @@
 | Latência por requisição p50 (s) | 0 |
 | Latência por requisição p95 (s) | 0 |
 | Latência por pergunta p50 (s) | 0.001 |
-| Latência por pergunta p95 (s) | 0.002 |
+| Latência por pergunta p95 (s) | 0.003 |
 | Tokens de prompt na 1ª requisição p50 | — |
 | Tokens de prompt por pergunta (média) | 0 |
 | Tokens de saída por pergunta (média) | 0 |
