@@ -589,8 +589,8 @@ Mapeamento de parâmetros e valores padrão: tabela "Mapeamento de parâmetros" 
   `visit` e `siteIds` não saem. `tipo_pessoa` = nomes dos tipos ativos (`person_type_name`);
   `unidade` = rótulo do vínculo `structureLink` (ex.: `Bloco A - 101`) ou `null`. `termo` usa um
   predicado **só de nome** (dobrando acento e caixa), nunca os ramos de e-mail, CPF ou matrícula da
-  busca da tela, e é recusado com `PARAMETRO_INVALIDO` quando não tem letra, tem `@` ou tem mais
-  de 2 dígitos. `tipo_pessoa` é resolvido com leitura simples de `person_type_definitions` do
+  busca da tela, e é recusado com `PARAMETRO_INVALIDO` quando, depois do trim, tem menos de 2
+  caracteres, não tem letra, tem `@` ou tem mais de 2 dígitos. `tipo_pessoa` é resolvido com leitura simples de `person_type_definitions` do
   tenant e site (igual sem acento e caixa; senão por prefixo, aceitando plural); nunca chamar
   `PersonTypesService.findAll`/`getById`, que gravam os tipos padrão. Tipo inexistente →
   `ENTIDADE_NAO_ENCONTRADA` com "Tipos cadastrados: …" do site. `periodo = null`;
@@ -598,20 +598,28 @@ Mapeamento de parâmetros e valores padrão: tabela "Mapeamento de parâmetros" 
 - **`visitas_abertas`:** `ultimo_acesso` só quando o serviço já anexou `latest_access_event`.
   `listOperatorInvites` chama `processValidityForTenant`, que expira convites vencidos; a
   auditoria marca `efeito_colateral: "expira_convites_vencidos"` (`shared/README.md`).
-- **`link_tela`** (rotas reais do `AccessOS-pwa/src/router.tsx`):
-  `buscar_passagens`/`contar_passagens`/`ultima_passagem` por placa → `/porteiro/historico`;
-  `observacoes_lpr`/`eventos_camera` → `/porteiro/video-monitoramento/eventos`;
-  `alarmes` → `/porteiro/alarmes`; `ocorrencias` → `/porteiro/incidentes`, ou
-  `/porteiro/incidentes?incident=<id>` com exatamente um item (lido em `IncidentesPage.tsx:360`);
+- **`link_tela`** (rotas reais do `AccessOS-pwa/src/router.tsx`; montado em
+  `src/module/assistant/assistant-tool-links.ts`, com as chaves de `CHAVES_DO_LINK`):
+  `buscar_passagens`/`contar_passagens` → `/porteiro/historico` com os filtros da consulta;
+  `ultima_passagem` → `/porteiro/historico` só com placa (de `from` = minuto da última passagem
+  até `to` = agora, quando cabe nos 92 dias da tela; sem passagem, só a placa), e `null` por
+  pessoa; `observacoes_lpr`/`eventos_camera` → `/porteiro/video-monitoramento/eventos`;
+  `alarmes` → `/porteiro/alarmes` (filtros só com `minha_fila`); `ocorrencias` →
+  `/porteiro/incidentes` (com `incident=<id>` quando a lista tem exatamente um item);
   `resumo_turno` → `/porteiro/livro-de-turnos`; `visitas_abertas` → `/porteiro/visitantes`;
-  `veiculo_por_placa` → `/porteiro/veiculos?q=<PLACA>` (até a tela de veículos ler `q`, o backend
-  pode seguir com `/porteiro/estacionamento` sem query; nunca preencher o formulário de entrada
-  manual dessa tela); `consultar_pessoas` → `/porteiro/pessoas`; as demais → `null`.
+  `veiculo_por_placa` → `/porteiro/veiculos?q=<PLACA>` (nunca preencher o formulário de entrada
+  manual de `/porteiro/estacionamento`); `consultar_pessoas` → `/porteiro/pessoas`;
+  `resolver_entidade` e os modos `metricas` de `alarmes`/`ocorrencias` → sem filtro ou `null`.
   Isso corrige `/logs-acesso` e afins do treino (`training/dataset/generate.py`, `LINK_TELA`).
-  O modelo não repete o link; trocar o valor não exige retreino. O link pode levar os filtros que
+  O modelo não repete o link; trocar o valor não exige retreino. O link leva os filtros que
   a ferramenta aplicou, pelo contrato abaixo.
 
 #### 4.3.1 Filtros na query de `link_tela` (contrato por tela)
+
+Fonte da verdade: a tabela do cabeçalho de `AccessOS-pwa/src/lib/assistant-deep-link.ts` (o
+que cada tela lê) e `CHAVES_DO_LINK` em `AccessOS-backend/src/module/assistant/
+assistant-tool-links.ts` (o que o backend pode emitir). As duas listas de chaves são iguais;
+quando divergirem deste texto, valem elas.
 
 Regras para todas as telas:
 
@@ -624,25 +632,27 @@ Regras para todas as telas:
   o link inteiro a 512 (`assistant-payloads.ts`). Link fora do padrão some sem erro no PWA.
 - **Nunca nome de pessoa, CPF, e-mail ou termo de busca de pessoa na URL** (o link vai para a
   auditoria e para o histórico do navegador; a tela de pessoas manda a busca em cabeçalho).
-  Placa, IDs (pessoa, local, dispositivo, câmera, unidade, tipo) e instantes podem ir.
-- Repetível só onde a tabela diz; chave de valor único repetida é ignorada pela tela. Chave
+  Placa, IDs (pessoa, local, dispositivo, câmera, alarme) e instantes podem ir.
+- Nenhuma chave é repetível; chave de valor único repetida é ignorada pela tela. Chave
   desconhecida ou valor inválido é ignorado um a um pela tela, sem rejeitar o link.
-- `from`, `to`, `camera`, `tipo` e `incident` mantêm os nomes que o contexto de tela já aceita.
-  `q` e `pessoa` não entram em `ASSISTANT_QUERY_ALLOWLIST`.
+- `from`, `to`, `camera`, `tipo` e `incident` mantêm os nomes que o contexto de tela já aceita
+  (`ASSISTANT_QUERY_ALLOWLIST`). `q`, `pessoa` e as demais chaves não entram nessa lista.
+- Um link com filtros descreve a consulta inteira: os outros filtros da tela voltam ao padrão
+  (em incidentes, só `incident` mantém os filtros atuais).
+- Se a tela não consegue reproduzir o recorte da resposta, o backend emite a rota sem query, em
+  vez de um link que mostraria outro total.
 
-| Tela | Chaves | Origem no backend |
+| Tela | Chaves que a tela lê | O que o backend emite |
 | --- | --- | --- |
-| `/porteiro/historico` | `from`, `to` (ISO `Z`); `placa`; `pessoa` (id); `local` (id); `dispositivo` (id); `resultado` (`liberado`\|`negado`); `sujeito` (`PERSON`\|`VEHICLE`\|`UNKNOWN`); `acessos=1` (mesmo `access_only` da ferramenta) | `consultaDePassagens` (`from`/`to`, `subject_search`, `person_id`, `location_id`, `device_id`, `granted`, `subject_type`). `motivo` não tem filtro na tela e fica fora. Ex.: `/porteiro/historico?from=2026-11-30T03:00:00.000Z&to=2026-12-07T15:05:00.000Z&placa=ABC1D23&acessos=1` |
-| `/porteiro/video-monitoramento/eventos` | `from`, `to` (até 31 dias; mais que isso a tela ignora); `dias` (1\|7\|30); `placa`; `camera` (id); `tipo` (analítico, `facedetection` ou `lpr`\|`radar`\|`intelligence`\|`heimdall_lpr`); `vel_min`, `vel_max` (inteiros); `falso_alarme=1` | `observacoes_lpr` e `eventos_camera` (`camera_id`, `vehicle_kind`, velocidade, `triage_status=FALSE_ALARM`) |
-| `/porteiro/alarmes` | `severidade`; `visao` (`ativos`\|`historico`); `alarme` (uuid) | a tela só mostra a fila do operador: filtros só para resultado `minha_fila=true`; senão, link sem query |
-| `/porteiro/incidentes` | `incident` (id); `status`; `minhas=1` | `ocorrencias` `lista` |
-| `/porteiro/livro-de-turnos` | `aba` (`livro`\|`pendencias`\|`turnos`); `periodo` (`today`\|`24h`\|`7d`); `tipo` (`MANUAL`\|`AUTO_EVENT`); `categoria` | `resumo_turno` |
-| `/porteiro/visitantes` | `aba` (`ativos`\|`pendentes`\|`terceirizados`) | `visitas_abertas` (`status=PENDING` → `pendentes`; `tipo=SERVICE_PROVIDER` → `terceirizados`) |
-| `/porteiro/veiculos` | `q` (placa normalizada; só placa) | `veiculo_por_placa` |
-| `/porteiro/pessoas` | `status` (`ACTIVE`\|`INACTIVE`); `tipo` (id de `person_type_definitions`, **repetível**); `unidade` (id da unidade) | `consultar_pessoas` (`situacao`, tipos resolvidos de `tipo_pessoa`, `unidade_id`). `termo` **nunca** vai para o link. Ex.: `/porteiro/pessoas?status=ACTIVE&tipo=3&unidade=67` |
-
-Enquanto uma tela não lê a query, o link com filtros abre a tela sem filtro (o PWA ignora o que
-não entende); o texto da resposta continua sendo a fonte da verdade.
+| `/porteiro/historico` | `from` + `to` (ISO `Z`, juntos, até 92 dias); `placa`; `pessoa` (id); `local` (id de local, nunca de câmera); `dispositivo` (id); `resultado` (`liberado`\|`negado`); `sujeito` (`PERSON`\|`VEHICLE`\|`UNKNOWN`); `acessos=1` | `linkHistorico` a partir de `consultaDePassagens` (`from`/`to`, `subject_search`, `person_id`, `location_id`, `device_id`, `granted`, `subject_type`, `access_only`). `motivo` e `unidade` não têm filtro na tela e ficam fora. Ex.: `/porteiro/historico?from=2026-11-30T15:05:00.000Z&to=2026-12-07T15:05:00.000Z&placa=ABC1D23&acessos=1` |
+| `/porteiro/video-monitoramento/eventos` | `from` + `to` (até 31 dias); `dias` (1\|7\|30, ignorado com `from`+`to`); `camera` (id de câmera); `tipo` (analítico, `facedetection`, `lpr`\|`radar`\|`intelligence`\|`heimdall_lpr`); `placa`; `vel_min`, `vel_max` (inteiros, `vel_min <= vel_max`); `falso_alarme=1` | `observacoes_lpr` (janela, `camera_id`, origem → `tipo`, `apenas_cadastrados` → `tipo=intelligence`, placa, velocidade) e `eventos_camera` (lista: janela, `camera_id`, `tipo`, `status_triagem=FALSE_ALARM`; resumo: `dias` e `camera`) |
+| `/porteiro/alarmes` | `alarme` (uuid); `visao` (`ativos`\|`historico`); `severidade` (só na aba Ativos) | a tela só mostra a fila do operador: filtros só quando a consulta foi `minha_fila=true` (status → `visao`, `alarme` com exatamente um item); senão, e no modo `metricas`, `/porteiro/alarmes` sem query |
+| `/porteiro/incidentes` | `incident` (id); `status`; `minhas=1` | `ocorrencias` `lista` (`incident` quando o total é 1); modo `metricas` sem query |
+| `/porteiro/livro-de-turnos` | `aba` (`livro`\|`pendencias`\|`turnos`); `periodo` (`today`\|`24h`\|`7d`); `tipo` (`MANUAL`\|`AUTO_EVENT`); `categoria` | `resumo_turno`: `aba=livro`, `periodo` quando a janela termina agora e equivale a hoje, 24 h ou 7 dias, e `categoria`; `tipo` nunca é emitido |
+| `/porteiro/visitantes` | `aba` (`ativos`\|`pendentes`\|`terceirizados`\|`recorrentes`) | `visitas_abertas`: `status=PENDING` → `pendentes`; `tipo=SERVICE_PROVIDER` → `terceirizados`; senão `ativos`. `recorrentes` nunca é emitido |
+| `/porteiro/estacionamento` | `estadias` (`abertas`\|`encerradas`; nunca placa) | nenhuma ferramenta aponta para esta tela hoje |
+| `/porteiro/veiculos` | `q` (só placa normalizada) | `veiculo_por_placa` |
+| `/porteiro/pessoas` | `status` (`ACTIVE`\|`INACTIVE`) e nada mais | `consultar_pessoas`: `status` = `situacao` quando não há `tipo_pessoa` nem `unidade_id`; com tipo ou unidade, `/porteiro/pessoas` sem query (a tela ainda não filtra por eles, §4.4 item 8). `termo` **nunca** vai para o link. Ex.: `/porteiro/pessoas?status=ACTIVE` |
 
 ### 4.4 Lacunas (trabalho novo no backend)
 
@@ -665,18 +675,21 @@ não entende); o texto da resposta continua sendo a fonte da verdade.
 6. **`ocorrencias.minhas`:** `tools.json` fala em "participante", mas o controller resolve `mine`
    como `assigned_user_uuid` (`incidents.controller.ts:390-393`). O assistente segue o
    controller, para ficar igual à fila "Meus" do PWA.
-7. **Filtros na tela:** hoje só `IncidentesPage` (`incident`) e `CameraAnalyticsEventsPage`
-   (`tipo=facedetection`) leem a URL. Cada tela de §4.3.1 precisa de um leitor no PWA (parser
-   comum e reaplicação a cada `location.key`, como `IncidentesPage.tsx:359-385`) para o link com
-   filtros mostrar o mesmo recorte da resposta. Diferenças que ficam: a tela filtra por minuto no
-   fuso local; o histórico só iguala o total do assistente com `acessos=1`.
+7. **Filtros na tela:** todas as telas de §4.3.1 leem a URL (parsers comuns em
+   `AccessOS-pwa/src/lib/assistant-deep-link.ts`, reaplicados a cada navegação pelo hook
+   `useAssistantDeepLink`). Diferenças
+   que ficam: a tela filtra por minuto no fuso local (início arredondado para baixo, fim para
+   cima); o histórico só iguala o total do assistente com `acessos=1`; em eventos de câmera,
+   `dias` é por dia de calendário local (para janela móvel, `from` + `to`).
 8. **`consultar_pessoas`:** `PersonPageFilter` (`person/person-page.sql.ts`) ganha três filtros
    opcionais que o controller não usa (a tela não muda): `nameOnly` (só o nome, com
    `foldPortuguese` de `person-search.sql.ts`), `personTypeIds` (EXISTS em
    `person_type_assignments` ativas, ou o legado `persons.person_type_id`) e `apartmentId`
    (EXISTS em `person_module_links` com `module_key='structureLink'`,
-   `target_type='condominium_apartment'`). Para a tela reproduzir o total do assistente com
-   `tipo`/`unidade`, `list/page` precisa aceitar esses dois como query.
+   `target_type='condominium_apartment'`). Por isso o link de pessoas leva só `status`: para a
+   tela reproduzir o total do assistente com tipo ou unidade, `person/list/page` precisa primeiro
+   aceitar `personTypeIds`/`apartmentId` como query, e o parser de pessoas do PWA (hoje só
+   `status`) e `CHAVES_DO_LINK` do backend ganham `tipo` (id) e `unidade` (id) juntos.
 
 ## 5. Erros
 

@@ -54,15 +54,18 @@ então o `total` bate com a tela. Regras do contrato:
 
 - `termo` é **só nome**: o backend usa um predicado próprio, só sobre o nome
   (sem os ramos de e-mail, CPF e matrícula da busca da tela) e recusa com
-  `PARAMETRO_INVALIDO` termo sem letra, com `@` ou com mais de 2 dígitos;
+  `PARAMETRO_INVALIDO` termo com menos de 2 caracteres (depois do trim), sem
+  letra, com `@` ou com mais de 2 dígitos;
 - `tipo_pessoa` é comparado sem acento e sem caixa com os tipos do site
   (`person_type_definitions`); tipo desconhecido devolve
   `ENTIDADE_NAO_ENCONTRADA` com a lista dos tipos do site;
 - `unidade_id` vem de `resolver_entidade(tipo='unidade')`;
 - itens = `{id, nome, tipo_pessoa, unidade, situacao, site_id}` e nada mais:
   nunca CPF, e-mail, telefone, documento ou foto;
-- `link_tela` = `/porteiro/pessoas` com, no máximo, `status`, `tipo` (id,
-  repetível) e `unidade` (id). Nome de pessoa nunca vai para a URL.
+- `link_tela` = `/porteiro/pessoas?status=ACTIVE|INACTIVE` (só `status`, que
+  é o único filtro que a tela lê da URL); com `tipo_pessoa` ou `unidade_id`,
+  `/porteiro/pessoas` sem query, para a tela não mostrar outro total. `termo`
+  e nome de pessoa nunca vão para a URL (`docs/PROTOCOLO_AGENTE.md` §4.3.1).
 
 Nenhuma outra ferramenta extra foi criada: lista de bloqueio por placa cabe
 em `veiculo_por_placa`, e passagens negadas por bloqueio cabem em

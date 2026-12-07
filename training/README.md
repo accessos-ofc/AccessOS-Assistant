@@ -104,7 +104,7 @@ python3 training/dataset/validate.py training/data/train.jsonl training/data/val
 
 - `--valid 0.1` define a fração de validação.
 - `--sem-tools` omite a lista `tools` de cada linha. Cada linha leva ~30 KB por
-  causa das ferramentas, o que dá ~110 MB para 4.000 exemplos. Sem as
+  causa das ferramentas (~26 KB só de `tools`), o que dá ~120 MB para 4.000 exemplos. Sem as
   ferramentas, o `train.py` injeta `shared/tools.json`.
 - A mesma semente e o mesmo contrato geram arquivos idênticos byte a byte; isso
   foi conferido entre Python 3.11 e 3.13. O hash do contrato fica em
@@ -132,7 +132,7 @@ Formato de cada linha: `{"tools": [...], "messages": [...], "meta": {...}}`.
 
 | Categoria | Exemplos |
 | --- | --- |
-| simples | uma ferramenta por pergunta; todas as 11 ferramentas e seus modos (`lista`/`resumo`/`metricas`); filtros por severidade, status (alarmes, ocorrências, triagem de câmera), origem, `apenas_cadastrados`, `velocidade_max_kmh`, motivo, unidade, `tipo_sujeito`, `agrupar_por=dispositivo`; "os N mais recentes" (`limite` + `truncado=true`) em todas as ferramentas de lista; situação do cadastro (ativo/bloqueado/inativo); `resolver_entidade` de unidade e de veículo (placa parcial) |
+| simples | uma ferramenta por pergunta; as 11 ferramentas anteriores a `consultar_pessoas` e seus modos (`lista`/`resumo`/`metricas`) — `consultar_pessoas`, a 12ª, vai na lista `tools` de cada linha, mas ainda não tem cenários próprios no gerador (só no `eval/`); filtros por severidade, status (alarmes, ocorrências, triagem de câmera), origem, `apenas_cadastrados`, `velocidade_max_kmh`, motivo, unidade, `tipo_sujeito`, `agrupar_por=dispositivo`; "os N mais recentes" (`limite` + `truncado=true`) em todas as ferramentas de lista; situação do cadastro (ativo/bloqueado/inativo); `resolver_entidade` de unidade e de veículo (placa parcial) |
 | cadeia | `resolver_entidade` → `contar_passagens`/`ultima_passagem`/`buscar_passagens`; local/dispositivo/câmera/site resolvidos antes; placa × acesso (`observacoes_lpr` + `buscar_passagens`, em paralelo ou em sequência); `veiculo_por_placa` + `ultima_passagem`; ocorrência → alarmes + eventos de câmera em ±15 min; **outro site**: `resolver_entidade(site)` e a ferramenta final com `site_id` (passagens, última passagem, LPR, veículo, câmera, alarmes, ocorrências, livro, visitas), às vezes com `resolver_entidade(pessoa/local/camera, site_id)` dentro do outro site |
 | multi_turno | conversas de 2 a 4 turnos em que cada continuação muda uma coisa e herda o resto (entidade já resolvida, período, local, filtros): lista→contagem→última passagem ("e quando ela passou por último?", "e a última entrada liberada?" com `apenas_concedidas`), novo local ("desse total, quantas na Garagem?" → `resolver_entidade` + `local_id`), novo período ("hoje"/"ontem" na continuação substituem o período anterior, inclusive o padrão de 24 h), concedido/negado, motivo, `tipo_sujeito`, `agrupar_por` ("agrupa por motivo" mantém `concedido=false`), placa → cadastro/LPR; alarmes, câmeras, ocorrências, livro, LPR e visitas com troca de período, de filtro ou "no geral" (sem filtro); em alarmes e câmeras, filtro de outra dimensão restringe o anterior ("os da Bravas" → "e só os encerrados?" mantém `origem` e soma `status`); depois de uma lista completa, "desse total, quantas na Garagem?" e "agrupa por motivo" batem com os itens já mostrados; detalhe que já veio no resultado anterior respondido sem nova chamada (convidados que já entraram, tempo médio de resolução, cadastro do veículo); "e no outro site?" com `site_id`. Os números das continuações são coerentes com os turnos anteriores |
 | ambiguidade | duas a quatro pessoas com o mesmo prenome ou o mesmo nome completo: o modelo pede esclarecimento com o `detalhe`; em 65% dos casos o usuário escolhe e a consulta segue. Também cobre local ambíguo, entidade não encontrada, pergunta sobre "a placa"/"o carro" sem dizer qual (pergunta a placa, sem consultar) e referência ambígua ao histórico (duas ou mais pessoas/placas no turno anterior: pergunta qual e, escolhida, consulta com o id/placa já conhecido) |
@@ -293,11 +293,11 @@ sobre a base FP8. Use sempre um diretório novo por versão (`v1`, `v2`...).
 
 | Item | Estimativa | Base da estimativa |
 | --- | --- | --- |
-| Prefixo fixo (system + 11 ferramentas) | ~7-10 mil tokens | `tools.json` tem 29,6 KB e o prompt 3,5 KB; o modo `tokens` mede |
+| Prefixo fixo (system + 12 ferramentas) | ~8-12 mil tokens | `tools.json` tem 33,9 KB (12 ferramentas; ~26 KB em JSON compacto) e o prompt 4,4 KB; o valor real vem do modo `tokens` (`training/run_train.sh tokens`) |
 | Conversa (sem o prefixo) | média ~1,7 mil caracteres, máx. ~8,5 mil | `stats.json` de 4.000 exemplos |
-| Tokens por exemplo | ~8-12 mil | soma acima; exemplos acima de 12.288 são descartados (conferir `descartados_por_tamanho`) |
+| Tokens por exemplo | ~9-13 mil | soma acima; com o prefixo maior a folga até 12.288 encolhe, e exemplos acima disso são descartados (conferir `descartados_por_tamanho`) |
 | VRAM de treino (1 L4, LoRA BF16) | ~20-23 GB | a Unsloth informa ~22 GB para o 9B; a L4 tem 23.034 MiB, então a folga é pequena |
-| Tokens por época | ~35-45 milhões | 3.600 exemplos × ~10 mil tokens |
+| Tokens por época | ~38-47 milhões | 3.600 exemplos × ~11 mil tokens |
 | Tempo por época numa L4 | ~10-25 h | depende de tokens/s medido no smoke; `relatorio.json` traz `horas_por_epoca_estimadas` |
 | Treino completo (2 épocas) | ~1-2 dias | |
 | Adaptador | ~50-100 MB por checkpoint | só LoRA r=16; o otimizador fica no checkpoint, não no `adapter/` |
