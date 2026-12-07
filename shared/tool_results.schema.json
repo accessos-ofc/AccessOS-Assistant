@@ -15,6 +15,7 @@
     { "$ref": "#/$defs/resultado_alarmes" },
     { "$ref": "#/$defs/resultado_resumo_turno" },
     { "$ref": "#/$defs/resultado_visitas_abertas" },
+    { "$ref": "#/$defs/resultado_consultar_pessoas" },
     { "$ref": "#/$defs/erro" }
   ],
   "$defs": {
@@ -162,7 +163,7 @@
         "total": { "type": "integer", "minimum": 0, "description": "Total real de registros que casam com o filtro, mesmo quando itens foi cortado." },
         "itens": { "type": "array", "maxItems": 50 },
         "truncado": { "type": "boolean", "description": "true quando total > quantidade de itens devolvidos." },
-        "link_tela": { "type": ["string", "null"], "description": "Caminho relativo da tela do PWA já filtrada (ex.: /logs-acesso?from=...). O PWA monta o link; o modelo não precisa repetir." },
+        "link_tela": { "type": ["string", "null"], "description": "Caminho relativo de uma tela /porteiro/ do PWA, com filtros opcionais na query (ex.: /porteiro/historico?from=2026-11-30T03:00:00.000Z&to=2026-12-07T15:05:00.000Z&placa=ABC1D23). Instantes em UTC 'Z', só caracteres [A-Za-z0-9_=&:.+%-], query de até 200 caracteres e nunca nome de pessoa. O PWA mostra o link; o modelo não precisa repetir." },
         "avisos": {
           "type": "array",
           "maxItems": 5,
@@ -683,6 +684,34 @@
               }
             },
             "required": ["convite_id", "convidado_nome", "tipo", "status", "anfitriao", "unidade", "data_visita", "valido_ate", "janela_diaria", "ultimo_acesso"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+
+    "resultado_consultar_pessoas": {
+      "allOf": [{ "$ref": "#/$defs/envelope" }],
+      "properties": {
+        "ferramenta": { "const": "consultar_pessoas" },
+        "fonte": { "const": "Cadastro" },
+        "periodo": { "type": "null" },
+        "itens": {
+          "type": "array",
+          "maxItems": 50,
+          "description": "Pessoas do filtro, no máximo 'limite'. total é a contagem real do cadastro; truncado = total > itens.length. Nunca traz CPF, e-mail, telefone, documento ou foto.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "integer", "minimum": 1 },
+              "nome": { "type": "string" },
+              "tipo_pessoa": { "type": ["string", "null"], "description": "Nomes dos tipos ativos da pessoa no tenant (ex.: Morador, Funcionário, Visitante)." },
+              "unidade": { "type": ["string", "null"], "description": "Rótulo da unidade vinculada, ex.: Bloco A - 101." },
+              "situacao": { "type": "string", "description": "Status do cadastro: ACTIVE, INACTIVE ou outro valor do sistema (ex.: BLOCKED)." },
+              "site_id": { "type": "integer", "minimum": 1 }
+            },
+            "required": ["id", "nome", "tipo_pessoa", "unidade", "situacao", "site_id"],
             "additionalProperties": false
           }
         }

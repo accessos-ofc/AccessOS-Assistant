@@ -29,6 +29,7 @@ novo. O modelo aprende exatamente estes nomes, descrições e campos.
 | `alarmes` | `GET alarm-center` (`ListAlarmsDto`) e `GET alarm-center/metrics` | `minha_fila=true` vira `audience=MY_QUEUE` |
 | `resumo_turno` | `GET operator-shifts/current`, `GET shift-book/entries`, `GET shift-book/pending-items?status=OPEN` | Sem turno aberto, período padrão é 12 h |
 | `visitas_abertas` | `GET operator/visitor-invites/active` (e `?status=PENDING`) | Ferramenta extra, justificada abaixo |
+| `consultar_pessoas` | `GET person/list/page` (`PersonService.findSummariesPage`), com filtros novos só de nome, tipo de pessoa e unidade | Ferramenta extra (rodada 3), justificada abaixo; acrescentada no fim da lista |
 
 ### Por que `visitas_abertas`
 
@@ -43,7 +44,27 @@ de acesso do site. Atenção: `listOperatorInvites` chama
 `processValidityForTenant`, que expira convites vencidos; é o mesmo efeito de
 abrir a tela no PWA, mas o adaptador deve registrar isso na auditoria.
 
-Nenhuma segunda ferramenta extra foi criada: lista de bloqueio por placa cabe
+### Por que `consultar_pessoas`
+
+"Quantas pessoas temos cadastradas?" e "quantos moradores ativos?" chegaram
+em produção sem ferramenta que respondesse. `resolver_entidade(tipo='pessoa')`
+só resolve IDs (`person/search` tem `LIMIT 6`, sem total real e sem unidade).
+`consultar_pessoas` usa a mesma consulta paginada da tela `/porteiro/pessoas`,
+então o `total` bate com a tela. Regras do contrato:
+
+- `termo` é **só nome**: o backend usa um predicado próprio, só sobre o nome
+  (sem os ramos de e-mail, CPF e matrícula da busca da tela) e recusa com
+  `PARAMETRO_INVALIDO` termo sem letra, com `@` ou com mais de 2 dígitos;
+- `tipo_pessoa` é comparado sem acento e sem caixa com os tipos do site
+  (`person_type_definitions`); tipo desconhecido devolve
+  `ENTIDADE_NAO_ENCONTRADA` com a lista dos tipos do site;
+- `unidade_id` vem de `resolver_entidade(tipo='unidade')`;
+- itens = `{id, nome, tipo_pessoa, unidade, situacao, site_id}` e nada mais:
+  nunca CPF, e-mail, telefone, documento ou foto;
+- `link_tela` = `/porteiro/pessoas` com, no máximo, `status`, `tipo` (id,
+  repetível) e `unidade` (id). Nome de pessoa nunca vai para a URL.
+
+Nenhuma outra ferramenta extra foi criada: lista de bloqueio por placa cabe
 em `veiculo_por_placa`, e passagens negadas por bloqueio cabem em
 `buscar_passagens` com `motivo`.
 
@@ -69,6 +90,7 @@ Os parâmetros são em português para o modelo; o adaptador do backend traduz.
 | `janela_dias` | `window_days` |
 | `categoria` (livro) | `category` |
 | `tipo` / `status` (visitas) | `kind` / `status` |
+| `termo` / `tipo_pessoa` / `unidade_id` / `situacao` (pessoas) | busca só por nome / ids de `person_type_definitions` / vínculo `structureLink` com a unidade / `status` |
 | `limite` | `limit` (o adaptador nunca pede mais de 50) |
 | `site_id` | omitido pelo modelo → site ativo da sessão; o backend sempre reaplica o escopo de permissão (`permissionSiteId`) |
 
@@ -94,9 +116,11 @@ texto livre por fabricante; a descrição lista os códigos de
     sem nenhum dos dois, últimas 24 h;
   - `veiculo_por_placa`: o cadastro é atual; com `incluir_alertas` (padrão),
     `periodo` é a janela de 24 h dos alertas de bloqueio (`padrao_aplicado=true`);
-  - `visitas_abertas` e `ultima_passagem`: sem período (`periodo=null`).
-- `link_tela` (opcional) é o caminho da tela do PWA já filtrada; o modelo não
-  precisa repeti-lo.
+  - `visitas_abertas`, `ultima_passagem` e `consultar_pessoas`: sem período
+    (`periodo=null`).
+- `link_tela` (opcional) é o caminho de uma tela `/porteiro/...` do PWA, com
+  filtros na query quando a tela sabe lê-los (contrato por tela em
+  `docs/PROTOCOLO_AGENTE.md` §4.3); o modelo não precisa repeti-lo.
 - Datas/horas saem no fuso do site (`-03:00`), para o modelo não fazer conta de
   fuso.
 - Credenciais seguem a máscara da controladora (`********1234`); CPF só aparece

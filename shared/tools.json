@@ -3,7 +3,7 @@
     "type": "function",
     "function": {
       "name": "resolver_entidade",
-      "description": "Converte um nome ou texto citado pelo usuário (pessoa, veículo, unidade, local, dispositivo, câmera ou site) em candidatos com ID. USE antes de qualquer ferramenta que precise de pessoa_id, local_id, dispositivo_id, camera_id ou site_id quando o usuário citou só o nome (ex.: 'a Marina', 'portaria social', 'câmera da garagem', 'bloco B 204'). Se voltar mais de um candidato (ambiguo=true), pergunte ao usuário qual é antes de seguir. NÃO USE quando o usuário já deu uma placa completa (as ferramentas aceitam 'placa' direto) nem para responder perguntas sobre eventos: esta ferramenta só identifica cadastros.",
+      "description": "Converte um nome ou texto citado pelo usuário (pessoa, veículo, unidade, local, dispositivo, câmera ou site) em candidatos com ID. USE antes de qualquer ferramenta que precise de pessoa_id, local_id, dispositivo_id, camera_id, unidade_id ou site_id quando o usuário citou só o nome (ex.: 'a Marina', 'portaria social', 'câmera da garagem', 'bloco B 204'), e para 'qual a unidade da X'. Se voltar mais de um candidato (ambiguo=true), pergunte ao usuário qual é antes de seguir. Cada ID só vale no parâmetro do seu tipo: tipo='camera' devolve camera_id (para observacoes_lpr e eventos_camera), nunca local_id nem dispositivo_id; se o usuário diz que o nome é de uma câmera, use tipo='camera'. NÃO USE quando o usuário já deu uma placa completa (as ferramentas aceitam 'placa' direto), para contar ou listar pessoas cadastradas (use consultar_pessoas) nem para responder perguntas sobre eventos: esta ferramenta só identifica cadastros.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -44,7 +44,7 @@
     "type": "function",
     "function": {
       "name": "buscar_passagens",
-      "description": "Lista eventos de acesso (passagens) em leitoras, catracas, portões e cancelas, com decisão (concedido/negado), motivo, local, dispositivo e pessoa ou veículo. Fonte: Logs de acesso. USE para 'quem passou na portaria hoje', 'acessos negados do bloco A ontem', 'por onde a pessoa X passou', 'passagens da placa ABC1D23 nesta semana'. Devolve no máximo 50 itens, mais recentes primeiro, e o total real do filtro. NÃO USE para contar (use contar_passagens), para só a última passagem (use ultima_passagem), nem para leituras de câmera LPR sem decisão de acesso (use observacoes_lpr).",
+      "description": "Lista eventos de controle de acesso (passagens) em leitoras, catracas, portões e cancelas, com decisão (concedido/negado), motivo, credencial (cartão, TAG, facial, QR code ou placa na cancela), local, dispositivo e pessoa ou veículo. Cobre SÓ o controle de acesso: capturas de câmera, LPR do Intelligence/Heimdall e radar não estão aqui. Fonte: Logs de acesso. USE para 'quem passou na portaria hoje', 'acessos negados do bloco A ontem', 'por onde a pessoa X passou', 'passagens da placa ABC1D23 nesta semana', 'teve acesso por facial hoje?' (concedido=true e leia credencial.tipo). Devolve no máximo 50 itens, mais recentes primeiro, e o total real do filtro. NÃO USE para contar (use contar_passagens), para só a última passagem (use ultima_passagem), nem para leituras de câmera/LPR/radar ou 'a câmera viu/coletou a placa' (use observacoes_lpr). local_id vem de resolver_entidade(tipo='local'); ID de câmera não é local_id.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -91,7 +91,7 @@
           "motivo": {
             "type": "string",
             "pattern": "^[A-Z][A-Z0-9_]*$",
-            "description": "Código exato do motivo registrado no evento, em maiúsculas. Negativas comuns: OUTSIDE_SCHEDULE (fora do horário), BLOCKED_PERSON, EXPIRED_CREDENTIAL, INVALID_CREDENTIAL, UNKNOWN_CREDENTIAL, NOT_AUTHORIZED, ANTIPASSBACK, INTERLOCK_ACTIVE, FACE_RECOGNITION_FAILED (face não reconhecida), DENIED. Placas: INTELLIGENCE_PLATE_BLACKLISTED, ALPHADIGI_PLATE_BLACKLISTED, HEIMDALL_PLATE_BLACKLISTED, INTELLIGENCE_PLATE_NOT_REGISTERED, ALPHADIGI_PLATE_NOT_REGISTERED. Use só quando o usuário pedir um motivo específico."
+            "description": "Código exato do motivo registrado no evento, em maiúsculas. Negativas comuns: OUTSIDE_SCHEDULE (fora do horário), BLOCKED_PERSON, EXPIRED_CREDENTIAL, INVALID_CREDENTIAL, UNKNOWN_CREDENTIAL, NOT_AUTHORIZED, ANTIPASSBACK, INTERLOCK_ACTIVE, FACE_RECOGNITION_FAILED (face não reconhecida), DENIED. Placas: INTELLIGENCE_PLATE_BLACKLISTED, ALPHADIGI_PLATE_BLACKLISTED, HEIMDALL_PLATE_BLACKLISTED, INTELLIGENCE_PLATE_NOT_REGISTERED, ALPHADIGI_PLATE_NOT_REGISTERED. Use só quando o usuário pedir um motivo específico. Motivo não é o meio de acesso: 'acesso por facial' não é FACE_RECOGNITION_FAILED."
           },
           "tipo_sujeito": {
             "type": "string",
@@ -124,7 +124,7 @@
     "type": "function",
     "function": {
       "name": "contar_passagens",
-      "description": "Conta eventos de acesso com os mesmos filtros de buscar_passagens e devolve total, concedidos, negados, eventos de pessoa e de veículo; opcionalmente agrupa por dia, local, dispositivo ou motivo. Fonte: Logs de acesso. USE para 'quantas vezes', 'quantos acessos negados', 'quantas entradas por dia nesta semana', 'qual portão teve mais negativas'. NÃO USE para listar quem passou (use buscar_passagens) nem para leituras de câmera LPR (use observacoes_lpr).",
+      "description": "Conta eventos de controle de acesso (leitoras, catracas, portões, cancelas; credencial, TAG, facial ou placa na cancela) com os mesmos filtros de buscar_passagens e devolve total, concedidos, negados, eventos de pessoa e de veículo; opcionalmente agrupa por dia, local, dispositivo ou motivo. Fonte: Logs de acesso. USE para 'quantas vezes', 'quantos acessos negados', 'quantas pessoas passaram hoje', 'quantas entradas por dia nesta semana', 'qual portão teve mais negativas'. NÃO USE para listar quem passou (use buscar_passagens), para leituras ou capturas de câmera, LPR, Intelligence ou radar, inclusive 'placa mais lida' (use observacoes_lpr), nem para quantas pessoas estão cadastradas (use consultar_pessoas). Não agrupa por placa. ID de câmera não é local_id.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -207,7 +207,7 @@
     "type": "function",
     "function": {
       "name": "ultima_passagem",
-      "description": "Devolve o último registro conhecido de uma pessoa (acesso em leitora ou localização RTLS) ou de um veículo (último evento de acesso da placa). Fonte: Presença (pessoa) ou Logs de acesso (placa). USE para 'onde está o Fulano', 'última passagem da Marina', 'quando a placa ABC1D23 entrou pela última vez'. Informe exatamente um entre pessoa_id e placa. NÃO USE para histórico ou contagem (use buscar_passagens ou contar_passagens). Uma passagem é evidência de onde a pessoa esteve, não garantia de onde está agora.",
+      "description": "Devolve o último registro conhecido de uma pessoa (acesso em leitora ou localização RTLS) ou de um veículo (último evento de controle de acesso da placa, em cancela ou TAG). Fonte: Presença (pessoa) ou Logs de acesso (placa). USE para 'onde está o Fulano', 'última passagem da Marina', 'quando a placa ABC1D23 entrou pela última vez'. Informe exatamente um entre pessoa_id e placa. NÃO USE para histórico ou contagem (use buscar_passagens ou contar_passagens) nem para a última placa lida por uma câmera ou radar (use observacoes_lpr com camera_id). Uma passagem é evidência de onde a pessoa esteve, não garantia de onde está agora.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -678,6 +678,57 @@
             "maximum": 50,
             "default": 20,
             "description": "Quantidade máxima de itens (1 a 50)."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "consultar_pessoas",
+      "description": "Conta e lista pessoas cadastradas no site (moradores, funcionários, prestadores, visitantes e os demais tipos do cadastro) com nome, tipo de pessoa, unidade e situação. Fonte: Cadastro. USE para 'quantas pessoas temos cadastradas', 'quantos moradores ativos', 'quantos funcionários inativos', 'procure a Marina no cadastro', 'quem mora no bloco B 204' (unidade_id de resolver_entidade(tipo='unidade')). O campo total é a contagem real do filtro: para contar, responda com total, nunca com a quantidade de itens. NÃO USE para quantas pessoas passaram, entraram ou acessaram (use contar_passagens ou buscar_passagens), para 'qual a unidade da X' ou para obter pessoa_id para outra ferramenta (use resolver_entidade), nem para convites de visita (use visitas_abertas). Não devolve CPF, telefone, e-mail, documento nem foto.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "termo": {
+            "type": "string",
+            "description": "Nome ou parte do nome da pessoa, como o usuário escreveu (2 a 120 caracteres, com pelo menos uma letra). Só nome: CPF, e-mail, matrícula ou números são recusados. Omita para contar ou listar todos do filtro.",
+            "minLength": 2,
+            "maxLength": 120
+          },
+          "tipo_pessoa": {
+            "type": "string",
+            "description": "Tipo de pessoa como o usuário falou (ex.: 'morador', 'funcionário', 'visitante', 'prestador de serviço'). Comparado sem acento e sem caixa com os tipos cadastrados no site; tipo que não existe devolve ENTIDADE_NAO_ENCONTRADA com a lista dos tipos do site.",
+            "minLength": 2,
+            "maxLength": 80
+          },
+          "unidade_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "ID da unidade obtido com resolver_entidade(tipo='unidade'). Restringe às pessoas vinculadas à unidade."
+          },
+          "situacao": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "description": "ACTIVE: cadastros ativos. INACTIVE: cadastros inativos. Omita para todos."
+          },
+          "site_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Site consultado. Omita para usar o site ativo."
+          },
+          "limite": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20,
+            "description": "Quantidade máxima de itens (1 a 50). O total real vem no campo total."
           }
         },
         "required": [],
