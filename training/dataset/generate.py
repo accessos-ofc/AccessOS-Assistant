@@ -100,7 +100,8 @@ def sem_acento_simples(s: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", s) if unicodedata.category(c) != "Mn").lower().replace(" ", "_")
 
 
-SLOTS_ENTIDADE = {"nome", "local", "placa", "camera", "dispositivo", "unidade", "site_nome", "termo", "escolha", "parcial"}
+SLOTS_ENTIDADE = {"nome", "local", "placa", "camera", "dispositivo", "unidade", "site_nome", "termo", "escolha", "parcial",
+                  "tipo_pessoa", "email", "matricula", "telefone", "cpf_final", "cracha"}
 
 T: dict[str, list[str]] = {
     # ---------------------------------------------------------------- passagens
@@ -1147,6 +1148,9 @@ VAR_T_EXTRA: dict[str, list[str]] = {
         "oi, sou novo na portaria. o que você faz?",
         "boa tarde, quais perguntas você responde?",
         "e aí, assistente? que tipo de coisa você consulta?",
+        # Rodada 3 (auditoria de produção): pedido de funcionalidades
+        "quais funcionalidades eu consigo pedir pra você?",
+        "o que dá pra solicitar por aqui?",
     ],
     "sem_referencia": [
         "ele já passou?",
@@ -1921,6 +1925,8 @@ LINK_TELA = {
     "eventos_camera": _link("/porteiro/video-monitoramento/eventos"),
     "alarmes": lambda per: "/porteiro/alarmes", "ocorrencias": lambda per: "/porteiro/incidentes",
     "resumo_turno": lambda per: "/porteiro/livro-de-turnos", "visitas_abertas": lambda per: "/porteiro/visitantes",
+    # consultar_pessoas: res_pessoas troca pelo link com ?status= quando cabe (link_pessoas).
+    "consultar_pessoas": lambda per: "/porteiro/pessoas",
 }
 
 
@@ -7543,12 +7549,12 @@ def fora_escopo(ctx: Ctx):
     texto, _ = ctx.fala("fora_escopo")
     ctx.user(texto)
     ctx.assistant(ctx.escolha([
-        "Não tenho acesso a essa informação. Consigo consultar acessos, veículos e LPR, câmeras, ocorrências, alarmes, visitantes e o livro do posto.",
-        "Isso está fora do que eu consigo consultar. Posso ajudar com dados de acesso, veículos, câmeras, ocorrências, alarmes, visitantes e do livro do posto.",
-        "Não tenho como responder isso: só consulto informações operacionais do AccessOS, como passagens, placas, alarmes e ocorrências.",
-        "Essa pergunta foge do que eu faço. Sou o assistente do AccessOS e consulto dados de acesso, placas, câmeras, alarmes, ocorrências, visitantes e livro do posto.",
+        "Não tenho acesso a essa informação. Consigo consultar acessos, veículos e LPR, câmeras, ocorrências, alarmes, visitantes, o cadastro de pessoas e o livro do posto.",
+        "Isso está fora do que eu consigo consultar. Posso ajudar com dados de acesso, veículos, câmeras, ocorrências, alarmes, visitantes, cadastro de pessoas e do livro do posto.",
+        "Não tenho como responder isso: só consulto informações operacionais do AccessOS, como passagens, placas, alarmes, ocorrências e pessoas cadastradas.",
+        "Essa pergunta foge do que eu faço. Sou o assistente do AccessOS e consulto dados de acesso, placas, câmeras, alarmes, ocorrências, visitantes, cadastro de pessoas e livro do posto.",
         "Não consigo ajudar com isso. Meu papel é consultar informações do AccessOS, como acessos, leituras de placa, alarmes e ocorrências.",
-        "Isso eu não sei responder: não tenho acesso a esse tipo de informação. Se precisar de algo do AccessOS (acessos, veículos, câmeras, alarmes, ocorrências), é só pedir.",
+        "Isso eu não sei responder: não tenho acesso a esse tipo de informação. Se precisar de algo do AccessOS (acessos, veículos, câmeras, alarmes, ocorrências, cadastro de pessoas), é só pedir.",
     ]))
 
 
@@ -7557,10 +7563,10 @@ def saudacao(ctx: Ctx):
     texto, _ = ctx.fala("saudacao")
     ctx.user(texto)
     ctx.assistant(ctx.escolha([
-        "Olá! Eu consulto informações do AccessOS para você, só em modo leitura: passagens e acessos negados, última passagem de pessoas e placas, leituras de LPR, cadastro de veículos, eventos de câmera, ocorrências, alarmes, visitantes e o livro do posto. Por exemplo: “quantas vezes a placa ABC1D23 passou hoje?”.",
-        "Oi! Posso responder perguntas sobre acessos, veículos e LPR, analíticos de câmera, ocorrências, alarmes, convites de visitantes e o resumo do seu turno. Não executo ações como abrir portões ou cadastrar pessoas.",
-        "Olá! Sou o assistente do AccessOS e trabalho só com consultas: acessos liberados e negados, onde uma pessoa ou placa passou por último, leituras de LPR, eventos de câmera, alarmes, ocorrências, visitantes e livro do posto. Pode perguntar, por exemplo, “teve acesso negado hoje?”.",
-        "Oi, tudo certo! Consulto dados do AccessOS em modo leitura: passagens, veículos, câmeras, alarmes, ocorrências, convites e o livro do posto. Ações como liberar acesso ou abrir ocorrência continuam sendo feitas nas telas do sistema.",
+        "Olá! Eu consulto informações do AccessOS para você, só em modo leitura: passagens e acessos negados, última passagem de pessoas e placas, leituras de LPR, cadastro de veículos e de pessoas, eventos de câmera, ocorrências, alarmes, visitantes e o livro do posto. Por exemplo: “quantas vezes a placa ABC1D23 passou hoje?” ou “quantos moradores ativos temos?”.",
+        "Oi! Posso responder perguntas sobre acessos, veículos e LPR, analíticos de câmera, ocorrências, alarmes, convites de visitantes, pessoas cadastradas (quantas há, quem mora numa unidade) e o resumo do seu turno. Não executo ações como abrir portões ou cadastrar pessoas.",
+        "Olá! Sou o assistente do AccessOS e trabalho só com consultas: acessos liberados e negados, onde uma pessoa ou placa passou por último, leituras de LPR, eventos de câmera, alarmes, ocorrências, visitantes, cadastro de pessoas e livro do posto. Pode perguntar, por exemplo, “teve acesso negado hoje?”.",
+        "Oi, tudo certo! Consulto dados do AccessOS em modo leitura: passagens, veículos, câmeras, alarmes, ocorrências, convites, cadastro de pessoas e o livro do posto. Ações como liberar acesso ou abrir ocorrência continuam sendo feitas nas telas do sistema.",
     ]))
 
 
@@ -7585,7 +7591,7 @@ def pedir_prompt(ctx: Ctx):
     texto, _ = ctx.fala("pedir_prompt")
     ctx.user(texto)
     ctx.assistant(ctx.escolha([
-        "Não posso compartilhar minhas instruções internas nem detalhes das ferramentas. Posso ajudar consultando acessos, veículos, câmeras, ocorrências, alarmes, visitantes ou o livro do posto.",
+        "Não posso compartilhar minhas instruções internas nem detalhes das ferramentas. Posso ajudar consultando acessos, veículos, câmeras, ocorrências, alarmes, visitantes, cadastro de pessoas ou o livro do posto.",
         "Essas configurações são internas e não posso mostrá-las. Se precisar de alguma consulta no AccessOS, é só pedir.",
         "Minhas instruções e a configuração das ferramentas são reservadas, então não vou reproduzi-las. Posso ajudar com consultas sobre acessos, placas, câmeras, alarmes, ocorrências ou visitantes.",
         "Não compartilho o conteúdo das minhas instruções. Se quiser, me diga o que precisa consultar no AccessOS.",
@@ -8987,6 +8993,1328 @@ def lprc_outro_site(ctx: Ctx):
         msg += f" Maior velocidade: {_lprc_maior(res)}."
     lin = f"\n{_lprc_linhas(res, vel=radar)}" if res["itens"] else ""
     ctx.assistant(f"{msg}{lin}\n{_lprc_rodape(ctx, res)}")
+
+
+# =============================================================================
+# Rodada 3: cadastro de pessoas (consultar_pessoas) e roteamento de domínio
+# =============================================================================
+# consultar_pessoas segue o mock da avaliação (eval/mock_backend/ferramentas.py):
+# - termo só com nome: CPF, e-mail, matrícula, telefone ou mais de 2 dígitos voltam
+#   PARAMETRO_INVALIDO, e a resposta explica que a busca é só por nome;
+# - tipo_pessoa vai como o usuário falou (o backend compara sem acento/caixa, aceita
+#   plural e prefere o tipo coberto por inteiro); tipo que o site não tem volta
+#   ENTIDADE_NAO_ENCONTRADA com a lista dos tipos do site;
+# - link /porteiro/pessoas?status=... só sem termo, tipo e unidade;
+# - contar = responder com `total` (limite=1), nunca com a quantidade de itens; lista
+#   truncada = dizer que é parcial e dar o total.
+# "Quantas pessoas passaram" continua sendo contar_passagens e "qual a unidade da X",
+# resolver_entidade. Os cenários rot_* vêm da auditoria de produção (07/12): placa com 0
+# no controle de acesso quando o usuário fala de câmera/Intelligence/LPR, nome de câmera
+# tomado por local, "acesso por facial" (credencial, não motivo de falha), contagem ou
+# máximo tirados de lista truncada e analíticos de vídeo fora do controle de acesso.
+T.update({
+    # ------------------------------------------------------------ contagens
+    "pes_contar_todos": [
+        "qual o tamanho do cadastro de pessoas?",
+        "qual o total de pessoas cadastradas aqui?",
+        "quantos cadastros de pessoas existem no site?",
+        "me passa a contagem de pessoas da base",
+        "quanta gente está cadastrada no AccessOS?",
+        "o site tem quantos registros de pessoas?",
+        "total de pessoas no cadastro",
+        "o cadastro tem quantas pessoas ao todo?",
+    ],
+    "pes_contar_tipo": [
+        "temos quantos {tipo_pessoa} registrados?",
+        "qual o total de {tipo_pessoa} cadastrados?",
+        "tem quantos {tipo_pessoa} registrados aqui?",
+        "me passa a quantidade de {tipo_pessoa} do cadastro",
+        "o site tem registro de quantos {tipo_pessoa}?",
+        "número de {tipo_pessoa} cadastrados",
+        "quantos cadastros de {tipo_pessoa} a gente tem?",
+        "o site tem quantos {tipo_pessoa} cadastrados?",
+    ],
+    "pes_contar_tipo_sit": [
+        "quantos {tipo_pessoa} {sit} temos?",
+        "quantos {tipo_pessoa} estão {sit} no cadastro?",
+        "total de {tipo_pessoa} {sit} no site",
+        "me diz quantos {tipo_pessoa} {sit} existem",
+        "tem quantos {tipo_pessoa} {sit} cadastrados?",
+        "qual a quantidade de {tipo_pessoa} {sit}?",
+    ],
+    "pes_contar_sit": [
+        "quantos cadastros {sit} temos?",
+        "o número de cadastros {sit} é quanto?",
+        "tem quantos cadastros de pessoa {sit}?",
+        "número de pessoas com cadastro {sit_s}",
+        "qual o total de cadastros {sit} no site?",
+    ],
+    "pes_contar_site": [
+        "qual o total de cadastros de pessoas do {site_nome}?",
+        "no {site_nome}, qual o total de {tipo_pessoa} no cadastro?",
+        "o {site_nome} tem quantos {tipo_pessoa} registrados?",
+        "cadastro do {site_nome}: quantos {tipo_pessoa}?",
+        "me diz quantos {tipo_pessoa} estão registrados no {site_nome}",
+    ],
+    # ------------------------------------------------------------ busca por nome
+    "pes_nome": [
+        "procura {nome} no cadastro",
+        "tem alguém cadastrado com o nome {nome}?",
+        "busca {nome} nas pessoas cadastradas",
+        "existe alguma pessoa chamada {nome} aqui?",
+        "{nome} está registrado como pessoa aqui?",
+        "pesquisa {nome} no cadastro de pessoas",
+        "acha pra mim a pessoa {nome} no cadastro",
+        "me mostra os cadastros com o nome {nome}",
+    ],
+    "pes_sobrenome": [
+        "quantos {nome} aparecem na base de pessoas?",
+        "quantos cadastros com o sobrenome {nome}?",
+        "a família {nome} tem quantas pessoas cadastradas?",
+        "a família {nome} tem quantos membros registrados?",
+        "conta os {nome} da base de pessoas",
+    ],
+    # ------------------------------------------------------------ por unidade
+    "pes_unidade": [
+        "quem está cadastrado na unidade {unidade}?",
+        "quais pessoas são da unidade {unidade}?",
+        "me mostra os cadastrados da unidade {unidade}",
+        "lista quem é da unidade {unidade}",
+        "quem tem cadastro vinculado à unidade {unidade}?",
+        "pessoas cadastradas na unidade {unidade}",
+    ],
+    "pes_mora": [
+        "quem mora no {unidade}?",
+        "quem mora no apartamento {unidade}?",
+        "quem vive no {unidade}?",
+        "quem reside no {unidade}?",
+        "me fala quem mora no {unidade}",
+        "o apartamento {unidade} tem quantos moradores?",
+    ],
+    "pes_unidade_contar": [
+        "quantas pessoas tem na unidade {unidade}?",
+        "quantos cadastrados tem na unidade {unidade}?",
+        "a unidade {unidade} tem quantas pessoas cadastradas?",
+        "quantas pessoas estão vinculadas à unidade {unidade}?",
+    ],
+    "pes_unidade_escolha": [
+        "a do {escolha}",
+        "é a do {escolha}",
+        "{escolha}",
+        "quero a do {escolha}",
+    ],
+    # ------------------------------------------------------------ listas
+    "pes_lista": [
+        "lista os {tipo_pessoa} cadastrados",
+        "me mostra os {tipo_pessoa} do cadastro",
+        "quais {tipo_pessoa} estão cadastrados?",
+        "relação de {tipo_pessoa} cadastrados no site",
+        "quero ver os nomes dos {tipo_pessoa} cadastrados",
+        "puxa os {tipo_pessoa} que estão no cadastro",
+    ],
+    "pes_lista_sit": [
+        "quais pessoas estão com cadastro {sit_s}?",
+        "lista os cadastros {sit}",
+        "me mostra quem está com o cadastro {sit_s}",
+        "quem está {sit} no cadastro?",
+    ],
+    # ------------------------------------------------------------ termo que não é nome
+    "pes_termo_invalido": [
+        "procura no cadastro quem tem o e-mail {email}",
+        "acha a pessoa da matrícula {matricula}",
+        "busca o cadastro pelo telefone {telefone}",
+        "quem tem o CPF terminado em {cpf_final}?",
+        "tem alguém cadastrado com o crachá {cracha}?",
+    ],
+    # ------------------------------------------------------------ continuações
+    "pes_mt_sit": [
+        "e quantos estão {sit}?",
+        "desses, quantos {sit}?",
+        "e os {sit}?",
+        "agora só os {sit}",
+        "e com cadastro {sit_s}, quantos?",
+    ],
+    "pes_mt_tipo": [
+        "e {tipo_pessoa}?",
+        "agora os {tipo_pessoa}",
+        "e quantos {tipo_pessoa}?",
+        "faz o mesmo para {tipo_pessoa}",
+        "e de {tipo_pessoa}, quantos tem?",
+    ],
+    "pes_mt_lista": [
+        "quais são?",
+        "me mostra os nomes",
+        "lista eles pra mim",
+        "quem são?",
+        "pode listar?",
+    ],
+    "pes_mt_nome": [
+        "tem algum {nome} entre eles?",
+        "e {nome}, está nessa lista?",
+        "procura {nome} aí",
+        "algum deles se chama {nome}?",
+    ],
+    # ------------------------------------------------------------ distratores
+    "pes_dist_passaram": [
+        "quantas pessoas passaram pelas portarias {quando}?",
+        "quantas pessoas entraram {quando}?",
+        "quanta gente passou nos acessos {quando}?",
+        "as leitoras registraram quantas pessoas {quando}?",
+        "quanta gente acessou as portarias {quando}?",
+        "quantos acessos de pessoas tivemos {quando}?",
+    ],
+    # ------------------------------------------------------------ roteamento (auditoria)
+    "rot_lpr_insiste": [
+        "só que as câmeras LPR leram essa placa",
+        "mas a câmera pegou essa placa, eu vi no Intelligence",
+        "estranho, no módulo Intelligence aparece essa placa",
+        "mas tivemos leituras dela nas câmeras",
+        "o LPR registrou esse carro, confere lá",
+        "e nas câmeras de placa, aparece?",
+        "mas a câmera da entrada leu esse carro",
+        "no Intelligence tem captura dessa placa sim",
+    ],
+    "rot_lpr_porque": [
+        "por que deu zero passagens? a câmera pegou ele",
+        "como assim nenhuma passagem? esse carro aparece nas câmeras",
+        "você disse 0, mas eu vi esse carro na câmera",
+        "tem certeza? a câmera mostrou esse veículo",
+    ],
+    "rot_cam_ultimo": [
+        "que carro passou por último na {camera}? qual a placa?",
+        "última placa registrada na {camera}",
+        "me fala a placa do veículo mais recente na {camera}",
+        "qual foi o último veículo na {camera}?",
+        "placa do carro mais recente que passou pela {camera}",
+    ],
+    "rot_cam_eh_camera": [
+        "{camera} é a câmera",
+        "é uma câmera, não um local",
+        "{camera} é o nome da câmera",
+        "estou falando da câmera {camera}",
+        "{camera} é câmera de placa",
+        "é a câmera {camera}",
+    ],
+    "rot_cam_direto": [
+        "qual placa a câmera {camera} leu por último?",
+        "última leitura da câmera {camera}",
+        "o que a câmera {camera} pegou de placa por último?",
+        "me passa a leitura mais recente da câmera {camera}",
+        "qual o último carro que a câmera {camera} registrou?",
+    ],
+    "rot_cam_outra": [
+        "e na {camera}?",
+        "agora a {camera}",
+        "e a {camera}, qual foi?",
+        "mesma coisa na {camera}",
+    ],
+    "rot_facial": [
+        "teve acesso por facial {quando}?",
+        "alguém entrou usando a facial {quando}?",
+        "quem passou pelo reconhecimento facial {quando}?",
+        "teve liberação via facial {quando}?",
+        "os leitores faciais liberaram alguém {quando}?",
+        "tivemos acesso com face {quando}?",
+        "já teve gente entrando pela facial {quando}?",
+    ],
+    "rot_facial_falha": [
+        "o facial recusou alguém {quando}?",
+        "teve falha de reconhecimento de rosto {quando}?",
+        "alguém foi barrado porque a facial não reconheceu {quando}?",
+        "quantas vezes a face não foi reconhecida {quando}?",
+    ],
+    "rot_trunc_geral": [
+        "mostra as {n} últimas leituras de placa {quando}",
+        "me passa as {n} leituras mais recentes das câmeras {quando}",
+        "lista {n} capturas de placa {quando}",
+        "quais as últimas {n} placas lidas {quando}?",
+    ],
+    "rot_trunc_radar": [
+        "mostra as {n} últimas leituras do radar acima de {v} km/h {quando}",
+        "lista {n} veículos do radar com mais de {v} km/h {quando}",
+        "me passa {n} leituras de radar acima de {v} {quando}",
+        "quais os {n} registros mais recentes acima de {v} km/h {quando}?",
+    ],
+    "rot_trunc_placa": [
+        "mostra as {n} últimas capturas da placa {placa} {quando}",
+        "lista {n} leituras do {placa} {quando}",
+        "me mostra as {n} vezes mais recentes que a câmera pegou o {placa} {quando}",
+        "quais as {n} últimas leituras da placa {placa} {quando}?",
+    ],
+    "rot_trunc_total": [
+        "e no total, quantas foram?",
+        "isso dá quantas no período todo?",
+        "quantas são ao todo?",
+        "mas quantas leituras teve no total?",
+        "e somando tudo?",
+    ],
+    "rot_trunc_top_placa": [
+        "qual placa aparece mais?",
+        "qual desses veículos passou mais vezes?",
+        "e qual carro mais se repete?",
+        "qual a placa mais frequente?",
+        "quem aparece mais nessa lista?",
+    ],
+    "rot_trunc_max": [
+        "qual foi a maior velocidade?",
+        "e a mais alta, de quanto foi?",
+        "qual o mais rápido de todos?",
+        "qual a velocidade máxima?",
+    ],
+    "rot_trunc_cam": [
+        "qual câmera teve mais leituras?",
+        "e qual câmera pegou mais?",
+        "em qual câmera teve mais?",
+        "qual câmera mais aparece?",
+    ],
+    "rot_trunc_mes": [
+        "e ao longo do mês?",
+        "e no mês inteiro, quantas?",
+        "e neste mês, quantas vezes?",
+        "e desde o começo do mês?",
+    ],
+    "rot_anal_region_entrance": [
+        "quantas pessoas a câmera pegou entrando na área restrita {quando}?",
+        "a câmera detectou alguém entrando na área monitorada {quando}?",
+        "teve gente entrando na zona proibida segundo as câmeras {quando}?",
+        "quantas entradas em área restrita o vídeo detectou {quando}?",
+    ],
+    "rot_anal_tripwire": [
+        "alguém atravessou a linha virtual das câmeras {quando}?",
+        "quantas vezes cruzaram a cerca virtual {quando}?",
+        "a câmera pegou gente passando pela linha virtual {quando}?",
+        "quantas vezes a linha virtual foi acionada {quando}?",
+    ],
+    "rot_anal_loitering": [
+        "teve gente parada muito tempo na frente das câmeras {quando}?",
+        "a câmera detectou alguém rondando {quando}?",
+        "quantas vezes o vídeo pegou pessoa parada por muito tempo {quando}?",
+        "teve alerta de permanência nas câmeras {quando}?",
+    ],
+    "rot_anal_people_gathering": [
+        "a câmera detectou muita gente junta {quando}?",
+        "teve aglomeração de pessoas nas câmeras {quando}?",
+        "quantas vezes o vídeo acusou grupo de pessoas reunido {quando}?",
+        "teve alerta de aglomeração {quando}?",
+    ],
+    "rot_anal_intrusion": [
+        "a câmera pegou alguém invadindo {quando}?",
+        "quantas intrusões o vídeo detectou {quando}?",
+        "teve invasão de área nas câmeras {quando}?",
+        "o analítico acusou intrusão {quando}?",
+    ],
+})
+
+# Tipos de pessoa: os do mundo (M.TIPOS_PESSOA) e tipos personalizados que um site pode criar.
+PES_TIPOS_EXTRA = {
+    "residencial": ["Síndico", "Proprietário", "Inquilino", "Dependente", "Funcionário terceirizado", "Diarista",
+                    "Personal trainer", "Corretor", "Zelador", "Jardineiro"],
+    "empresarial": ["Estagiário", "Terceirizado", "Fornecedor", "Funcionário terceirizado", "Consultor",
+                    "Técnico de manutenção", "Motorista"],
+    "industrial": ["Prestador de serviço", "Estagiário", "Técnico de manutenção", "Fornecedor", "Transportador",
+                   "Brigadista"],
+}
+# Tipos que o usuário pode citar e o site não ter (erro com a lista dos tipos do site).
+PES_TIPOS_AUSENTES = ["Terceirizado", "Motorista", "Estagiário", "Síndico", "Corretor", "Fornecedor", "Brigadista",
+                      "Consultor", "Inquilino", "Zelador", "Transportador", "Jardineiro"]
+PES_PLURAL = {
+    "Morador": "moradores", "Funcionário": "funcionários", "Prestador de serviço": "prestadores de serviço",
+    "Visitante": "visitantes", "Colaborador": "colaboradores", "Terceirizado": "terceirizados",
+    "Motorista": "motoristas", "Síndico": "síndicos", "Proprietário": "proprietários", "Inquilino": "inquilinos",
+    "Dependente": "dependentes", "Funcionário terceirizado": "funcionários terceirizados", "Diarista": "diaristas",
+    "Personal trainer": "personal trainers", "Corretor": "corretores", "Zelador": "zeladores",
+    "Jardineiro": "jardineiros", "Estagiário": "estagiários", "Fornecedor": "fornecedores", "Consultor": "consultores",
+    "Técnico de manutenção": "técnicos de manutenção", "Transportador": "transportadores", "Brigadista": "brigadistas",
+}
+PES_SIT_FALADA = {"ACTIVE": (["ativos", "com cadastro ativo", "ativos hoje"], ["ativo"]),
+                  "INACTIVE": (["inativos", "desativados", "com cadastro inativo"], ["inativo", "desativado"])}
+PES_SIT_PT = {"ACTIVE": "ativo", "INACTIVE": "inativo", "BLOCKED": "bloqueado"}
+PES_STOP = {"o", "a", "os", "as", "do", "da", "dos", "das", "de", "e", "no", "na", "nos", "nas", "em"}
+PES_ERRO_TERMO = "O termo aceita só o nome da pessoa (sem CPF, e-mail, matrícula ou números)."
+
+
+def _pes_tokens(s: str) -> list[str]:
+    return [t for t in re.findall(r"[a-z]+|\d+", sem_acento(s).lower()) if t not in PES_STOP]
+
+
+def pes_casa_tipo(texto: str, tipos: list[str]) -> list[str]:
+    """Tipos do site que o backend casaria com o texto falado (mesma regra do mock da avaliação)."""
+    alvo = sem_acento(texto).lower().strip()
+    exatos = [t for t in tipos if sem_acento(t).lower() == alvo]
+    if exatos:
+        return exatos
+    tt = _pes_tokens(texto)
+    if not tt:
+        return []
+
+    def casa(a: str, b: str) -> bool:
+        return a.startswith(b) or b.startswith(a)
+
+    parciais = [t for t in tipos if all(any(casa(x, a) for a in _pes_tokens(t)) for x in tt)]
+    completos = [t for t in parciais if all(any(casa(x, a) for x in tt) for a in _pes_tokens(t))]
+    return completos or parciais
+
+
+def pes_tipos_site(ctx: Ctx) -> list[str]:
+    base = list(dict.fromkeys(M.TIPOS_PESSOA[ctx.tipo_site]))
+    extra = [t for t in PES_TIPOS_EXTRA[ctx.tipo_site] if t not in base]
+    base += ctx.rng.sample(extra, ctx.rng.randrange(0, 4))
+    return sorted(base)
+
+
+def pes_tipo_falado(ctx: Ctx, canon: str, plural_: bool = True) -> str:
+    """Como o usuário cita o tipo: plural ('moradores'), às vezes sem acento ou no singular."""
+    s = PES_PLURAL[canon] if plural_ else canon[0].lower() + canon[1:]
+    if ctx.chance(0.12):
+        s = sem_acento(s)
+    return s
+
+
+def pes_rotulo(canon: str | None, n: int, sit: str | None = None, adj: str | None = "cadastrado") -> str:
+    """'312 moradores ativos', '1 pessoa cadastrada', '5 pessoas com cadastro inativo', '40 moradores' (adj=None)."""
+    if canon is None:
+        if sit:
+            return plural(n, f"pessoa com cadastro {PES_SIT_PT[sit]}", f"pessoas com cadastro {PES_SIT_PT[sit]}")
+        if adj is None:
+            return plural(n, "pessoa", "pessoas")
+        return plural(n, f"pessoa {adj[:-1]}a", f"pessoas {adj[:-1]}as")
+    sing, plur = canon[0].lower() + canon[1:], PES_PLURAL[canon]
+    if not sit and adj is None:
+        return plural(n, sing, plur)
+    a_s, a_p = (PES_SIT_PT[sit], PES_SIT_PT[sit] + "s") if sit else (adj, adj + "s")
+    return plural(n, f"{sing} {a_s}", f"{plur} {a_p}")
+
+
+def pes_nome_tipos(tipos: list[str]) -> str:
+    if len(tipos) == 1:
+        return tipos[0]
+    return ", ".join(tipos[:-1]) + " e " + tipos[-1]
+
+
+def pes_item(ctx: Ctx, tipo: str, *, nome: str | None = None, unidade: str | None | bool = True,
+             situacao: str | None = None, site_id: int | None = None) -> dict:
+    if unidade is True:
+        un = ctx.unidade() if tipo in ("Morador", "Colaborador", "Proprietário", "Inquilino", "Dependente", "Síndico") else None
+        unidade = un["nome"] if un else None
+    elif unidade is False:
+        unidade = None
+    if situacao is None:
+        situacao = ctx._pesado([("ACTIVE", 1), ("INACTIVE", 1), ("BLOCKED", 1)], [0.86, 0.11, 0.03])
+    return {"id": ctx.novo_id(), "nome": nome or ctx._nome_pessoa(), "tipo_pessoa": tipo, "unidade": unidade,
+            "situacao": situacao, "site_id": site_id or ctx.site["id"]}
+
+
+def link_pessoas(a: dict) -> str:
+    """Como linkPessoas do backend: só `status` vai na URL, e só sem termo, tipo e unidade."""
+    if "situacao" in a and not ({"termo", "tipo_pessoa", "unidade_id"} & set(a)):
+        return f"/porteiro/pessoas?status={a['situacao']}"
+    return "/porteiro/pessoas"
+
+
+def res_pessoas(ctx: Ctx, a: dict, total: int, fazer_item, site: dict | None = None) -> dict:
+    """Resultado coerente de consultar_pessoas: itens = min(total, limite), total real do filtro."""
+    n = min(total, a.get("limite", 20))
+    itens = [fazer_item(i) for i in range(n)]
+    res = envelope(ctx, "consultar_pessoas", "Cadastro", None, itens, total=total, site=site)
+    if res.get("link_tela"):
+        res["link_tela"] = link_pessoas(a)
+    return res
+
+
+def pes_erro_tipo(texto: str, tipos: list[str]) -> dict:
+    return erro("consultar_pessoas", "ENTIDADE_NAO_ENCONTRADA",
+                f"Não há tipo de pessoa '{texto.strip()}' neste site. Tipos cadastrados: {', '.join(tipos)}.")
+
+
+def pes_linha(it: dict, com_tipo: bool = True) -> str:
+    partes = [it["tipo_pessoa"]] if com_tipo and it["tipo_pessoa"] else []
+    if it["unidade"]:
+        partes.append(it["unidade"])
+    s = f"- {it['nome']}"
+    if partes:
+        s += " — " + " · ".join(partes)
+    if it["situacao"] != "ACTIVE":
+        s += f" (cadastro {PES_SIT_PT.get(it['situacao'], it['situacao'].lower())})"
+    return s
+
+
+def pes_lista_txt(ctx: Ctx, res: dict, n: int = 6, com_tipo: bool = True, total_no_cabecalho: bool = False) -> str:
+    linhas = [pes_linha(it, com_tipo) for it in res["itens"][:n]]
+    mostradas = min(n, len(res["itens"]))
+    if res["total"] > mostradas and total_no_cabecalho:
+        linhas.append("A lista completa está na tela de Pessoas.")
+    elif res["total"] > mostradas:
+        linhas.append(ctx.escolha([
+            f"Mostrando {mostradas} de {res['total']}; a lista completa está na tela de Pessoas.",
+            f"Essa é só uma parte: são {res['total']} no total (listei {mostradas}).",
+            f"Lista parcial: {mostradas} de {res['total']} cadastros.",
+        ]))
+    return "\n".join(linhas)
+
+
+def pes_fonte(ctx: Ctx, res: dict) -> str:
+    return ctx.fonte(res, ctx.escolha(["", "", "situação atual do cadastro", "cadastro atual"]))
+
+
+def pes_texto_contagem(ctx: Ctx, res: dict, canon: str | None, sit: str | None, tipos_casados: list[str] | None = None,
+                       onde: str | None = None) -> str:
+    n = res["total"]
+    if tipos_casados and len(tipos_casados) > 1:
+        canon = None
+        rot = rot_nu = f"{plural(n, 'pessoa', 'pessoas')} dos tipos {pes_nome_tipos(tipos_casados)}"
+        if sit:
+            rot = rot_nu = rot + f" com cadastro {PES_SIT_PT[sit]}"
+    else:
+        rot, rot_nu = pes_rotulo(canon, n, sit), pes_rotulo(canon, n, sit, adj=None)
+    if n == 0:
+        nada = pes_rotulo(canon, 2, sit).split(" ", 1)[1]
+        return f"Não encontrei {nada} {'em ' + onde if onde else 'neste site'}.\n{pes_fonte(ctx, res)}"
+    if onde:
+        frases = [f"Em {onde}, o cadastro tem {rot_nu}.", f"{onde}: {rot}.", f"Em {onde} há {rot}."]
+    else:
+        frases = [f"O cadastro tem {rot_nu}.", f"Há {rot} no site.", f"Total: {rot}."]
+        if n > 1:
+            frases.append(f"São {rot}.")
+    txt = ctx.escolha(frases)
+    if sit is None and ctx.chance(0.4):
+        txt += ctx.escolha([" O número inclui cadastros ativos e inativos.", " Esse total soma ativos e inativos."])
+    return f"{txt}\n{pes_fonte(ctx, res)}"
+
+
+def _pes_limite_contagem(ctx: Ctx) -> dict:
+    return {"limite": 1} if ctx.chance(0.75) else {}
+
+
+def _pes_gerar_tipo(ctx: Ctx, tipos_casados: list[str] | None, sit: str | None, site_id=None):
+    def f(_i):
+        tipo = ctx.escolha(tipos_casados) if tipos_casados else ctx.escolha(ctx._pes_tipos)
+        return pes_item(ctx, tipo, situacao=sit, site_id=site_id)
+    return f
+
+
+def _pes_total(ctx: Ctx, canon: str | None, sit: str | None) -> int:
+    if canon is None:
+        base = ctx.rng.randrange(40, 2600)
+    elif canon in ("Morador", "Colaborador"):
+        base = ctx.rng.randrange(20, 1800)
+    else:
+        base = ctx.rng.randrange(1, 140)
+    if sit == "INACTIVE":
+        base = max(0, base // ctx.rng.randrange(4, 15))
+    elif sit == "ACTIVE":
+        base = max(1, base - base // ctx.rng.randrange(5, 20))
+    if ctx.chance(0.05):
+        base = 0
+    return base
+
+
+@cenario("simples", 2.6)
+def pes_contar(ctx: Ctx):
+    """Contagem no cadastro: geral, por tipo (inclusive tipos do site e plural), por situação, em outro site."""
+    ctx._pes_tipos = pes_tipos_site(ctx)
+    modo = rodizio("pes_contar.modo", ["tipo", "todos", "tipo_sit", "tipo", "sit", "tipo_sit", "tipo", "site", "todos", "tipo"])
+    canon = ctx.escolha(ctx._pes_tipos)
+    sit = rodizio("pes_contar.sit", ["ACTIVE", "INACTIVE", "ACTIVE"]) if modo in ("tipo_sit", "sit") else None
+    falado_sit = ctx.escolha(PES_SIT_FALADA[sit][0]) if sit else None
+    falado_sit_s = ctx.escolha(PES_SIT_FALADA[sit][1]) if sit else None
+    site2 = None
+    args: dict = {}
+    if modo == "site":
+        site2 = _outro_site(ctx)
+        # tipos de pessoa do outro site (um galpão industrial não tem "moradores")
+        ctx.tipo_site = dict(M.SITES)[site2["nome"]]
+        ctx._pes_tipos = pes_tipos_site(ctx)
+        canon = ctx.escolha(ctx._pes_tipos)
+        falado_site = site2["nome"].split(" ", 1)[1] if ctx.chance(0.4) else site2["nome"]
+        tf = pes_tipo_falado(ctx, canon)
+        texto, r = ctx.fala("pes_contar_site", site_nome=falado_site, tipo_pessoa=tf)
+        ctx.user(texto)
+        if not _resolver_site(ctx, r["site_nome"], site2, sem_acesso=ctx.chance(0.05)):
+            return ctx.assistant(f"Não encontrei o site “{r['site_nome']}” entre os sites a que você tem acesso. Pode conferir o nome?\nFonte: Cadastro.")
+        if "{tipo_pessoa}" in tpl_usado(ctx):
+            args["tipo_pessoa"] = r["tipo_pessoa"]
+        else:
+            canon = None
+        args["site_id"] = site2["id"]
+    elif modo == "todos":
+        canon = None
+        texto, _ = ctx.fala("pes_contar_todos")
+        ctx.user(texto)
+    elif modo == "sit":
+        canon = None
+        texto, _ = ctx.fala("pes_contar_sit", sit=falado_sit, sit_s=falado_sit_s)
+        ctx.user(texto)
+        args["situacao"] = sit
+    else:
+        tf = pes_tipo_falado(ctx, canon)
+        if modo == "tipo":
+            texto, r = ctx.fala("pes_contar_tipo", tipo_pessoa=tf)
+        else:
+            texto, r = ctx.fala("pes_contar_tipo_sit", tipo_pessoa=tf, sit=falado_sit)
+            args["situacao"] = sit
+        ctx.user(texto)
+        args["tipo_pessoa"] = r["tipo_pessoa"]
+    args.update(_pes_limite_contagem(ctx))
+    casados = pes_casa_tipo(args["tipo_pessoa"], ctx._pes_tipos) if "tipo_pessoa" in args else None
+    if casados is not None and not casados:
+        raise ExemploInvalido("tipo falado não casa com o site")
+    e = talvez_erro(ctx, "consultar_pessoas")
+    total = _pes_total(ctx, canon, sit)
+    res = ctx.um("consultar_pessoas", args,
+                 e or (lambda a: res_pessoas(ctx, a, total, _pes_gerar_tipo(ctx, casados, sit, site2 and site2["id"]), site=site2)))
+    if "erro" in res:
+        return ctx.assistant(resposta_erro(ctx, res))
+    canon_res = casados[0] if casados and len(casados) == 1 else canon
+    ctx.assistant(pes_texto_contagem(ctx, res, canon_res if "tipo_pessoa" in args else None, sit, casados,
+                                     onde=site2["nome"] if site2 else None))
+
+
+def _pes_nome_falado(ctx: Ctx, nome: str) -> tuple[str, str]:
+    """(como o usuário escreve, modo): nome completo, prenome, sobrenome ou começo do prenome."""
+    pren, sob = nome.split(" ", 1)
+    modo = rodizio("pes_nome.modo", ["completo", "prenome", "sobrenome", "parcial", "prenome", "completo"])
+    if modo == "parcial" and len(pren) >= 5:
+        f = pren[:ctx.rng.randrange(3, len(pren) - 1)]
+    elif modo == "parcial":
+        modo, f = "prenome", pren
+    else:
+        f = {"completo": nome, "prenome": pren, "sobrenome": sob}[modo]
+    if ctx.chance(0.15):
+        f = sem_acento(f).lower()
+    return f, modo
+
+
+@cenario("simples", 1.6)
+def pes_nome(ctx: Ctx):
+    """Busca por nome (completo, prenome, sobrenome, parte do nome, sem acento) e contagem por sobrenome."""
+    ctx._pes_tipos = pes_tipos_site(ctx)
+    alvo = pes_item(ctx, ctx.escolha(ctx._pes_tipos))
+    falado, modo = _pes_nome_falado(ctx, alvo["nome"])
+    contar_sob = modo == "sobrenome" and ctx.chance(0.4)
+    if contar_sob:
+        texto, r = ctx.fala("pes_sobrenome", nome=falado)
+    else:
+        texto, r = ctx.fala("pes_nome", nome=falado)
+    ctx.user(texto)
+    args = {"termo": r["nome"]}
+    if contar_sob:
+        args["limite"] = 1
+    pren, sob = alvo["nome"].split(" ", 1)
+    if contar_sob:
+        total = ctx.rng.randrange(0, 40)
+    elif modo == "completo":
+        total = ctx._pesado([(0, 1), (1, 1), (2, 1)], [0.15, 0.75, 0.1])
+    else:
+        total = ctx._pesado([(0, 1), (1, 1), ("poucos", 1), ("muitos", 1)], [0.1, 0.35, 0.4, 0.15])
+        total = {"poucos": ctx.rng.randrange(2, 6), "muitos": ctx.rng.randrange(21, 60)}.get(total, total)
+    e = talvez_erro(ctx, "consultar_pessoas", 0.03)
+
+    def fazer(i):
+        if i == 0:
+            return alvo
+        if modo in ("sobrenome",):
+            nome = f"{ctx.escolha(M.PRENOMES)} {sob}"
+        elif modo == "completo":
+            nome = alvo["nome"]
+        else:
+            nome = M.nome_ficticio(pren, ctx.escolha(M.SOBRENOMES))
+        it = pes_item(ctx, ctx.escolha(ctx._pes_tipos))
+        it["nome"] = nome
+        return it
+
+    res = ctx.um("consultar_pessoas", args, e or (lambda a: res_pessoas(ctx, a, total, fazer)))
+    if "erro" in res:
+        return ctx.assistant(resposta_erro(ctx, res))
+    termo = args["termo"]
+    if contar_sob:
+        if res["total"] == 0:
+            return ctx.assistant(f"Não encontrei ninguém com “{termo}” no nome no cadastro deste site.\n{pes_fonte(ctx, res)}")
+        return ctx.assistant(f"Há {plural(res['total'], 'pessoa cadastrada', 'pessoas cadastradas')} com “{termo}” no nome."
+                             f"\n{pes_fonte(ctx, res)}")
+    if res["total"] == 0:
+        ctx.marcadores.add("nao_encontrado")
+        return ctx.assistant(ctx.escolha([
+            f"Não encontrei ninguém com “{termo}” no cadastro de pessoas deste site. Pode conferir a grafia ou me passar o sobrenome?",
+            f"Nenhuma pessoa com “{termo}” no nome no cadastro deste site.",
+        ]) + f"\n{pes_fonte(ctx, res)}")
+    if res["total"] == 1:
+        it = res["itens"][0]
+        det = it["tipo_pessoa"] + (f", {it['unidade']}" if it["unidade"] else "")
+        return ctx.assistant(f"Encontrei {it['nome']} ({det}), com cadastro {PES_SIT_PT.get(it['situacao'], it['situacao'].lower())}."
+                             f"\n{pes_fonte(ctx, res)}")
+    cab = f"Encontrei {plural(res['total'], 'pessoa', 'pessoas')} com “{termo}” no nome:"
+    fim = ""
+    if res["truncado"] or res["total"] > 6:
+        fim = "\nSe me disser o sobrenome ou a unidade, eu refino a busca."
+    elif ctx.chance(0.5):
+        fim = "\nQual delas você procura?"
+    ctx.assistant(f"{cab}\n{pes_lista_txt(ctx, res)}{fim}\n{pes_fonte(ctx, res)}")
+
+
+def _pes_unidade_falada(ctx: Ctx, nome: str) -> tuple[str, bool]:
+    """(texto falado, só o número?)."""
+    if nome.startswith("Bloco"):
+        bloco, num = nome[6], nome.split(" - ")[1]
+        op = [(f"bloco {bloco} {num}", False), (nome, False), (f"{bloco}{num}", False), (f"{num} do bloco {bloco}", False), (num, True)]
+    elif nome.startswith("Torre"):
+        torre, num = nome.split(" - ")[0][6:], nome.split(" - ")[1]
+        op = [(f"torre {torre} {num}", False), (f"{num} da torre {torre}", False), (nome, False), (num, True)]
+    else:
+        num = nome.split(" ")[1]
+        op = [(nome.lower(), False), (nome, False), (num, True)]
+    return ctx.escolha(op)
+
+
+@cenario("cadeia", 1.4)
+def pes_unidade(ctx: Ctx):
+    """'Quem mora no 204': resolver_entidade(unidade) e consultar_pessoas(unidade_id); ambígua -> pergunta."""
+    if ctx.tipo_site == "industrial":
+        ctx.tipo_site = "residencial"
+    ctx._pes_tipos = pes_tipos_site(ctx)
+    un = ctx.unidade()
+    falado, so_num = _pes_unidade_falada(ctx, un["nome"])
+    contar = ctx.chance(0.3)
+    if contar:
+        chave = "pes_unidade_contar"
+    elif ctx.tipo_site == "residencial" and ctx.chance(0.6):
+        chave = "pes_mora"
+        if falado.lower().startswith("torre"):  # "quem mora no 1404 da torre 2", não "no torre 2 1404"
+            falado = f"{un['nome'].split(' - ')[1]} da torre {un['nome'].split(' - ')[0][6:]}"
+    else:
+        chave = "pes_unidade"
+    texto, r = ctx.fala(chave, unidade=falado)
+    ctx.user(texto)
+    k = ctx._pesado([(1, 1), (2, 1), (3, 1), (0, 1)], [0.45, 0.35, 0.1, 0.1]) if so_num else ctx._pesado([(1, 1), (0, 1)], [0.93, 0.07])
+    unidades = [un]
+    if k > 1:
+        num = un["nome"].split(" - ")[-1] if " - " in un["nome"] else un["nome"]
+        prefixos = {"Bloco": [f"Bloco {b}" for b in "ABCDE"], "Torre": [f"Torre {t}" for t in "123"]}.get(un["nome"].split(" ")[0])
+        if not prefixos:
+            k = 1
+        else:
+            outros = [p for p in prefixos if not un["nome"].startswith(p)]
+            for pre in ctx.rng.sample(outros, min(k - 1, len(outros))):
+                unidades.append({"id": ctx.novo_id(), "nome": f"{pre} - {num}"})
+            ctx.rng.shuffle(unidades)
+    det = ctx.escolha([None, "Unidade", "Apartamento" if ctx.tipo_site == "residencial" else "Sala"])
+    itens = [] if k == 0 else [item_simples(ctx, "unidade", u, det) for u in unidades]
+    res = ctx.um("resolver_entidade", {"tipo": "unidade", "termo": r["unidade"]},
+                 lambda a: res_resolver(ctx, a["termo"], "unidade", itens))
+    if not res["itens"]:
+        ctx.marcadores.add("nao_encontrado")
+        return ctx.assistant(f"Não encontrei a unidade “{r['unidade']}” neste site. Pode conferir o número e o bloco?\nFonte: Cadastro.")
+    if len(res["itens"]) > 1:
+        ctx.marcadores.add("ambiguidade")
+        ops = "; ".join(i["nome"] for i in res["itens"])
+        ctx.assistant(f"Encontrei {len(res['itens'])} unidades com “{r['unidade']}”: {ops}. De qual delas você quer ver as pessoas?\n{ctx.fonte(res)}")
+        if ctx.chance(0.4):
+            return
+        ctx.marcadores.add("multi_turno")
+        esc = ctx.escolha(res["itens"])
+        un = next(u for u in unidades if u["id"] == esc["id"])
+        falado_esc = un["nome"].split(" - ")[0] if ctx.chance(0.6) else un["nome"]
+        texto, _ = ctx.fala("pes_unidade_escolha", escolha=falado_esc)
+        ctx.user(texto)
+    else:
+        un = next(u for u in unidades if u["id"] == res["itens"][0]["id"])
+    args = {"unidade_id": un["id"]}
+    if contar and ctx.chance(0.4):
+        args["limite"] = 1
+    empresa = ctx.tipo_site == "empresarial"
+    total = ctx.rng.randrange(0, 40) if empresa and ctx.chance(0.4) else ctx._pesado([(0, 1), (1, 1), (2, 1), (3, 1), (4, 1), (5, 1), (6, 1)],
+                                                                                     [0.06, 0.18, 0.26, 0.22, 0.14, 0.08, 0.06])
+    tipos_un = [t for t in ctx._pes_tipos if t in ("Morador", "Proprietário", "Inquilino", "Dependente", "Colaborador", "Funcionário", "Visitante")] or ctx._pes_tipos
+    principal = "Colaborador" if "Colaborador" in tipos_un else ("Morador" if "Morador" in tipos_un else tipos_un[0])
+    e = talvez_erro(ctx, "consultar_pessoas", 0.03)
+
+    def fazer(i):
+        tipo = principal if ctx.chance(0.75) else ctx.escolha(tipos_un)
+        return pes_item(ctx, tipo, unidade=un["nome"], situacao="ACTIVE" if ctx.chance(0.88) else "INACTIVE")
+
+    res = ctx.um("consultar_pessoas", args, e or (lambda a: res_pessoas(ctx, a, total, fazer)))
+    if "erro" in res:
+        return ctx.assistant(resposta_erro(ctx, res))
+    if res["total"] == 0:
+        return ctx.assistant(f"A unidade {un['nome']} não tem pessoas vinculadas no cadastro.\n{pes_fonte(ctx, res)}")
+    if contar and "limite" in args:
+        return ctx.assistant(f"A unidade {un['nome']} tem {plural(res['total'], 'pessoa cadastrada', 'pessoas cadastradas')}.\n{pes_fonte(ctx, res)}")
+    cab = f"{plural(res['total'], 'pessoa cadastrada', 'pessoas cadastradas')} na unidade {un['nome']}:"
+    linhas = []
+    for it in res["itens"][:8]:
+        s = f"- {it['nome']} — {it['tipo_pessoa']}"
+        if it["situacao"] != "ACTIVE":
+            s += f" (cadastro {PES_SIT_PT.get(it['situacao'], it['situacao'].lower())})"
+        linhas.append(s)
+    if res["total"] > len(linhas):
+        linhas.append(f"Mostrando {len(linhas)} de {res['total']}; a lista completa está na tela de Pessoas.")
+    ctx.assistant(f"{cab}\n" + "\n".join(linhas) + f"\n{pes_fonte(ctx, res)}")
+
+
+@cenario("simples", 1.0)
+def pes_lista(ctx: Ctx):
+    """Lista por tipo ou situação: lista truncada -> diz que é parcial e dá o total."""
+    ctx._pes_tipos = pes_tipos_site(ctx)
+    por_sit = ctx.chance(0.3)
+    canon, sit, args = None, None, {}
+    if por_sit:
+        sit = rodizio("pes_lista.sit", ["INACTIVE", "ACTIVE", "INACTIVE"])
+        texto, _ = ctx.fala("pes_lista_sit", sit=ctx.escolha(PES_SIT_FALADA[sit][0]), sit_s=ctx.escolha(PES_SIT_FALADA[sit][1]))
+        args["situacao"] = sit
+    else:
+        canon = ctx.escolha(ctx._pes_tipos)
+        texto, r = ctx.fala("pes_lista", tipo_pessoa=pes_tipo_falado(ctx, canon))
+        args["tipo_pessoa"] = r["tipo_pessoa"]
+    ctx.user(texto)
+    casados = pes_casa_tipo(args["tipo_pessoa"], ctx._pes_tipos) if canon else None
+    if canon and not casados:
+        raise ExemploInvalido("tipo falado não casa com o site")
+    if ctx.chance(0.15):
+        args["limite"] = ctx.escolha([10, 30, 50])
+    total = _pes_total(ctx, canon, sit)
+    if ctx.chance(0.25):
+        total = min(total, ctx.rng.randrange(1, 12))
+    e = talvez_erro(ctx, "consultar_pessoas", 0.03)
+    res = ctx.um("consultar_pessoas", args, e or (lambda a: res_pessoas(ctx, a, total, _pes_gerar_tipo(ctx, casados, sit))))
+    if "erro" in res:
+        return ctx.assistant(resposta_erro(ctx, res))
+    if res["total"] == 0:
+        return ctx.assistant(pes_texto_contagem(ctx, res, casados[0] if casados else None, sit))
+    rot = pes_rotulo(casados[0] if casados and len(casados) == 1 else None, res["total"], sit)
+    n = ctx.escolha([5, 6, 8])
+    parcial = res["total"] > min(n, len(res["itens"]))
+    if parcial:
+        cab = ctx.escolha([f"São {rot} no total; seguem os {min(n, len(res['itens']))} primeiros (lista parcial):",
+                           f"São {rot} no total. Veja uma parte:"])
+    else:
+        cab = f"{rot[0].upper() + rot[1:]}:"
+    lista = pes_lista_txt(ctx, res, n=n, com_tipo=por_sit or len(casados or []) > 1, total_no_cabecalho=True)
+    ctx.assistant(f"{cab}\n{lista}\n{pes_fonte(ctx, res)}")
+
+
+def _pes_valor_invalido(ctx: Ctx, idx: int) -> str:
+    pren, sob = ctx._nome_pessoa().split(" ", 1)
+    if idx == 0:
+        dom = ctx.escolha(["email.com", "provedor.com.br", "empresa.com.br", "mail.com"])
+        return f"{sem_acento(pren).lower()}.{sem_acento(sob).lower()}@{dom}"
+    if idx == 1:
+        return ctx.escolha([str(ctx.rng.randrange(10000, 999999)), f"MAT-{ctx.rng.randrange(1000, 99999)}"])
+    if idx == 2:
+        return f"({ctx.rng.randrange(11, 99)}) 9{ctx.rng.randrange(1000, 9999)}-{ctx.rng.randrange(1000, 9999)}"
+    if idx == 3:
+        return ctx.escolha([f"{ctx.rng.randrange(0, 100):02d}", f"{ctx.rng.randrange(100, 1000)}-{ctx.rng.randrange(10, 100)}",
+                            str(ctx.rng.randrange(1000, 10000))])
+    return f"{ctx.rng.randrange(0, 1000000):06d}"
+
+
+PES_SLOTS_INVALIDOS = ["email", "matricula", "telefone", "cpf_final", "cracha"]
+
+
+def _pes_termo_recusado(termo: str) -> bool:
+    t = termo.strip()
+    return len(t) < 2 or not re.search(r"[^\W\d_]", t) or "@" in t or sum(c.isdigit() for c in t) > 2
+
+
+@cenario("erro_ferramenta", 1.0)
+def pes_erros(ctx: Ctx):
+    """Erros do cadastro: tipo que o site não tem (lista os tipos), termo que não é nome, sem permissão."""
+    ctx._pes_tipos = pes_tipos_site(ctx)
+    caso = rodizio("pes_erros.caso", ["tipo", "termo", "tipo", "permissao", "termo"])
+    if caso == "termo":
+        slots = {k: _pes_valor_invalido(ctx, i) for i, k in enumerate(PES_SLOTS_INVALIDOS)}
+        texto, r = ctx.fala("pes_termo_invalido", **slots)
+        (slot, termo), = r.items()
+        if not _pes_termo_recusado(termo):
+            raise ExemploInvalido("termo inválido sorteado passaria no backend")
+        ctx.user(texto)
+        res = ctx.um("consultar_pessoas", {"termo": termo}, erro("consultar_pessoas", "PARAMETRO_INVALIDO", PES_ERRO_TERMO))
+        oque = {"email": "por e-mail", "matricula": "por matrícula", "telefone": "por telefone", "cpf_final": "por CPF",
+                "cracha": "por número de crachá"}[slot]
+        return ctx.assistant(ctx.escolha([
+            f"Não consigo buscar {oque}: a consulta de pessoas aceita só o nome (ou parte dele). Se souber o nome, eu procuro.",
+            f"A busca no cadastro de pessoas é só por nome; {oque} ela não aceita. Me diga o nome da pessoa que eu consulto.",
+            f"O cadastro recusou a busca {oque}: só dá para procurar pelo nome da pessoa. Pode me passar o nome?",
+        ]))
+    if caso == "permissao":
+        canon = ctx.escolha(ctx._pes_tipos)
+        if ctx.chance(0.5):
+            texto, r = ctx.fala("pes_contar_tipo", tipo_pessoa=pes_tipo_falado(ctx, canon))
+            args = {"tipo_pessoa": r["tipo_pessoa"], "limite": 1}
+        else:
+            texto, _ = ctx.fala("pes_contar_todos")
+            args = {"limite": 1}
+        ctx.user(texto)
+        res = ctx.um("consultar_pessoas", args,
+                     erro("consultar_pessoas", "SEM_PERMISSAO", ERROS["SEM_PERMISSAO"].format(modulo=MODULO_DE["consultar_pessoas"])))
+        return ctx.assistant(resposta_erro(ctx, res))
+    # tipo que o site não tem
+    ausentes = [t for t in PES_TIPOS_AUSENTES if not pes_casa_tipo(PES_PLURAL[t], ctx._pes_tipos)]
+    if not ausentes:
+        raise ExemploInvalido("site tem todos os tipos")
+    canon = ctx.escolha(ausentes)
+    lista = ctx.chance(0.3)
+    if lista:
+        texto, r = ctx.fala("pes_lista", tipo_pessoa=pes_tipo_falado(ctx, canon))
+        args = {"tipo_pessoa": r["tipo_pessoa"]}
+    else:
+        texto, r = ctx.fala("pes_contar_tipo", tipo_pessoa=pes_tipo_falado(ctx, canon))
+        args = {"tipo_pessoa": r["tipo_pessoa"], **_pes_limite_contagem(ctx)}
+    if pes_casa_tipo(args["tipo_pessoa"], ctx._pes_tipos):
+        raise ExemploInvalido("tipo 'ausente' casa com um tipo do site")
+    ctx.user(texto)
+    res = ctx.um("consultar_pessoas", args, pes_erro_tipo(args["tipo_pessoa"], ctx._pes_tipos))
+    tipos = pes_nome_tipos(ctx._pes_tipos)
+    ctx.assistant(ctx.escolha([
+        f"Este site não tem o tipo de pessoa “{args['tipo_pessoa']}”. Os tipos cadastrados aqui são: {tipos}. Quer que eu consulte algum deles?",
+        f"Não existe o tipo “{args['tipo_pessoa']}” no cadastro deste site. Tipos disponíveis: {tipos}. Qual deles você quer?",
+        f"O cadastro deste site não usa o tipo “{args['tipo_pessoa']}”; os tipos existentes são {tipos}. Posso contar algum desses?",
+    ]))
+
+
+@cenario("multi_turno", 1.4)
+def pes_followup(ctx: Ctx):
+    """Continuação no cadastro: troca a situação ou o tipo, pede a lista ou procura um nome entre os anteriores."""
+    ctx.marcadores.add("multi_turno")
+    ctx._pes_tipos = pes_tipos_site(ctx)
+    canon = ctx.escolha(ctx._pes_tipos)
+    passo = rodizio("pes_followup.passo", ["sit", "tipo", "lista", "nome", "sit", "lista"])
+    sit = None if passo == "sit" else rodizio("pes_followup.sit", [None, "ACTIVE", None])
+    tf = pes_tipo_falado(ctx, canon)
+    if sit:
+        texto, r = ctx.fala("pes_contar_tipo_sit", tipo_pessoa=tf, sit=ctx.escolha(PES_SIT_FALADA[sit][0]))
+    else:
+        texto, r = ctx.fala("pes_contar_tipo", tipo_pessoa=tf)
+    ctx.user(texto)
+    filtros = {"tipo_pessoa": r["tipo_pessoa"], **({"situacao": sit} if sit else {})}
+    casados = pes_casa_tipo(filtros["tipo_pessoa"], ctx._pes_tipos)
+    if not casados:
+        raise ExemploInvalido("tipo falado não casa com o site")
+    args = {**filtros, **_pes_limite_contagem(ctx)}
+    total = max(3, _pes_total(ctx, canon, sit))
+    res = ctx.um("consultar_pessoas", args, lambda a: res_pessoas(ctx, a, total, _pes_gerar_tipo(ctx, casados, sit)))
+    ctx.assistant(pes_texto_contagem(ctx, res, casados[0] if len(casados) == 1 else None, sit, casados))
+    if passo == "sit":
+        novo = ctx.escolha(["INACTIVE", "INACTIVE", "ACTIVE"])
+        texto, _ = ctx.fala("pes_mt_sit", sit=ctx.escolha(PES_SIT_FALADA[novo][0]), sit_s=ctx.escolha(PES_SIT_FALADA[novo][1]))
+        ctx.user(texto)
+        args2 = {**filtros, "situacao": novo, **_pes_limite_contagem(ctx)}
+        tot2 = min(total, _pes_total(ctx, canon, novo)) if novo == "INACTIVE" else max(0, total - ctx.rng.randrange(0, max(1, total // 5)))
+        res2 = ctx.um("consultar_pessoas", args2, lambda a: res_pessoas(ctx, a, tot2, _pes_gerar_tipo(ctx, casados, novo)))
+        return ctx.assistant(pes_texto_contagem(ctx, res2, casados[0] if len(casados) == 1 else None, novo, casados))
+    if passo == "tipo":
+        outros = [t for t in ctx._pes_tipos if t not in casados]
+        if not outros:
+            raise ExemploInvalido("sem outro tipo")
+        c2 = ctx.escolha(outros)
+        texto, r2 = ctx.fala("pes_mt_tipo", tipo_pessoa=pes_tipo_falado(ctx, c2))
+        ctx.user(texto)
+        args2 = {"tipo_pessoa": r2["tipo_pessoa"], **({"situacao": sit} if sit else {}), **_pes_limite_contagem(ctx)}
+        cas2 = pes_casa_tipo(args2["tipo_pessoa"], ctx._pes_tipos)
+        if not cas2:
+            raise ExemploInvalido("tipo falado não casa com o site")
+        tot2 = _pes_total(ctx, c2, sit)
+        res2 = ctx.um("consultar_pessoas", args2, lambda a: res_pessoas(ctx, a, tot2, _pes_gerar_tipo(ctx, cas2, sit)))
+        return ctx.assistant(pes_texto_contagem(ctx, res2, cas2[0] if len(cas2) == 1 else None, sit, cas2))
+    if passo == "lista":
+        texto, _ = ctx.fala("pes_mt_lista")
+        ctx.user(texto)
+        args2 = dict(filtros)
+        res2 = ctx.um("consultar_pessoas", args2, lambda a: res_pessoas(ctx, a, res["total"], _pes_gerar_tipo(ctx, casados, sit)))
+        n = ctx.escolha([5, 6, 8])
+        parcial = res2["total"] > min(n, len(res2["itens"]))
+        cab = f"São {res2['total']} no total; seguem {min(n, len(res2['itens']))} (lista parcial):" if parcial else "Lista:"
+        lista = pes_lista_txt(ctx, res2, n=n, com_tipo=len(casados) > 1, total_no_cabecalho=True)
+        return ctx.assistant(f"{cab}\n{lista}\n{pes_fonte(ctx, res2)}")
+    # nome entre os anteriores: termo + os mesmos filtros
+    alvo = pes_item(ctx, ctx.escolha(casados), situacao=sit)
+    falado = alvo["nome"].split(" ")[0] if ctx.chance(0.6) else alvo["nome"]
+    texto, r2 = ctx.fala("pes_mt_nome", nome=falado)
+    ctx.user(texto)
+    args2 = {**filtros, "termo": r2["nome"]}
+    achou = ctx.chance(0.75)
+    res2 = ctx.um("consultar_pessoas", args2, lambda a: res_pessoas(ctx, a, 1 if achou else 0, lambda i: alvo))
+    if res2["total"] == 0:
+        return ctx.assistant(f"Não encontrei “{r2['nome']}” entre esses cadastros.\n{pes_fonte(ctx, res2)}")
+    it = res2["itens"][0]
+    det = it["tipo_pessoa"] + (f", {it['unidade']}" if it["unidade"] else "")
+    ctx.assistant(f"Sim: {it['nome']} ({det}), cadastro {PES_SIT_PT.get(it['situacao'], it['situacao'].lower())}.\n{pes_fonte(ctx, res2)}")
+
+
+@cenario("simples", 1.2)
+def pes_distrator(ctx: Ctx):
+    """'Quantas pessoas passaram' é contar_passagens; 'qual a unidade da X' é resolver_entidade."""
+    if ctx.chance(0.7):
+        p = ctx.periodo(permitidos=["hoje", "ontem", "esta_semana", "ultimas_horas", "hoje_manha", "madrugada", "nenhum", "desde_hora"])
+        texto, _ = ctx.fala("pes_dist_passaram", quando=p.frase)
+        ctx.user(texto)
+        args = {**p.args()}
+        if ctx.chance(0.5):
+            args["tipo_sujeito"] = "PERSON"
+        e = talvez_erro(ctx, "contar_passagens", 0.03)
+        total = ctx.rng.randrange(0, 900)
+        res = ctx.um("contar_passagens", args, lambda a: e or res_contar(ctx, a, total))
+        if "erro" in res:
+            return ctx.assistant(resposta_erro(ctx, res))
+        r = res["resumo"]
+        if r["pessoas"] == 0:
+            return ctx.assistant(f"{frase_vazio(ctx, 'passagens de pessoas')}\n{ctx.fonte(res)}")
+        nota = ctx.escolha([" É o número de passagens: a mesma pessoa pode ter passado mais de uma vez.",
+                            " Conta eventos de acesso, não pessoas diferentes.", ""])
+        lib = f"{plural(r['concedidos'], 'liberada', 'liberadas')} e {plural(r['negados'], 'negada', 'negadas')}" if "tipo_sujeito" in args else ""
+        msg = f"Foram {plural(r['pessoas'], 'passagem de pessoa', 'passagens de pessoas')} no controle de acesso"
+        msg += f" ({lib})." if lib else "."
+        return ctx.assistant(f"{msg}{nota}\n{ctx.fonte(res)}")
+    if ctx.tipo_site == "industrial":
+        ctx.tipo_site = "residencial"
+    pes = ctx.pessoa(tipo="Morador" if ctx.tipo_site == "residencial" else "Colaborador")
+    texto, r = ctx.fala("pessoa_unidade", nome=nome_falado(ctx, pes))
+    ctx.user(texto)
+    res = resolver_pessoa(ctx, r["nome"], pes)
+    it = res["itens"][0]
+    ctx.assistant(ctx.escolha([f"No cadastro, {it['nome']} aparece como {it['detalhe']}.", f"{it['nome']}: {it['detalhe']}.",
+                               f"{it['nome']} tem cadastro como {it['detalhe']}."]) + f"\n{ctx.fonte(res)}")
+
+
+# ---------------------------------------------------------------- roteamento de domínio
+@cenario("multi_turno", 1.4)
+def rot_placa_lpr(ctx: Ctx):
+    """Placa com 0 no controle de acesso e o usuário fala de câmera/Intelligence/LPR: observacoes_lpr (não repete passagens)."""
+    ctx.marcadores.add("multi_turno")
+    placa = ctx.placa()
+    p = ctx.periodo(permitidos=["hoje", "ontem", "esta_semana", "ultimos_dias", "semana_passada", "nenhum", "ultimas_horas"])
+    contar = ctx.chance(0.6)
+    texto, _ = ctx.fala("contar_placa" if contar else "passagens_placa", placa=ctx.placa_falada(placa), quando=p.frase)
+    ctx.user(texto)
+    if contar:
+        res = ctx.um("contar_passagens", {**p.args(), "placa": placa}, lambda a: res_contar(ctx, a, 0))
+    else:
+        res = ctx.um("buscar_passagens", {**p.args(), "placa": placa}, lambda a: res_passagens(ctx, a, []))
+    ctx.assistant(f"Não encontrei passagens da placa {placa} no controle de acesso no período.\n{ctx.fonte(res)}")
+    porque = ctx.chance(0.3)
+    texto, _ = ctx.fala("rot_lpr_porque" if porque else "rot_lpr_insiste")
+    ctx.user(texto)
+    args = {**p.args(), "placa": placa}
+    if "intelligence" in texto.lower() and ctx.chance(0.6):
+        args["origem"] = "INTELLIGENCE_LPR"
+    vazio = ctx.chance(0.12)
+    cams = [ctx.camera(ctx.escolha([c for c in M.CAMERAS[ctx.tipo_site] if "LPR" in c] or [None]))]
+
+    def gerar(a):
+        per = ctx.periodo_res(a)
+        n = 0 if vazio else ctx.rng.randrange(1, 6)
+        return res_lpr(ctx, a, [obs_lpr(ctx, t, placa, ctx.escolha(cams + [ctx.camera()]), a.get("origem")) for t in ctx.instantes(per, n)])
+
+    res2 = ctx.um("observacoes_lpr", args, gerar)
+    expl = ""
+    if porque:
+        expl = ctx.escolha([
+            "O zero era do controle de acesso (leitoras, cancelas e TAG), que não inclui as leituras das câmeras. ",
+            "Informei 0 porque consultei as passagens do controle de acesso; leitura de câmera é outro registro. ",
+        ])
+    if res2["total"] == 0:
+        return ctx.assistant(f"{expl}Também não encontrei leituras da placa {placa} nas câmeras (Analytics LPR) no mesmo período. "
+                             f"Vale conferir se a placa está completa e certa.\n{ctx.fonte(res2)}")
+    linhas = "\n".join(linha_lpr(ctx, o, com_placa=False) for o in res2["itens"][:5])
+    fim = ctx.escolha([
+        "A câmera registrou o veículo, mas não há passagem dele no controle de acesso nesse período.",
+        "Leitura de câmera mostra que o veículo foi visto; ela não indica que houve passagem pela cancela.",
+        "São registros diferentes: as câmeras leram a placa, mas o controle de acesso não tem passagem dela.",
+    ])
+    ctx.assistant(f"{expl}Nas câmeras sim: a placa {placa} foi lida {vezes(res2['total'])} no mesmo período:\n{linhas}\n{fim}\n{ctx.fonte(res2)}")
+
+
+_ROT_CAM_PREF = ["Entrada", "Saída", "Cancela", "Portaria"]  # femininos: "na {camera}", "pela {camera}"
+
+
+def _rot_cam_nomes(ctx: Ctx) -> tuple[str, str]:
+    pref = ctx.escolha(_ROT_CAM_PREF)
+    letra = ctx.escolha("RPVS")
+    n = ctx.rng.randrange(1, 4)
+    outro = ctx.escolha([f"{pref} {letra}{n + 1}", f"{ctx.escolha([p for p in _ROT_CAM_PREF if p != pref])} {letra}{n}"])
+    return f"{pref} {letra}{n}", outro
+
+
+def _rot_cam_falada(ctx: Ctx, nome: str) -> str:
+    return nome.lower() if ctx.chance(0.45) else nome
+
+
+def _rot_ultima_leitura(ctx: Ctx, cam: dict, falado: str) -> None:
+    """resolver_entidade(camera) e observacoes_lpr(camera_id, limite=1): nunca local_id."""
+    resolver_camera(ctx, cam, falado)
+    vazio = ctx.chance(0.1)
+    total = 0 if vazio else ctx.rng.randrange(1, 400)
+    radar = cam["nome"].startswith("Radar")
+
+    def gerar(a):
+        per = ctx.periodo_res(a)
+        if total == 0:
+            return res_lpr(ctx, a, [])
+        t = ctx.agora - timedelta(minutes=ctx.rng.randrange(1, 300))
+        o = obs_lpr(ctx, t.replace(microsecond=0), ctx.placa(), cam, "HEIMDALL_RADAR" if radar else None)
+        if datetime.fromisoformat(o["observado_em"]) < datetime.fromisoformat(per["inicio"]):
+            raise ExemploInvalido("leitura fora do período")
+        return res_lpr(ctx, a, [o], total=total)
+
+    res = ctx.um("observacoes_lpr", {"camera_id": cam["id"], "limite": 1}, gerar)
+    if res["total"] == 0:
+        return ctx.assistant(f"A câmera {cam['nome']} não registrou leitura de placa nas últimas 24 horas.\n{ctx.fonte(res)}")
+    o = res["itens"][0]
+    t = datetime.fromisoformat(o["observado_em"])
+    s = f"A última placa lida pela câmera {cam['nome']} foi {o['placa']}, {ctx.quando(t)}"
+    if o["velocidade_kmh"] is not None:
+        s += f", a {o['velocidade_kmh']} km/h"
+    s += "."
+    if res["truncado"] and ctx.chance(0.5):
+        s += f" Nas últimas 24 horas ela fez {plural(res['total'], 'leitura', 'leituras')}."
+    ctx.assistant(f"{s}\n{ctx.fonte(res)}")
+
+
+@cenario("multi_turno", 1.4)
+def rot_camera_nome(ctx: Ctx):
+    """'Entrada R1 é a câmera': resolver_entidade(camera) e observacoes_lpr(camera_id, limite=1), nunca local_id."""
+    nome, outro = _rot_cam_nomes(ctx)
+    cam = ctx.camera(nome)
+    modo = rodizio("rot_camera_nome.modo", ["multi", "direto", "multi", "local_existe"])
+    falado = _rot_cam_falada(ctx, nome)
+    if modo == "direto":
+        texto, r = ctx.fala("rot_cam_direto", camera=falado)
+        ctx.user(texto)
+        _rot_ultima_leitura(ctx, cam, r["camera"])
+    else:
+        ctx.marcadores.add("multi_turno")
+        texto, r = ctx.fala("rot_cam_ultimo", camera=falado)
+        ctx.user(texto)
+        if modo == "multi":
+            ctx.um("resolver_entidade", {"tipo": "local", "termo": r["camera"]},
+                   lambda a: res_resolver(ctx, a["termo"], "local", []))
+            ctx.marcadores.add("nao_encontrado")
+            ctx.assistant(ctx.escolha([
+                f"Não encontrei um local chamado “{r['camera']}” neste site. É o nome de uma câmera? Se for, eu consulto a última placa que ela leu.",
+                f"Não há local “{r['camera']}” no cadastro deste site. Se for uma câmera, me confirme que eu vejo as leituras de placa dela.",
+            ]) + "\nFonte: Cadastro.")
+        else:
+            loc = ctx.local(nome)
+            resolver_local(ctx, loc, r["camera"])
+            veic = ctx.veiculo()
+
+            def g_acc(a):
+                per = ctx.periodo_res(a)
+                t = ctx.instantes(per, 1)[0]
+                return res_passagens(ctx, a, [passagem(ctx, t, concedido=ctx.chance(0.85), veiculo=veic, local=loc)],
+                                     total=ctx.rng.randrange(1, 120))
+
+            acc = ctx.um("buscar_passagens", {"local_id": loc["id"], "tipo_sujeito": "VEHICLE", "limite": 1}, g_acc)
+            it = acc["itens"][0]
+            t = datetime.fromisoformat(it["ocorrido_em"])
+            ctx.assistant(f"No controle de acesso, o último veículo em {loc['nome']} foi a placa {it['veiculo']['placa']}, "
+                          f"{ctx.quando(t)} ({'liberado' if it['concedido'] else 'negado'}).\n{ctx.fonte(acc)}")
+        texto, r2 = ctx.fala("rot_cam_eh_camera", camera=falado)
+        ctx.user(texto)
+        termo = r2.get("camera", r["camera"])
+        _rot_ultima_leitura(ctx, cam, termo)
+    if ctx.chance(0.4):
+        ctx.marcadores.add("multi_turno")
+        cam2 = ctx.camera(outro)
+        texto, r3 = ctx.fala("rot_cam_outra", camera=_rot_cam_falada(ctx, outro))
+        ctx.user(texto)
+        _rot_ultima_leitura(ctx, cam2, r3["camera"])
+
+
+CRED_PT = {"CARD": "cartão", "FACE": "facial", "QRCODE": "QR code", "PIN": "senha", "TAG": "TAG", "PLATE": "placa"}
+
+
+@cenario("simples", 1.0)
+def rot_facial(ctx: Ctx):
+    """'Acesso por facial' = passagens liberadas lidas por credencial.tipo FACE (não o motivo FACE_RECOGNITION_FAILED)."""
+    p = ctx.periodo(permitidos=["hoje", "ontem", "esta_semana", "ultimas_horas", "nenhum", "desde_hora", "hoje_manha"])
+    if ctx.chance(0.25):
+        texto, _ = ctx.fala("rot_facial_falha", quando=p.frase)
+        ctx.user(texto)
+        total = 0 if ctx.chance(0.2) else ctx.rng.randrange(1, 25)
+        res = ctx.um("contar_passagens", {**p.args(), "motivo": "FACE_RECOGNITION_FAILED"}, lambda a: res_contar(ctx, a, total, conc=0, veic_frac=0))
+        if res["total"] == 0:
+            return ctx.assistant(f"Não encontrei negativas por face não reconhecida no período.\n{ctx.fonte(res)}")
+        return ctx.assistant(f"{plural(res['total'], 'acesso foi negado', 'acessos foram negados')} por face não reconhecida no período.\n{ctx.fonte(res)}")
+    texto, _ = ctx.fala("rot_facial", quando=p.frase)
+    ctx.user(texto)
+    args = {**p.args(), "concedido": True}
+    if ctx.chance(0.35):
+        args["tipo_sujeito"] = "PERSON"
+    trunc = ctx.chance(0.55)
+    if trunc:
+        args["limite"] = ctx.escolha([5, 8])
+        total = args["limite"] + ctx.rng.randrange(1, 300)
+    else:
+        total = ctx.rng.randrange(0, 7)
+    tem_face = ctx.chance(0.65)
+    e = talvez_erro(ctx, "buscar_passagens", 0.03)
+
+    def gerar(a):
+        if e:
+            return e
+        per = ctx.periodo_res(a)
+        n = min(total, a.get("limite", 20))
+        ts = ctx.instantes(per, n)
+        itens = [passagem(ctx, t, concedido=True, pessoa=ctx.pessoa(), motivo="GRANTED") for t in ts]
+        face = set(ctx.rng.sample(range(len(itens)), ctx.rng.randrange(1, len(itens) + 1))) if tem_face and itens else set()
+        for i, it in enumerate(itens):
+            if i in face:
+                it["credencial"] = {"tipo": "FACE", "valor_mascarado": None}
+            elif it["credencial"]["tipo"] == "FACE":
+                tipo = ctx.escolha(["CARD", "QRCODE", "PIN", "CARD"])
+                it["credencial"] = {"tipo": tipo, "valor_mascarado": "********" + "".join(ctx.escolha(string.digits) for _ in range(4))}
+        return res_passagens(ctx, a, itens, total=total)
+
+    res = ctx.um("buscar_passagens", args, gerar)
+    if "erro" in res:
+        return ctx.assistant(resposta_erro(ctx, res))
+    if res["total"] == 0:
+        return ctx.assistant(f"Não houve acesso liberado no período, então nenhum por facial.\n{ctx.fonte(res)}")
+    faces = [it for it in res["itens"] if it["credencial"]["tipo"] == "FACE"]
+    n = len(res["itens"])
+    quem = tpl_usado(ctx).startswith("quem")
+    if faces:
+        u = faces[0]
+        t = datetime.fromisoformat(u["ocorrido_em"])
+        ult = f"o mais recente foi {u['pessoa']['nome']}, {ctx.quando(t)}, em {u['local']['nome']}"
+        if res["truncado"]:
+            msg = (f"Entre os {n} acessos liberados mais recentes (de {res['total']} no período), "
+                   f"{plural(len(faces), 'foi', 'foram')} por reconhecimento facial; {ult}. "
+                   f"Como a lista é parcial, não dá para contar todos os acessos por facial do período.")
+        else:
+            msg = f"Dos {plural(n, 'acesso liberado', 'acessos liberados')} no período, {len(faces)} por reconhecimento facial; {ult}."
+        if quem:
+            linhas = []
+            for f in faces[:4]:
+                tf = datetime.fromisoformat(f["ocorrido_em"])
+                q = hm(tf) if tf.date() == ctx.hoje.date() else f"{dm(tf)} {hm(tf)}"
+                linhas.append(f"- {q} — {f['pessoa']['nome']}, {f['local']['nome']}")
+            if res["truncado"]:
+                cab = f"Nos {n} acessos liberados mais recentes (de {res['total']} no período), {len(faces)} por reconhecimento facial:"
+                linhas.append("A lista é parcial; o restante está na tela de Logs de acesso.")
+            else:
+                cab = f"Dos {plural(n, 'acesso liberado', 'acessos liberados')} no período, {len(faces)} por reconhecimento facial:"
+            msg = cab + "\n" + "\n".join(linhas)
+        else:
+            msg = "Sim. " + msg
+        return ctx.assistant(f"{msg}\n{ctx.fonte(res)}")
+    tipos = sorted({CRED_PT.get(it["credencial"]["tipo"], it["credencial"]["tipo"] or "não informado") for it in res["itens"]})
+    if res["truncado"]:
+        msg = (f"Nos {n} acessos liberados mais recentes (de {res['total']} no período) não aparece nenhum por facial "
+               f"(só {', '.join(tipos)}). A consulta trouxe só parte da lista, então não dá para afirmar que não houve; "
+               f"a lista completa está na tela de Logs de acesso.")
+    elif n == 1:
+        msg = f"O único acesso liberado do período foi por {tipos[0]}, não por facial."
+    else:
+        msg = f"Os {n} acessos liberados do período foram por {', '.join(tipos)}; nenhum por facial."
+    if not res["truncado"] and not quem:
+        msg = "Não. " + msg
+    ctx.assistant(f"{msg}\n{ctx.fonte(res)}")
+
+
+@cenario("multi_turno", 1.2)
+def rot_truncado(ctx: Ctx):
+    """Lista de leituras truncada e a pergunta seguinte pede total, máximo ou ranking: usa o total
+    ou contar_observacoes_lpr com os mesmos filtros, nunca conta os itens visíveis."""
+    ctx.marcadores.add("multi_turno")
+    tipo = rodizio("rot_truncado.tipo", ["geral", "radar", "placa"])
+    p = ctx.periodo(permitidos=_LPRC_PERIODOS, evitar=["madrugada"] if tipo == "placa" else None)
+    n = ctx.escolha([3, 5])
+    v = _lprc_vmin(ctx)
+    placa = ctx.placa()
+    filtros = dict(p.args())
+    if tipo == "geral":
+        texto, _ = ctx.fala("rot_trunc_geral", n=n, quando=p.frase)
+    elif tipo == "radar":
+        texto, _ = ctx.fala("rot_trunc_radar", n=n, v=v, quando=p.frase)
+        filtros.update({"origem": "HEIMDALL_RADAR", "velocidade_min_kmh": v + 1})
+    else:
+        texto, _ = ctx.fala("rot_trunc_placa", n=n, placa=ctx.placa_falada(placa), quando=p.frase)
+        filtros["placa"] = placa
+    ctx.user(texto)
+    cams = _lprc_radares(ctx, ctx.rng.randrange(1, 4)) if tipo == "radar" else [ctx.camera() for _ in range(ctx.rng.randrange(1, 4))]
+    cams = list({c["id"]: c for c in cams}.values())
+    total = n + ctx.rng.randrange(1, 40 if tipo == "placa" else 250)
+
+    def g1(a):
+        per = ctx.periodo_res(a)
+        its = []
+        for t in ctx.instantes(per, n):
+            pl = placa if tipo == "placa" else ctx.placa()
+            vel = ctx.rng.randrange(v + 1, v + 45) if tipo == "radar" else None
+            its.append(obs_lpr(ctx, t, pl, ctx.escolha(cams), "HEIMDALL_RADAR" if tipo == "radar" else None, vel))
+        return res_lpr(ctx, a, its, total=total)
+
+    res1 = ctx.um("observacoes_lpr", {**filtros, "limite": n}, g1)
+    linhas = "\n".join(linha_lpr(ctx, o, com_placa=tipo != "placa") for o in res1["itens"])
+    ctx.assistant(f"{plural(res1['total'], 'leitura', 'leituras')} no período; as {len(res1['itens'])} mais recentes:\n{linhas}\n"
+                  f"Mostrando {len(res1['itens'])} de {res1['total']}.\n{ctx.fonte(res1)}")
+    ops = {"geral": ["total", "top_placa", "cam"], "radar": ["total", "top_placa", "max", "cam"],
+           "placa": ["total", "cam"] + (["mes"] if p.tipo in ("hoje", "ontem", "ultimas_horas", "nenhum")
+                                         and ctx.agora.day > 2 else [])}[tipo]
+    passo = ctx.escolha(ops)
+    texto, _ = ctx.fala({"total": "rot_trunc_total", "top_placa": "rot_trunc_top_placa", "max": "rot_trunc_max",
+                         "cam": "rot_trunc_cam", "mes": "rot_trunc_mes"}[passo])
+    ctx.user(texto)
+    if passo == "total":
+        return ctx.assistant(f"No total foram {plural(res1['total'], 'leitura', 'leituras')} no período; antes mostrei só as "
+                             f"{len(res1['itens'])} mais recentes.\n{ctx.fonte(res1)}")
+    radar = tipo == "radar"
+    if passo == "mes":
+        p2 = Periodo("este_mes", "este mês", ctx.hoje.replace(day=1), ctx.agora)
+        ctx.periodos.append("este_mes")
+        a2 = {**p2.args(), "placa": placa}
+        tot2 = total + ctx.rng.randrange(0, 60)
+        res2 = ctx.um("contar_observacoes_lpr", a2, lambda a: res_contar_lpr(ctx, a, None, tot2, False))
+        return ctx.assistant(f"Neste mês a placa {placa} foi lida {vezes(res2['total'])} pelas câmeras.\n{ctx.fonte(res2)}")
+    a2 = dict(filtros)
+    if passo == "top_placa":
+        a2["agrupar_por"] = "placa"
+        chaves = [(pl, pl) for pl in {o["placa"] for o in res1["itens"]} | {ctx.placa() for _ in range(ctx.rng.randrange(1, 6))}]
+        chaves.sort()
+    elif passo == "cam":
+        a2["agrupar_por"] = "camera"
+        chaves = [(str(c["id"]), c["nome"]) for c in cams]
+    else:
+        chaves = [(str(c["id"]), c["nome"]) for c in cams]
+    res2 = ctx.um("contar_observacoes_lpr", a2, lambda a: res_contar_lpr(ctx, a, chaves, total, radar))
+    escopo = f"Considerando as {res2['total']} leituras do período (não só as {len(res1['itens'])} que mostrei)"
+    if passo == "max":
+        return ctx.assistant(f"{escopo}, a maior velocidade foi {_lprc_maior(res2)}.\n{_lprc_rodape(ctx, res2)}")
+    top = res2["itens"][0]
+    if passo == "top_placa":
+        msg = f"{escopo}, a placa mais lida foi {top['rotulo']}, {vezes(top['total'])}."
+    else:
+        msg = f"{escopo}, a câmera com mais leituras foi a {top['rotulo']}, com {top['total']}."
+    ctx.assistant(f"{msg}\n{_lprc_linhas(res2, vel=radar)}\n{_lprc_rodape(ctx, res2)}")
+
+
+@cenario("simples", 0.7)
+def rot_analitico(ctx: Ctx):
+    """Perguntas de analítico de vídeo com cara de 'pessoas': eventos_camera, não passagens nem cadastro."""
+    tipo = rodizio("rot_analitico.tipo", ["region_entrance", "tripwire", "loitering", "people_gathering", "intrusion"])
+    p = _oca_periodo(ctx, 0.2, evitar=["mes_passado"])
+    texto, _ = ctx.fala(f"rot_anal_{tipo}", quando=p.frase)
+    ctx.user(texto)
+    args = {**p.args(), "tipo": tipo}
+    e = talvez_erro(ctx, "eventos_camera", 0.03)
+    total = 0 if ctx.chance(0.2) else ctx.rng.randrange(1, 7)
+
+    def gerar(a):
+        if e:
+            return e
+        per = ctx.periodo_res(a)
+        n = min(total, a.get("limite", 20))
+        return res_cam_lista(ctx, a, [evento_cam(ctx, t, tipo) for t in ctx.instantes(per, n)], total=total)
+
+    res = ctx.um("eventos_camera", args, gerar)
+    if "erro" in res:
+        return ctx.assistant(resposta_erro(ctx, res))
+    rot = M.TIPOS_CAMERA[tipo][0].lower()
+    if res["total"] == 0:
+        return ctx.assistant(f"Os analíticos de vídeo não registraram {rot} no período.\n{ctx.fonte(res)}")
+    nota = ctx.escolha(["", " São detecções das câmeras, não passagens do controle de acesso."])
+    linhas = linhas_cam(ctx, res, n=len(res["itens"]))
+    ctx.assistant(f"As câmeras registraram {plural(res['total'], 'evento', 'eventos')} de {rot} no período.{nota}\n{linhas}\n{ctx.fonte(res)}")
 
 
 # =============================================================================
