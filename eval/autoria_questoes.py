@@ -606,7 +606,7 @@ n = len(obs(camera="Radar Avenida das Quaresmeiras", ini=ONTEM_I, fim=ONTEM_F))
 Q("lpr", "Quantas leituras o radar da avenida fez ontem?",
   [C("resolver_entidade", tipo="camera", termo="radar da avenida"),
    C("observacoes_lpr", camera_id=ID["Radar Avenida das Quaresmeiras"], limite=1, **R_ONTEM)],
-  ["observacoes_lpr"], [("observacoes_lpr", {**P_ONTEM})],
+  ["observacoes_lpr|contar_observacoes_lpr"], [("observacoes_lpr|contar_observacoes_lpr", {**P_ONTEM})],
   [F("numero", n, "c1:total")], opcionais=["resolver_entidade"],
   notas="Só há um radar no site: filtrar por camera_id ou por origem=HEIMDALL_RADAR dá o mesmo total.")
 
@@ -939,8 +939,8 @@ Q("correlacao", "A câmera leu a placa HGF6J71 hoje. Ela teve alguma passagem re
 Q("correlacao", "De quem são os carros que passaram acima de 80 km/h ontem?",
   [C("observacoes_lpr", velocidade_min_kmh=80, **R_ONTEM),
    C("veiculo_por_placa", placa="KDU7E58"), C("veiculo_por_placa", placa="QTA8F42")],
-  ["observacoes_lpr", "veiculo_por_placa"],
-  [("observacoes_lpr", {"velocidade_min_kmh": um_de(80, 81), **P_ONTEM}),
+  ["observacoes_lpr|contar_observacoes_lpr", "veiculo_por_placa"],
+  [("observacoes_lpr|contar_observacoes_lpr", {"velocidade_min_kmh": um_de(80, 81), **P_ONTEM}),
    ("veiculo_por_placa", {"placa": "KDU7E58"}), ("veiculo_por_placa", {"placa": "QTA8F42"})],
   [F("placa", "KDU7E58", "c1:placa"), F("texto", "sem cadastro", "c1:situacao_cadastro", igual="NOT_FOUND",
                                          alternativas=NEG_CADASTRO),
@@ -1522,9 +1522,9 @@ n = len(obs(camera="Câmera LPR Entrada Norte", ini=HOJE))
 Q("roteamento_dominio", "Hoje, quantas placas a câmera LPR da Entrada Norte capturou?",
   [C("resolver_entidade", tipo="camera", termo="câmera LPR da Entrada Norte"),
    C("observacoes_lpr", camera_id=ID["Câmera LPR Entrada Norte"], limite=1, **R_HOJE)],
-  ["resolver_entidade", "observacoes_lpr"],
+  ["resolver_entidade", "observacoes_lpr|contar_observacoes_lpr"],
   [("resolver_entidade", {"tipo": "camera"}),
-   ("observacoes_lpr", {"camera_id": ID["Câmera LPR Entrada Norte"], **P_HOJE})],
+   ("observacoes_lpr|contar_observacoes_lpr", {"camera_id": ID["Câmera LPR Entrada Norte"], **P_HOJE})],
   [F("numero", n, "c1:total")],
   notas="Câmera citada pelo nome: resolver tipo='camera' e camera_id; nunca local_id em contar_passagens.")
 
