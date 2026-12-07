@@ -63,9 +63,10 @@ então o `total` bate com a tela. Regras do contrato:
 - itens = `{id, nome, tipo_pessoa, unidade, situacao, site_id}` e nada mais:
   nunca CPF, e-mail, telefone, documento ou foto;
 - `link_tela` = `/porteiro/pessoas?status=ACTIVE|INACTIVE` (só `status`, que
-  é o único filtro que a tela lê da URL); com `tipo_pessoa` ou `unidade_id`,
-  `/porteiro/pessoas` sem query, para a tela não mostrar outro total. `termo`
-  e nome de pessoa nunca vão para a URL (`docs/PROTOCOLO_AGENTE.md` §4.3.1).
+  é o único filtro que a tela lê da URL); com `termo`, `tipo_pessoa` ou
+  `unidade_id`, `/porteiro/pessoas` sem query, para a tela não mostrar outro
+  total. `termo` e nome de pessoa nunca vão para a URL
+  (`docs/PROTOCOLO_AGENTE.md` §4.3.1).
 
 Nenhuma outra ferramenta extra foi criada: lista de bloqueio por placa cabe
 em `veiculo_por_placa`, e passagens negadas por bloqueio cabem em

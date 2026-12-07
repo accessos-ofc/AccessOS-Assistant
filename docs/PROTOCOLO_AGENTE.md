@@ -591,7 +591,9 @@ Mapeamento de parâmetros e valores padrão: tabela "Mapeamento de parâmetros" 
   predicado **só de nome** (dobrando acento e caixa), nunca os ramos de e-mail, CPF ou matrícula da
   busca da tela, e é recusado com `PARAMETRO_INVALIDO` quando, depois do trim, tem menos de 2
   caracteres, não tem letra, tem `@` ou tem mais de 2 dígitos. `tipo_pessoa` é resolvido com leitura simples de `person_type_definitions` do
-  tenant e site (igual sem acento e caixa; senão por prefixo, aceitando plural); nunca chamar
+  tenant e site (igual sem acento e caixa; senão por prefixo, aceitando plural, preferindo os tipos
+  cobertos por inteiro pelas palavras faladas: "funcionários" → só Funcionário, como "funcionário";
+  "terceirizados" → Funcionário terceirizado); nunca chamar
   `PersonTypesService.findAll`/`getById`, que gravam os tipos padrão. Tipo inexistente →
   `ENTIDADE_NAO_ENCONTRADA` com "Tipos cadastrados: …" do site. `periodo = null`;
   `truncado = total > itens.length`.
@@ -602,8 +604,8 @@ Mapeamento de parâmetros e valores padrão: tabela "Mapeamento de parâmetros" 
   `src/module/assistant/assistant-tool-links.ts`, com as chaves de `CHAVES_DO_LINK`):
   `buscar_passagens`/`contar_passagens` → `/porteiro/historico` com os filtros da consulta;
   `ultima_passagem` → `/porteiro/historico` só com placa (de `from` = minuto da última passagem
-  até `to` = agora, quando cabe nos 92 dias da tela; sem passagem, só a placa), e `null` por
-  pessoa; `observacoes_lpr`/`eventos_camera` → `/porteiro/video-monitoramento/eventos`;
+  até `to` = agora, ou até 92 dias depois dela quando é mais antiga que isso, para a passagem
+  aparecer na tela; sem passagem, só a placa), e `null` por pessoa; `observacoes_lpr`/`eventos_camera` → `/porteiro/video-monitoramento/eventos`;
   `alarmes` → `/porteiro/alarmes` (filtros só com `minha_fila`); `ocorrencias` →
   `/porteiro/incidentes` (com `incident=<id>` quando a lista tem exatamente um item);
   `resumo_turno` → `/porteiro/livro-de-turnos`; `visitas_abertas` → `/porteiro/visitantes`;
@@ -640,7 +642,9 @@ Regras para todas as telas:
 - Um link com filtros descreve a consulta inteira: os outros filtros da tela voltam ao padrão
   (em incidentes, só `incident` mantém os filtros atuais).
 - Se a tela não consegue reproduzir o recorte da resposta, o backend emite a rota sem query, em
-  vez de um link que mostraria outro total.
+  vez de um link que mostraria outro total. Vale também para a janela: acima de 92 dias
+  (histórico) ou 31 dias (eventos de câmera) o link sai sem nenhum filtro, porque sem `from`/`to`
+  a tela volta ao período padrão (hoje) e placa, pessoa ou câmera mostrariam outra lista.
 
 | Tela | Chaves que a tela lê | O que o backend emite |
 | --- | --- | --- |
@@ -652,7 +656,7 @@ Regras para todas as telas:
 | `/porteiro/visitantes` | `aba` (`ativos`\|`pendentes`\|`terceirizados`\|`recorrentes`) | `visitas_abertas`: `status=PENDING` → `pendentes`; `tipo=SERVICE_PROVIDER` → `terceirizados`; senão `ativos`. `recorrentes` nunca é emitido |
 | `/porteiro/estacionamento` | `estadias` (`abertas`\|`encerradas`; nunca placa) | nenhuma ferramenta aponta para esta tela hoje |
 | `/porteiro/veiculos` | `q` (só placa normalizada) | `veiculo_por_placa` |
-| `/porteiro/pessoas` | `status` (`ACTIVE`\|`INACTIVE`) e nada mais | `consultar_pessoas`: `status` = `situacao` quando não há `tipo_pessoa` nem `unidade_id`; com tipo ou unidade, `/porteiro/pessoas` sem query (a tela ainda não filtra por eles, §4.4 item 8). `termo` **nunca** vai para o link. Ex.: `/porteiro/pessoas?status=ACTIVE` |
+| `/porteiro/pessoas` | `status` (`ACTIVE`\|`INACTIVE`) e nada mais | `consultar_pessoas`: `status` = `situacao` quando não há `termo`, `tipo_pessoa` nem `unidade_id`; com termo, tipo ou unidade, `/porteiro/pessoas` sem query (a tela ainda não filtra por eles pela URL, §4.4 item 8). `termo` **nunca** vai para o link. Ex.: `/porteiro/pessoas?status=ACTIVE` |
 
 ### 4.4 Lacunas (trabalho novo no backend)
 

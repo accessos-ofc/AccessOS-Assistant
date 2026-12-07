@@ -853,17 +853,19 @@ class Backend:
         itens = [{"id": p.id, "nome": p.nome, "tipo_pessoa": p.tipo_pessoa,
                   "unidade": self.m.unidades[p.unidade_id].nome if p.unidade_id else None,
                   "situacao": p.situacao, "site_id": p.site_id} for p in sel[:lim]]
-        # Como linkPessoas do backend: a tela só filtra `status` pela URL. Com tipo ou unidade o total da tela
-        # não bateria com a resposta, então o link sai sem query. O termo (nome) nunca vai para a URL.
+        # Como linkPessoas do backend: a tela só filtra `status` pela URL. Com termo (nome), tipo ou unidade o
+        # total da tela não bateria com a resposta, então o link sai sem query. O termo nunca vai para a URL.
         link = "/porteiro/pessoas"
-        if tipos is None and "unidade_id" not in args and "situacao" in args:
+        if tt is None and tipos is None and "unidade_id" not in args and "situacao" in args:
             link += "?" + urlencode({"status": args["situacao"]})
         return self._envelope("consultar_pessoas", "Cadastro", ctx, None, itens, len(sel), link)
 
 
 def _casa_tipo_pessoa(texto: str, tipos_do_site: List[str]) -> List[str]:
-    """Tipos do site que casam com o texto: igual sem acento/caixa; senão, palavra a palavra por prefixo
-    (aceita plural: 'moradores' -> Morador, 'prestadores' -> Prestador de serviço)."""
+    """Tipos do site que casam com o texto, como casaTipoDePessoa do backend: 1) igual sem acento/caixa;
+    2) cobertura completa por prefixo nos dois sentidos (toda palavra falada casa com uma do tipo e toda
+    palavra do tipo com uma falada: 'funcionários' -> só Funcionário, não Funcionário terceirizado);
+    3) parcial, toda palavra falada casa com alguma do tipo ('terceirizados' -> Funcionário terceirizado)."""
     alvo = normalizar(texto).strip()
     exatos = [t for t in tipos_do_site if normalizar(t) == alvo]
     if exatos:
@@ -871,8 +873,13 @@ def _casa_tipo_pessoa(texto: str, tipos_do_site: List[str]) -> List[str]:
     tt = tokens(texto)
     if not tt:
         return []
-    return [t for t in tipos_do_site
-            if all(any(a.startswith(x) or x.startswith(a) for a in tokens(t)) for x in tt)]
+
+    def casa(a: str, b: str) -> bool:
+        return a.startswith(b) or b.startswith(a)
+
+    parciais = [t for t in tipos_do_site if all(any(casa(x, a) for a in tokens(t)) for x in tt)]
+    completos = [t for t in parciais if all(any(casa(x, a) for x in tt) for a in tokens(t))]
+    return completos or parciais
 
 
 def _prioridade(sev: str) -> int:

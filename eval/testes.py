@@ -164,12 +164,27 @@ class TesteMundo(unittest.TestCase):
             link = executar("consultar_pessoas", args)["link_tela"]
             self.assertRegex(link, padrao)
             self.assertNotIn("Hespanhol", link)
-        # Contrato de linkPessoas (backend) e parsePessoasLink (PWA): só `status`; com tipo ou unidade, sem query.
+        # Contrato de linkPessoas (backend) e parsePessoasLink (PWA): só `status`; com termo, tipo ou unidade,
+        # sem query.
         self.assertEqual(executar("consultar_pessoas", {"situacao": "ACTIVE"})["link_tela"],
                          "/porteiro/pessoas?status=ACTIVE")
         for args in ({"tipo_pessoa": "morador", "situacao": "ACTIVE"}, {"unidade_id": 67, "situacao": "INACTIVE"},
+                     {"termo": "Hespanhol", "situacao": "ACTIVE"},
                      {"termo": "Hespanhol", "situacao": "ACTIVE", "tipo_pessoa": "morador", "unidade_id": 67}):
             self.assertEqual(executar("consultar_pessoas", args)["link_tela"], "/porteiro/pessoas")
+
+    def test_casa_tipo_pessoa_plural_igual_ao_singular(self):
+        # Como casaTipoDePessoa do backend: o plural não puxa o tipo de duas palavras que começa igual.
+        from mock_backend.ferramentas import _casa_tipo_pessoa
+        tipos = ["Morador", "Visitante", "Visitante recorrente", "Prestador de serviço", "Funcionário",
+                 "Funcionário terceirizado"]
+        casos = {"funcionario": ["Funcionário"], "funcionários": ["Funcionário"],
+                 "funcionarios terceirizados": ["Funcionário terceirizado"],
+                 "terceirizados": ["Funcionário terceirizado"], "visitantes": ["Visitante"],
+                 "prestadores de servico": ["Prestador de serviço"], "prestador": ["Prestador de serviço"],
+                 "síndico": []}
+        for texto, esperado in casos.items():
+            self.assertEqual(_casa_tipo_pessoa(texto, tipos), esperado, texto)
 
 
 class TesteQuestoes(unittest.TestCase):
