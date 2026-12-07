@@ -9,6 +9,7 @@
     { "$ref": "#/$defs/resultado_contar_passagens" },
     { "$ref": "#/$defs/resultado_ultima_passagem" },
     { "$ref": "#/$defs/resultado_observacoes_lpr" },
+    { "$ref": "#/$defs/resultado_contar_observacoes_lpr" },
     { "$ref": "#/$defs/resultado_veiculo_por_placa" },
     { "$ref": "#/$defs/resultado_eventos_camera" },
     { "$ref": "#/$defs/resultado_ocorrencias" },
@@ -380,6 +381,63 @@
           }
         }
       },
+      "unevaluatedProperties": false
+    },
+
+    "resultado_contar_observacoes_lpr": {
+      "allOf": [{ "$ref": "#/$defs/envelope" }],
+      "properties": {
+        "ferramenta": { "const": "contar_observacoes_lpr" },
+        "fonte": { "const": "Analytics LPR" },
+        "resumo": {
+          "type": "object",
+          "description": "Totais de TODAS as leituras que casam com o filtro (não só dos grupos listados). total do envelope = total_leituras.",
+          "properties": {
+            "total_leituras": { "type": "integer", "minimum": 0 },
+            "placas_distintas": { "type": "integer", "minimum": 0 },
+            "com_velocidade": { "type": "integer", "minimum": 0, "description": "Leituras de radar com velocidade medida." },
+            "velocidade_max_kmh": { "type": ["integer", "null"], "minimum": 0 },
+            "velocidade_media_kmh": { "type": ["integer", "null"], "minimum": 0 }
+          },
+          "required": ["total_leituras", "placas_distintas", "com_velocidade", "velocidade_max_kmh", "velocidade_media_kmh"],
+          "additionalProperties": false
+        },
+        "maior_velocidade": {
+          "type": ["object", "null"],
+          "description": "Leitura de radar mais rápida do filtro; null sem leituras de radar.",
+          "properties": {
+            "placa": { "anyOf": [{ "$ref": "#/$defs/placa" }, { "type": "null" }] },
+            "velocidade_kmh": { "type": "integer", "minimum": 0 },
+            "camera": { "$ref": "#/$defs/camera_ref" },
+            "local_nome": { "type": ["string", "null"] },
+            "observado_em": { "$ref": "#/$defs/data_hora" }
+          },
+          "required": ["placa", "velocidade_kmh", "camera", "local_nome", "observado_em"],
+          "additionalProperties": false
+        },
+        "agrupado_por": { "type": ["string", "null"], "enum": ["camera", "local", "placa", "dia", "hora", null] },
+        "ordenado_por": { "type": "string", "enum": ["total", "velocidade_max"] },
+        "grupos_total": { "type": "integer", "minimum": 0, "description": "Quantidade de grupos existentes; itens traz só os primeiros (limite)." },
+        "itens": {
+          "type": "array",
+          "maxItems": 50,
+          "description": "Os grupos com mais leituras (ou com a maior velocidade quando ordenado_por='velocidade_max'), do maior para o menor; com agrupado_por='dia'/'hora' e todos os grupos listados (grupos_total = quantidade de itens), em ordem cronológica. Vazio sem agrupamento.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "chave": { "type": "string", "description": "id da câmera ou do local ('sem_local' quando a câmera não tem local), placa, data AAAA-MM-DD ou hora HH (00-23)." },
+              "rotulo": { "type": "string", "description": "Nome legível (nome da câmera ou do local, placa, 03/12, 18h)." },
+              "total": { "type": "integer", "minimum": 0 },
+              "placas_distintas": { "type": "integer", "minimum": 0 },
+              "velocidade_max_kmh": { "type": ["integer", "null"], "minimum": 0 },
+              "velocidade_media_kmh": { "type": ["integer", "null"], "minimum": 0 }
+            },
+            "required": ["chave", "rotulo", "total", "placas_distintas", "velocidade_max_kmh", "velocidade_media_kmh"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["resumo", "maior_velocidade", "agrupado_por", "ordenado_por", "grupos_total"],
       "unevaluatedProperties": false
     },
 

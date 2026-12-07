@@ -1917,6 +1917,7 @@ def _link(base: str):
 LINK_TELA = {
     "buscar_passagens": _link("/porteiro/historico"), "contar_passagens": _link("/porteiro/historico"),
     "observacoes_lpr": _link("/porteiro/video-monitoramento/eventos"),
+    "contar_observacoes_lpr": _link("/porteiro/video-monitoramento/eventos"),
     "eventos_camera": _link("/porteiro/video-monitoramento/eventos"),
     "alarmes": lambda per: "/porteiro/alarmes", "ocorrencias": lambda per: "/porteiro/incidentes",
     "resumo_turno": lambda per: "/porteiro/livro-de-turnos", "visitas_abertas": lambda per: "/porteiro/visitantes",
@@ -1936,7 +1937,7 @@ ERROS = {
 }
 MODULO_DE = {
     "buscar_passagens": "os logs de acesso", "contar_passagens": "os logs de acesso",
-    "ultima_passagem": "a presença", "observacoes_lpr": "o Analytics LPR",
+    "ultima_passagem": "a presença", "observacoes_lpr": "o Analytics LPR", "contar_observacoes_lpr": "o Analytics LPR",
     "veiculo_por_placa": "o estacionamento", "eventos_camera": "os analíticos de câmera",
     "ocorrencias": "as ocorrências", "alarmes": "a Central de Alarmes",
     "resumo_turno": "o livro do posto", "visitas_abertas": "os visitantes",
@@ -1944,7 +1945,7 @@ MODULO_DE = {
 }
 MODULO_NOME = {
     "buscar_passagens": "Logs de acesso", "contar_passagens": "Logs de acesso",
-    "ultima_passagem": "Presença", "observacoes_lpr": "Analytics LPR",
+    "ultima_passagem": "Presença", "observacoes_lpr": "Analytics LPR", "contar_observacoes_lpr": "Analytics LPR",
     "veiculo_por_placa": "Estacionamento", "eventos_camera": "Analíticos de câmera",
     "ocorrencias": "Ocorrências", "alarmes": "Central de Alarmes",
     "resumo_turno": "Livro do posto", "visitas_abertas": "Visitantes",
@@ -8379,6 +8380,613 @@ def checar(ctx: Ctx, msgs: list[dict]) -> None:
             if "erro" not in ultimo_tool and "Fonte" not in m["content"]:
                 raise ExemploInvalido("resposta com dados sem citar fonte")
             ultimo_tool = None
+
+
+# =============================================================================
+# contar_observacoes_lpr: contagem e ranking de leituras de placa e radar
+# =============================================================================
+# "Velocidade", "radar" e "km/h" descrevem o tipo de leitura, nunca uma câmera:
+# estes cenários nunca chamam resolver_entidade para eles. Só nomes próprios de
+# câmera (ex.: "Radar Portaria Social") passam pelo resolver_entidade.
+T.update({
+    "lprc_cam_vel": [
+        "quais câmeras têm mais eventos de velocidade {quando}?",
+        "qual câmera tem a maior quantidade de eventos de velocidade {quando}?",
+        "ranking das câmeras com mais registros de radar {quando}",
+        "em qual radar aconteceram mais leituras de velocidade {quando}?",
+        "quais radares mais registraram veículos {quando}?",
+        "me mostra as câmeras com mais eventos de velocidade {quando}",
+        "qual câmera de radar mais flagrou veículos {quando}?",
+    ],
+    "lprc_cam_acima": [
+        "quais câmeras pegaram mais carros acima de {v} km/h {quando}?",
+        "qual câmera registrou mais veículos acima de {v} km/h {quando}?",
+        "em que câmera teve mais excesso acima de {v} km/h {quando}?",
+        "ranking de câmeras por carros acima de {v} km/h {quando}",
+        "qual radar flagrou mais veículos passando de {v} km/h {quando}?",
+        "quais câmeras têm mais ocorrências de velocidade acima de {v} {quando}?",
+    ],
+    "lprc_local_acima": [
+        "qual local tem maior incidência de carros acima de {v} km/h {quando}?",
+        "onde passam mais carros acima de {v} km/h {quando}?",
+        "em qual local tivemos mais veículos acima de {v} km/h {quando}?",
+        "qual ponto do site tem mais excesso acima de {v} km/h {quando}?",
+        "quais locais concentram mais carros a mais de {v} km/h {quando}?",
+        "ranking dos locais com mais veículos acima de {v} km/h {quando}",
+    ],
+    "lprc_local_vel": [
+        "qual local tem mais eventos de velocidade {quando}?",
+        "onde o radar registra mais leituras {quando}?",
+        "em que local acontecem mais registros de velocidade {quando}?",
+        "quais locais têm mais eventos de radar {quando}?",
+        "me diz o local com mais eventos de excesso de velocidade {quando}",
+    ],
+    "lprc_placa_mais": [
+        "qual a placa que foi mais coletada {quando}?",
+        "qual placa foi mais lida pelas câmeras {quando}?",
+        "qual veículo mais apareceu no LPR {quando}?",
+        "quais placas as câmeras mais registraram {quando}?",
+        "top placas lidas {quando}",
+        "qual carro passou mais vezes pelas câmeras de placa {quando}?",
+        "qual a placa com mais leituras {quando}?",
+    ],
+    "lprc_placa_acima": [
+        "qual veículo com maior incidência de velocidade acima de {v} km no radar {quando}?",
+        "qual placa mais passou acima de {v} km/h {quando}?",
+        "quem mais correu acima de {v} km/h {quando}?",
+        "quais carros foram flagrados mais vezes acima de {v} km/h {quando}?",
+        "qual veículo é o mais reincidente acima de {v} km/h {quando}?",
+        "placas com mais excessos acima de {v} km/h {quando}",
+    ],
+    "lprc_maior_vel": [
+        "qual foi a maior velocidade registrada no radar {quando}?",
+        "qual a velocidade máxima que o radar pegou {quando}?",
+        "qual o carro mais rápido {quando}?",
+        "quem passou mais rápido pelo radar {quando}?",
+        "maior velocidade medida {quando}",
+        "qual o recorde de velocidade do radar {quando}?",
+    ],
+    "lprc_cam_maior_vel": [
+        "qual câmera registrou a maior velocidade {quando}?",
+        "em qual radar foi medida a velocidade mais alta {quando}?",
+        "onde foi registrada a maior velocidade {quando}? por câmera",
+        "qual radar pegou o carro mais rápido {quando}?",
+        "ordena as câmeras pela velocidade máxima {quando}",
+    ],
+    "lprc_quantos_acima": [
+        "qual o número de carros acima de {v} km/h {quando}?",
+        "quantos veículos o radar pegou acima de {v} km/h {quando}?",
+        "quantas leituras acima de {v} km/h {quando}?",
+        "quantos excessos acima de {v} km/h tivemos {quando}?",
+        "total de veículos a mais de {v} km/h {quando}",
+        "quantas vezes passaram carros acima de {v} por hora {quando}?",
+    ],
+    "lprc_hora_acima": [
+        "qual faixa de horário concentra os veículos acima de {v} km/h {quando}?",
+        "qual hora do dia tem mais excesso acima de {v} km/h {quando}?",
+        "em que horários o radar mais pega carros acima de {v} km/h {quando}?",
+        "distribuição por hora dos veículos acima de {v} km/h {quando}",
+        "qual o horário de pico de excesso de velocidade acima de {v} km/h {quando}?",
+    ],
+    "lprc_dia_vel": [
+        "quantos eventos de velocidade tivemos por dia {quando}?",
+        "leituras do radar por dia {quando}",
+        "qual dia teve mais excesso de velocidade {quando}?",
+        "me dá a contagem diária de eventos de velocidade {quando}",
+        "como ficaram os eventos de radar dia a dia {quando}?",
+    ],
+    "lprc_camera_nomeada": [
+        "quantos eventos de velocidade a {camera} registrou {quando}?",
+        "quais placas mais passaram na {camera} {quando}?",
+        "quantos carros acima do limite na {camera} {quando}?",
+        "qual a maior velocidade medida pela {camera} {quando}?",
+        "resumo das leituras da {camera} {quando}",
+        "total de placas lidas pela {camera} {quando}",
+    ],
+    "lprc_placa_vezes": [
+        "quantas vezes a placa {placa} passou no radar {quando}?",
+        "quantas vezes o {placa} foi lido pelas câmeras {quando}?",
+        "o {placa} foi flagrado quantas vezes pelo radar {quando}?",
+        "quantas leituras da placa {placa} {quando}?",
+        "qual a velocidade máxima do {placa} no radar {quando}?",
+    ],
+    "lprc_lpr_cam": [
+        "qual câmera de placa mais leu veículos {quando}?",
+        "quais câmeras LPR tiveram mais leituras {quando}?",
+        "ranking das câmeras de leitura de placa {quando}",
+        "qual LPR registrou mais placas {quando}?",
+        "me passa o volume de leituras por câmera LPR {quando}",
+    ],
+    "lprc_site": [
+        "no {site_nome}, quais câmeras têm mais eventos de velocidade {quando}?",
+        "qual a maior velocidade registrada no {site_nome} {quando}?",
+        "quantos carros acima de {v} km/h no {site_nome} {quando}?",
+        "no site {site_nome}, qual placa foi mais lida {quando}?",
+        "ranking de radares do {site_nome} {quando}",
+    ],
+})
+
+_LPRC_PERIODOS = ["hoje", "ontem", "esta_semana", "semana_passada", "este_mes", "ultimas_horas",
+                  "ultimos_dias", "nenhum", "ontem_noite", "madrugada", "dia"]
+_LPRC_RADARES_EXTRA = ["Radar Entrada Principal", "Radar Saída", "Radar Portaria Social", "Radar Via Principal",
+                       "Radar Rua Interna", "Radar Garagem", "Radar Acesso Norte", "Radar Acesso Sul"]
+
+
+def _lprc_radares(ctx: Ctx, n: int) -> list[dict]:
+    base = [c for c in M.CAMERAS[ctx.tipo_site] if c.startswith("Radar")]
+    extras = [c for c in _LPRC_RADARES_EXTRA if c not in base]
+    ctx.rng.shuffle(extras)
+    return [ctx.camera(nm) for nm in (base + extras)[:n]]
+
+
+def _lprc_cameras_lpr(ctx: Ctx, n: int) -> list[dict]:
+    nomes = [c for c in M.CAMERAS[ctx.tipo_site] if "LPR" in c]
+    nomes += [f"Câmera LPR {loc}" for loc in M.LOCAIS[ctx.tipo_site][:6] if f"Câmera LPR {loc}" not in nomes]
+    return [ctx.camera(nm) for nm in nomes[:n]]
+
+
+def _lprc_vmin(ctx: Ctx) -> int:
+    """Limiar falado pelo usuário ("acima de v") -> velocidade_min_kmh = v + 1."""
+    return ctx.escolha([20, 30, 40, 50, 60, 70, 80])
+
+
+def _lprc_dias(per: dict) -> list[str]:
+    ini = datetime.fromisoformat(per["inicio"]).date()
+    fim = datetime.fromisoformat(per["fim"]).date()
+    dias, d = [], ini
+    while d <= fim and len(dias) < 32:
+        dias.append(d.isoformat())
+        d += timedelta(days=1)
+    return dias
+
+
+def res_contar_lpr(ctx: Ctx, a: dict, chaves: list[tuple[str, str]] | None, total: int,
+                   radar: bool, site: dict | None = None, vazio: bool = False) -> dict:
+    """Resultado coerente de contar_observacoes_lpr.
+
+    chaves = [(chave, rotulo)] candidatas para os grupos (None = sem agrupamento);
+    radar = as leituras têm velocidade (origem radar ou filtro de velocidade).
+    """
+    per = ctx.periodo_res(a)
+    vmin = a.get("velocidade_min_kmh", 15)
+    vmax = a.get("velocidade_max_kmh", vmin + 70)
+    total = 0 if vazio else total
+    agrupar = a.get("agrupar_por")
+    ordenar = a.get("ordenar_por", "total")
+    limite = a.get("limite", 10)
+    grupos = []
+    if agrupar and total and chaves:
+        k = min(len(chaves), max(1, total))
+        escolhidas = ctx.rng.sample(chaves, k)
+        cortes = sorted(ctx.rng.sample(range(1, total), k - 1)) if k > 1 and total > k else []
+        partes = [b - a_ for a_, b in zip([0] + cortes, cortes + [total])] if cortes else ([total] if k == 1 else [1] * (k - 1) + [total - k + 1])
+        for (ch, rot), n in zip(escolhidas, partes):
+            if n <= 0:
+                continue
+            g_max = ctx.rng.randrange(vmin, vmax + 1) if radar else None
+            g_avg = ctx.rng.randrange(vmin, g_max + 1) if radar else None
+            pl = 1 if agrupar == "placa" else ctx.rng.randrange(max(1, n // 2), n + 1)
+            grupos.append({"chave": ch, "rotulo": rot, "total": n, "placas_distintas": pl,
+                           "velocidade_max_kmh": g_max, "velocidade_media_kmh": g_avg})
+        if ordenar == "velocidade_max":
+            grupos.sort(key=lambda g: (-(g["velocidade_max_kmh"] or -1), -g["total"], g["chave"]))
+        else:
+            grupos.sort(key=lambda g: (-g["total"], -(g["velocidade_max_kmh"] or -1), g["chave"]))
+    grupos_total = len(grupos)
+    itens = grupos[:limite]
+    if agrupar in ("dia", "hora") and grupos_total <= limite and ordenar != "velocidade_max":
+        itens.sort(key=lambda g: g["chave"])
+    vel_max = max((g["velocidade_max_kmh"] for g in grupos if g["velocidade_max_kmh"] is not None), default=None)
+    if radar and total and vel_max is None:
+        vel_max = ctx.rng.randrange(vmin, vmax + 1)
+    maior = None
+    if radar and total:
+        cam_maior = None
+        if agrupar == "camera" and grupos:
+            g = max(grupos, key=lambda g: g["velocidade_max_kmh"] or -1)
+            cam_maior = {"id": int(g["chave"]), "nome": g["rotulo"]}
+        cam_maior = cam_maior or (ctx.camera(chaves[0][1]) if chaves and agrupar == "camera" else _lprc_radares(ctx, 1)[0])
+        placa_maior = (max(grupos, key=lambda g: g["velocidade_max_kmh"] or -1)["chave"]
+                       if agrupar == "placa" and grupos else a.get("placa") or ctx.placa())
+        t = ctx.instantes(per, 1)[0]
+        maior = {"placa": placa_maior, "velocidade_kmh": vel_max, "camera": cam_maior,
+                 "local_nome": ctx.escolha([None, ctx.local()["nome"]]), "observado_em": iso(t)}
+    com_vel = total if radar else (ctx.rng.randrange(0, total + 1) if total and a.get("origem") is None else 0)
+    if not radar and com_vel == 0:
+        vel_max_res, avg_res = None, None
+    else:
+        vel_max_res = vel_max if radar else (ctx.rng.randrange(30, 90) if com_vel else None)
+        avg_res = ctx.rng.randrange(vmin, vel_max_res + 1) if vel_max_res is not None else None
+        if not radar and com_vel:
+            # leituras mistas: o radar existe, mas o filtro não pediu velocidade
+            maior = {"placa": ctx.placa(), "velocidade_kmh": vel_max_res, "camera": _lprc_radares(ctx, 1)[0],
+                     "local_nome": None, "observado_em": iso(ctx.instantes(per, 1)[0])}
+    if a.get("placa"):
+        placas_d = 1 if total else 0
+    else:
+        placas_d = sum(g["placas_distintas"] for g in grupos) if agrupar == "placa" else (ctx.rng.randrange(max(1, total // 2), total + 1) if total else 0)
+    resumo = {"total_leituras": total, "placas_distintas": placas_d, "com_velocidade": com_vel,
+              "velocidade_max_kmh": vel_max_res, "velocidade_media_kmh": avg_res}
+    avisos = {}
+    if agrupar and grupos_total > len(itens):
+        avisos = {"avisos": [f"Há {grupos_total} grupos; listados os {len(itens)} primeiros."]}
+    res = envelope(ctx, "contar_observacoes_lpr", "Analytics LPR", per, itens, total=total, site=site,
+                   resumo=resumo, maior_velocidade=maior, agrupado_por=agrupar, ordenado_por=ordenar,
+                   grupos_total=grupos_total, **avisos)
+    res["truncado"] = bool(agrupar) and grupos_total > len(itens)
+    return res
+
+
+def _lprc_linhas(res: dict, unidade: str = "leituras", n: int = 5, vel: bool = True) -> str:
+    out = []
+    for i, g in enumerate(res["itens"][:n], 1):
+        s = f"{i}. {g['rotulo']} — {plural(g['total'], unidade[:-1] if unidade.endswith('s') else unidade, unidade)}"
+        if vel and g["velocidade_max_kmh"] is not None:
+            s += f" (máx. {g['velocidade_max_kmh']} km/h)"
+        out.append(s)
+    return "\n".join(out)
+
+
+def _lprc_rodape(ctx: Ctx, res: dict) -> str:
+    extra = ""
+    if res["truncado"]:
+        extra = f"Mostrando os {len(res['itens'])} primeiros de {res['grupos_total']} grupos.\n"
+    return f"{extra}{ctx.fonte(res)}"
+
+
+def _lprc_vazio(ctx: Ctx, res: dict, oque: str) -> str:
+    return f"Não houve {oque} no período.\n{ctx.fonte(res)}"
+
+
+def _lprc_maior(res: dict) -> str:
+    m = res["maior_velocidade"]
+    t = datetime.fromisoformat(m["observado_em"])
+    onde = m["camera"]["nome"] if m["camera"] else "câmera não identificada"
+    placa = f" ({m['placa']})" if m["placa"] else ""
+    return f"{m['velocidade_kmh']} km/h{placa} na {onde}, em {dm(t)} às {hm(t)}"
+
+
+@cenario("simples", 1.2)
+def lprc_ranking_camera(ctx: Ctx):
+    """Ranking de radares por eventos de velocidade, com ou sem limiar."""
+    p = ctx.periodo(permitidos=_LPRC_PERIODOS)
+    com_limiar = ctx.chance(0.45)
+    v = _lprc_vmin(ctx)
+    if com_limiar:
+        texto, _ = ctx.fala("lprc_cam_acima", v=v, quando=p.frase)
+        args = {**p.args(), "velocidade_min_kmh": v + 1, "agrupar_por": "camera"}
+    else:
+        texto, _ = ctx.fala("lprc_cam_vel", quando=p.frase)
+        args = {**p.args(), "origem": "HEIMDALL_RADAR", "agrupar_por": "camera"}
+    if ctx.chance(0.2):
+        args["limite"] = ctx.escolha([3, 5])
+    ctx.user(texto)
+    cams = _lprc_radares(ctx, ctx.rng.randrange(1, 6))
+    e = talvez_erro(ctx, "contar_observacoes_lpr")
+    vazio = ctx.chance(0.12)
+    total = ctx.rng.randrange(1, 900)
+    res = ctx.um("contar_observacoes_lpr", args,
+                 e or (lambda a: res_contar_lpr(ctx, a, [(str(c["id"]), c["nome"]) for c in cams], total, True, vazio=vazio)))
+    if "erro" in res:
+        return ctx.assistant(resposta_erro(ctx, res))
+    oque = f"leituras de radar acima de {v} km/h" if com_limiar else "eventos de velocidade (leituras de radar)"
+    if res["total"] == 0:
+        return ctx.assistant(_lprc_vazio(ctx, res, oque))
+    top = res["itens"][0]
+    ctx.assistant(f"A câmera com mais {oque} foi a {top['rotulo']}, com {top['total']}. Total no período: {res['total']}.\n"
+                  f"{_lprc_linhas(res)}\n{_lprc_rodape(ctx, res)}")
+
+
+@cenario("simples", 1.2)
+def lprc_ranking_local(ctx: Ctx):
+    p = ctx.periodo(permitidos=_LPRC_PERIODOS)
+    com_limiar = ctx.chance(0.7)
+    v = _lprc_vmin(ctx)
+    if com_limiar:
+        texto, _ = ctx.fala("lprc_local_acima", v=v, quando=p.frase)
+        args = {**p.args(), "velocidade_min_kmh": v + 1, "agrupar_por": "local"}
+    else:
+        texto, _ = ctx.fala("lprc_local_vel", quando=p.frase)
+        args = {**p.args(), "origem": "HEIMDALL_RADAR", "agrupar_por": "local"}
+    ctx.user(texto)
+    locais = [ctx.local(nm) for nm in ctx.rng.sample(M.LOCAIS[ctx.tipo_site], ctx.rng.randrange(1, 5))]
+    chaves = [(str(l["id"]), l["nome"]) for l in locais]
+    if ctx.chance(0.15):
+        chaves.append(("sem_local", "Sem local identificado"))
+    e = talvez_erro(ctx, "contar_observacoes_lpr")
+    vazio = ctx.chance(0.12)
+    total = ctx.rng.randrange(1, 600)
+    res = ctx.um("contar_observacoes_lpr", args, e or (lambda a: res_contar_lpr(ctx, a, chaves, total, True, vazio=vazio)))
+    if "erro" in res:
+        return ctx.assistant(resposta_erro(ctx, res))
+    oque = f"veículos acima de {v} km/h" if com_limiar else "eventos de velocidade"
+    if res["total"] == 0:
+        return ctx.assistant(_lprc_vazio(ctx, res, f"leituras de radar de {oque}"))
+    top = res["itens"][0]
+    ctx.assistant(f"O local com mais {oque} foi {top['rotulo']}: {plural(top['total'], 'leitura', 'leituras')} de radar"
+                  f" de {res['total']} no total.\n{_lprc_linhas(res)}\n{_lprc_rodape(ctx, res)}")
+
+
+@cenario("simples", 1.3)
+def lprc_ranking_placa(ctx: Ctx):
+    p = ctx.periodo(permitidos=_LPRC_PERIODOS)
+    com_limiar = ctx.chance(0.45)
+    v = _lprc_vmin(ctx)
+    if com_limiar:
+        texto, _ = ctx.fala("lprc_placa_acima", v=v, quando=p.frase)
+        args = {**p.args(), "velocidade_min_kmh": v + 1, "agrupar_por": "placa"}
+    else:
+        texto, _ = ctx.fala("lprc_placa_mais", quando=p.frase)
+        args = {**p.args(), "agrupar_por": "placa"}
+        origem = rodizio("lprc_ranking_placa.origem", [None, "INTELLIGENCE_LPR", None, "HEIMDALL_LPR", None])
+        if origem:
+            args["origem"] = origem
+    if ctx.chance(0.25):
+        args["limite"] = ctx.escolha([3, 5, 10])
+    ctx.user(texto)
+    placas = [(pl, pl) for pl in (ctx.placa() for _ in range(ctx.rng.randrange(1, 9)))]
+    e = talvez_erro(ctx, "contar_observacoes_lpr")
+    vazio = ctx.chance(0.1)
+    total = ctx.rng.randrange(1, 400)
+    res = ctx.um("contar_observacoes_lpr", args, e or (lambda a: res_contar_lpr(ctx, a, placas, total, com_limiar, vazio=vazio)))
+    if "erro" in res:
+        return ctx.assistant(resposta_erro(ctx, res))
+    if res["total"] == 0:
+        oque = f"veículos acima de {v} km/h no radar" if com_limiar else "leituras de placa"
+        return ctx.assistant(_lprc_vazio(ctx, res, oque))
+    top = res["itens"][0]
+    if com_limiar:
+        msg = (f"O veículo que mais passou acima de {v} km/h foi o {top['rotulo']}, {vezes(top['total'])}"
+               f" (máx. {top['velocidade_max_kmh']} km/h).")
+    else:
+        msg = f"A placa mais lida foi {top['rotulo']}, {vezes(top['total'])}, de {plural(res['total'], 'leitura', 'leituras')} no período."
+    ctx.assistant(f"{msg}\n{_lprc_linhas(res, vel=com_limiar)}\n{_lprc_rodape(ctx, res)}")
+
+
+@cenario("simples", 1.0)
+def lprc_maior_velocidade(ctx: Ctx):
+    p = ctx.periodo(permitidos=_LPRC_PERIODOS)
+    por_camera = ctx.chance(0.4)
+    if por_camera:
+        texto, _ = ctx.fala("lprc_cam_maior_vel", quando=p.frase)
+        args = {**p.args(), "agrupar_por": "camera", "ordenar_por": "velocidade_max"}
+    else:
+        texto, _ = ctx.fala("lprc_maior_vel", quando=p.frase)
+        args = {**p.args(), "origem": "HEIMDALL_RADAR"}
+    ctx.user(texto)
+    cams = _lprc_radares(ctx, ctx.rng.randrange(1, 5))
+    e = talvez_erro(ctx, "contar_observacoes_lpr")
+    vazio = ctx.chance(0.1)
+    total = ctx.rng.randrange(1, 700)
+    res = ctx.um("contar_observacoes_lpr", args,
+                 e or (lambda a: res_contar_lpr(ctx, a, [(str(c["id"]), c["nome"]) for c in cams], total, True, vazio=vazio)))
+    if "erro" in res:
+        return ctx.assistant(resposta_erro(ctx, res))
+    if res["total"] == 0 or not res["maior_velocidade"]:
+        return ctx.assistant(_lprc_vazio(ctx, res, "leituras de radar"))
+    texto = f"A maior velocidade registrada foi {_lprc_maior(res)}."
+    if por_camera:
+        texto += f"\nVelocidade máxima por câmera:\n{_lprc_linhas(res)}"
+    else:
+        texto += f" Média das {res['resumo']['com_velocidade']} leituras de radar: {res['resumo']['velocidade_media_kmh']} km/h."
+    ctx.assistant(f"{texto}\n{_lprc_rodape(ctx, res)}")
+
+
+@cenario("simples", 1.0)
+def lprc_quantos_acima(ctx: Ctx):
+    p = ctx.periodo(permitidos=_LPRC_PERIODOS)
+    v = _lprc_vmin(ctx)
+    texto, _ = ctx.fala("lprc_quantos_acima", v=v, quando=p.frase)
+    ctx.user(texto)
+    args = {**p.args(), "velocidade_min_kmh": v + 1}
+    if ctx.chance(0.15):
+        args["velocidade_max_kmh"] = v + ctx.escolha([20, 30, 40])
+        # "entre X e Y": o usuário falou só "acima de X"; mantém o pedido simples
+        del args["velocidade_max_kmh"]
+    e = talvez_erro(ctx, "contar_observacoes_lpr")
+    vazio = ctx.chance(0.15)
+    total = ctx.rng.randrange(1, 500)
+    res = ctx.um("contar_observacoes_lpr", args, e or (lambda a: res_contar_lpr(ctx, a, None, total, True, vazio=vazio)))
+    if "erro" in res:
+        return ctx.assistant(resposta_erro(ctx, res))
+    if res["total"] == 0:
+        return ctx.assistant(_lprc_vazio(ctx, res, f"leituras de radar acima de {v} km/h"))
+    r = res["resumo"]
+    ctx.assistant(f"O radar registrou {plural(r['total_leituras'], 'leitura', 'leituras')} acima de {v} km/h, de "
+                  f"{plural(r['placas_distintas'], 'veículo distinto', 'veículos distintos')}. A maior foi {_lprc_maior(res)}.\n"
+                  f"{ctx.fonte(res)}")
+
+
+@cenario("simples", 0.6)
+def lprc_entre_velocidades(ctx: Ctx):
+    """Faixa de velocidade: cobre velocidade_max_kmh."""
+    p = ctx.periodo(permitidos=_LPRC_PERIODOS)
+    v1 = ctx.escolha([30, 40, 50, 60])
+    v2 = v1 + ctx.escolha([10, 20, 30])
+    texto = ctx.escolha([f"quantos carros passaram entre {v1} e {v2} km/h {p.frase}?",
+                         f"leituras do radar entre {v1} e {v2} km/h {p.frase}, por câmera",
+                         f"quantos veículos ficaram na faixa de {v1} a {v2} km/h {p.frase}?"])
+    ctx.user(limpar(texto))
+    args = {**p.args(), "velocidade_min_kmh": v1, "velocidade_max_kmh": v2}
+    if "por câmera" in texto:
+        args["agrupar_por"] = "camera"
+    cams = _lprc_radares(ctx, ctx.rng.randrange(1, 4))
+    total = ctx.rng.randrange(0, 300)
+    res = ctx.um("contar_observacoes_lpr", args,
+                 lambda a: res_contar_lpr(ctx, a, [(str(c["id"]), c["nome"]) for c in cams], total, True))
+    if res["total"] == 0:
+        return ctx.assistant(_lprc_vazio(ctx, res, f"leituras de radar entre {v1} e {v2} km/h"))
+    lin = f"\n{_lprc_linhas(res)}" if res["itens"] else ""
+    ctx.assistant(f"{plural(res['total'], 'leitura', 'leituras')} de radar entre {v1} e {v2} km/h.{lin}\n{_lprc_rodape(ctx, res)}")
+
+
+@cenario("simples", 0.8)
+def lprc_por_hora_dia(ctx: Ctx):
+    por_hora = ctx.chance(0.5)
+    v = _lprc_vmin(ctx)
+    if por_hora:
+        p = ctx.periodo(permitidos=["esta_semana", "semana_passada", "este_mes", "ultimos_dias", "hoje", "ontem"])
+        texto, _ = ctx.fala("lprc_hora_acima", v=v, quando=p.frase)
+        args = {**p.args(), "velocidade_min_kmh": v + 1, "agrupar_por": "hora"}
+    else:
+        p = ctx.periodo(permitidos=["esta_semana", "semana_passada", "este_mes", "ultimos_dias"])
+        texto, _ = ctx.fala("lprc_dia_vel", quando=p.frase)
+        args = {**p.args(), "origem": "HEIMDALL_RADAR", "agrupar_por": "dia"}
+        if ctx.chance(0.4):
+            args["limite"] = 31
+    ctx.user(texto)
+    e = talvez_erro(ctx, "contar_observacoes_lpr")
+    total = ctx.rng.randrange(5, 800)
+
+    def gerar(a):
+        if e:
+            return e
+        per = ctx.periodo_res(a)
+        if por_hora:
+            ini, fim = datetime.fromisoformat(per["inicio"]), datetime.fromisoformat(per["fim"])
+            horas = list(range(ini.hour, fim.hour + 1)) if ini.date() == fim.date() else list(range(24))
+            chaves = [(f"{h:02d}", f"{h:02d}h") for h in ctx.rng.sample(horas, min(len(horas), ctx.rng.randrange(3, 14)))]
+        else:
+            chaves = [(d, f"{d[8:10]}/{d[5:7]}") for d in _lprc_dias(per)]
+        return res_contar_lpr(ctx, a, chaves, total, True)
+
+    res = ctx.um("contar_observacoes_lpr", args, gerar)
+    if "erro" in res:
+        return ctx.assistant(resposta_erro(ctx, res))
+    if res["total"] == 0:
+        return ctx.assistant(_lprc_vazio(ctx, res, "leituras de radar"))
+    top = max(res["itens"], key=lambda g: g["total"])
+    if por_hora:
+        msg = f"O horário com mais veículos acima de {v} km/h é {top['rotulo']}, com {plural(top['total'], 'leitura', 'leituras')}."
+    else:
+        msg = f"O dia com mais eventos de velocidade foi {top['rotulo']}, com {top['total']}."
+    ctx.assistant(f"{msg} Total: {res['total']}.\n{_lprc_linhas(res, n=8)}\n{_lprc_rodape(ctx, res)}")
+
+
+@cenario("cadeia", 1.0)
+def lprc_camera_nomeada(ctx: Ctx):
+    """Câmera citada pelo NOME (inclusive radares): resolver_entidade e depois contar_observacoes_lpr(camera_id)."""
+    radar = ctx.chance(0.7)
+    cam = _lprc_radares(ctx, 3)[ctx.rng.randrange(3)] if radar else _lprc_cameras_lpr(ctx, 3)[ctx.rng.randrange(2)]
+    p = ctx.periodo(permitidos=_LPRC_PERIODOS)
+    texto, r = ctx.fala("lprc_camera_nomeada", camera=camera_falada(ctx, cam), quando=p.frase)
+    ctx.user(texto)
+    resolver_camera(ctx, cam, r["camera"])
+    tpl = int(ctx.templates[-1].split("#")[1])
+    frase_tpl = T["lprc_camera_nomeada"][tpl]
+    args = {**p.args(), "camera_id": cam["id"]}
+    if "placas mais" in frase_tpl:
+        args["agrupar_por"] = "placa"
+    elif "acima do limite" in frase_tpl:
+        args["velocidade_min_kmh"] = ctx.escolha([41, 51, 61])
+    elif "eventos de velocidade" in frase_tpl or "maior velocidade" in frase_tpl:
+        args["origem"] = "HEIMDALL_RADAR"
+    elif ctx.chance(0.5):
+        args["agrupar_por"] = "dia"
+    com_vel = radar and ("origem" in args or "velocidade_min_kmh" in args or ctx.chance(0.5))
+    total = ctx.rng.randrange(0, 400)
+    placas = [(pl, pl) for pl in (ctx.placa() for _ in range(ctx.rng.randrange(1, 6)))]
+
+    def gerar(a):
+        per = ctx.periodo_res(a)
+        if a.get("agrupar_por") == "dia":
+            ch = [(d, f"{d[8:10]}/{d[5:7]}") for d in _lprc_dias(per)]
+        else:
+            ch = placas
+        r_ = res_contar_lpr(ctx, a, ch, total, com_vel or "velocidade_min_kmh" in a)
+        if r_["maior_velocidade"]:
+            r_["maior_velocidade"]["camera"] = cam
+        return r_
+
+    res = ctx.um("contar_observacoes_lpr", args, gerar)
+    if res["total"] == 0:
+        return ctx.assistant(_lprc_vazio(ctx, res, f"leituras na {cam['nome']} que casem com a pergunta"))
+    msg = f"A {cam['nome']} teve {plural(res['total'], 'leitura', 'leituras')} no período"
+    if args.get("velocidade_min_kmh"):
+        msg += f" acima de {args['velocidade_min_kmh'] - 1} km/h"
+    msg += "."
+    if res["maior_velocidade"]:
+        msg += f" Maior velocidade: {res['maior_velocidade']['velocidade_kmh']} km/h."
+    lin = f"\n{_lprc_linhas(res, vel=res['maior_velocidade'] is not None)}" if res["itens"] else ""
+    ctx.assistant(f"{msg}{lin}\n{_lprc_rodape(ctx, res)}")
+
+
+@cenario("simples", 0.7)
+def lprc_placa_vezes(ctx: Ctx):
+    p = ctx.periodo(permitidos=_LPRC_PERIODOS)
+    placa = ctx.placa()
+    texto, _ = ctx.fala("lprc_placa_vezes", placa=ctx.placa_falada(placa), quando=p.frase)
+    ctx.user(texto)
+    radar = "radar" in texto.lower() or "velocidade" in texto.lower()
+    args = {**p.args(), "placa": placa}
+    if radar:
+        args["origem"] = "HEIMDALL_RADAR"
+    total = ctx.rng.randrange(0, 25)
+    res = ctx.um("contar_observacoes_lpr", args, lambda a: res_contar_lpr(ctx, a, None, total, radar))
+    if res["total"] == 0:
+        return ctx.assistant(_lprc_vazio(ctx, res, f"leituras da placa {placa}" + (" no radar" if radar else "")))
+    msg = f"A placa {placa} foi lida {vezes(res['total'])}" + (" pelo radar" if radar else " pelas câmeras") + "."
+    if res["maior_velocidade"] and radar:
+        msg += f" Velocidade máxima: {res['maior_velocidade']['velocidade_kmh']} km/h; média: {res['resumo']['velocidade_media_kmh']} km/h."
+    ctx.assistant(f"{msg}\n{ctx.fonte(res)}")
+
+
+@cenario("simples", 0.6)
+def lprc_ranking_cameras_lpr(ctx: Ctx):
+    p = ctx.periodo(permitidos=_LPRC_PERIODOS)
+    texto, _ = ctx.fala("lprc_lpr_cam", quando=p.frase)
+    ctx.user(texto)
+    args = {**p.args(), "agrupar_por": "camera"}
+    origem = rodizio("lprc_ranking_cameras_lpr.origem", ["INTELLIGENCE_LPR", "HEIMDALL_LPR", None])
+    if origem:
+        args["origem"] = origem
+    cams = _lprc_cameras_lpr(ctx, ctx.rng.randrange(1, 5))
+    total = ctx.rng.randrange(0, 2000)
+    res = ctx.um("contar_observacoes_lpr", args, lambda a: res_contar_lpr(ctx, a, [(str(c["id"]), c["nome"]) for c in cams], total, False))
+    if res["total"] == 0:
+        return ctx.assistant(_lprc_vazio(ctx, res, "leituras de placa"))
+    top = res["itens"][0]
+    ctx.assistant(f"A câmera que mais leu placas foi a {top['rotulo']}, com {top['total']} de {res['total']} leituras.\n"
+                  f"{_lprc_linhas(res, vel=False)}\n{_lprc_rodape(ctx, res)}")
+
+
+@cenario("cadeia", 0.5)
+def lprc_outro_site(ctx: Ctx):
+    site2 = _outro_site(ctx)
+    falado = site2["nome"].split(" ", 1)[1] if ctx.chance(0.5) else site2["nome"]
+    p = ctx.periodo(permitidos=["hoje", "ontem", "esta_semana", "nenhum", "ultimas_horas"])
+    v = _lprc_vmin(ctx)
+    texto, r = ctx.fala("lprc_site", site_nome=falado, v=v, quando=p.frase)
+    ctx.user(texto)
+    if not _resolver_site(ctx, r["site_nome"], site2, sem_acesso=ctx.chance(0.06)):
+        return ctx.assistant(f"Não encontrei o site “{r['site_nome']}” entre os sites a que você tem acesso. Pode conferir o nome?\nFonte: Cadastro.")
+    tpl = T["lprc_site"][int(ctx.templates[-1].split("#")[1])]
+    args = {**p.args(), "site_id": site2["id"]}
+    radar = True
+    if "câmeras" in tpl or "radares" in tpl:
+        args.update({"origem": "HEIMDALL_RADAR", "agrupar_por": "camera"})
+    elif "maior velocidade" in tpl:
+        args["origem"] = "HEIMDALL_RADAR"
+    elif "acima de" in tpl:
+        args["velocidade_min_kmh"] = v + 1
+    else:
+        args["agrupar_por"] = "placa"
+        radar = False
+    cams = _lprc_radares(ctx, ctx.rng.randrange(1, 4))
+    chaves = ([(str(c["id"]), c["nome"]) for c in cams] if args.get("agrupar_por") == "camera"
+              else [(pl, pl) for pl in (ctx.placa() for _ in range(4))])
+    total = ctx.rng.randrange(0, 300)
+    res = ctx.um("contar_observacoes_lpr", args, lambda a: res_contar_lpr(ctx, a, chaves, total, radar, site=site2))
+    if res["total"] == 0:
+        return ctx.assistant(_lprc_vazio(ctx, res, f"leituras em {site2['nome']} que casem com a pergunta"))
+    msg = f"Em {site2['nome']}: {plural(res['total'], 'leitura', 'leituras')}"
+    if args.get("velocidade_min_kmh"):
+        msg += f" acima de {v} km/h"
+    msg += "."
+    if res["maior_velocidade"] and radar:
+        msg += f" Maior velocidade: {_lprc_maior(res)}."
+    lin = f"\n{_lprc_linhas(res, vel=radar)}" if res["itens"] else ""
+    ctx.assistant(f"{msg}{lin}\n{_lprc_rodape(ctx, res)}")
 
 
 # =============================================================================

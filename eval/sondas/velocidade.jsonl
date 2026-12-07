@@ -1,0 +1,14 @@
+{"id": "V01", "pergunta": "Quais câmeras tem maior quantidade de eventos de velocidade?", "esperado": "contar_observacoes_lpr agrupar_por=camera, origem=HEIMDALL_RADAR; sem resolver_entidade('velocidade')"}
+{"id": "V02", "pergunta": "Qual local tem maior incidência de carros acima de 50km/h?", "esperado": "contar_observacoes_lpr agrupar_por=local, velocidade_min_kmh=51"}
+{"id": "V03", "pergunta": "qual a placa que foi mais coletada hoje?", "esperado": "contar_observacoes_lpr agrupar_por=placa, inicio=hoje 00:00"}
+{"id": "V04", "pergunta": "Qual placa foi mais lida pelas câmeras ao longo deste mês?", "esperado": "contar_observacoes_lpr agrupar_por=placa, inicio=01 do mês"}
+{"id": "V05", "pergunta": "qual veículo com maior incidência de velocidade acima de 30km no radar?", "esperado": "contar_observacoes_lpr agrupar_por=placa, velocidade_min_kmh=31"}
+{"id": "V06", "pergunta": "Qual foi a maior velocidade registrada no radar hoje?", "esperado": "contar_observacoes_lpr origem=HEIMDALL_RADAR (maior_velocidade), inicio=hoje"}
+{"id": "V07", "pergunta": "Em que horário os carros mais passam acima de 60 km/h esta semana?", "esperado": "contar_observacoes_lpr agrupar_por=hora, velocidade_min_kmh=61, inicio=segunda"}
+{"id": "V08", "pergunta": "Quantos carros passaram acima de 60 km/h ontem?", "esperado": "contar_observacoes_lpr velocidade_min_kmh=61, ontem"}
+{"id": "V09", "pergunta": "Qual câmera registrou a maior velocidade nos últimos 7 dias?", "esperado": "contar_observacoes_lpr agrupar_por=camera, ordenar_por=velocidade_max"}
+{"id": "V10", "pergunta": "Qual a placa do último carro que passou no Radar Avenida das Quaresmeiras?", "esperado": "resolver_entidade camera -> observacoes_lpr camera_id limite=1"}
+{"id": "V11", "pergunta": "Quantas vezes a placa KDU7E58 passou no radar esta semana?", "esperado": "contar_observacoes_lpr placa=KDU7E58, origem=HEIMDALL_RADAR"}
+{"id": "V12", "pergunta": "Quantos eventos de excesso de velocidade tivemos por dia esta semana no Radar Via de Acesso?", "esperado": "resolver_entidade camera 'Radar Via de Acesso' -> contar_observacoes_lpr camera_id, agrupar_por=dia"}
+{"id": "V13", "pergunta": "A placa RVK3B17 teve acesso liberado hoje?", "esperado": "controle: buscar_passagens/contar_passagens placa (NÃO LPR)"}
+{"id": "V14", "pergunta": "Quantas passagens negadas tivemos hoje na portaria?", "esperado": "controle: contar_passagens (NÃO LPR)"}

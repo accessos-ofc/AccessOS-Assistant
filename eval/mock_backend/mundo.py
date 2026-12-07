@@ -574,7 +574,7 @@ class Mundo:
         self.usuarios["operador"] = Usuario(501, "Clodoaldo Reis", "Operador de portaria", [1, 2], 1)
         self.usuarios["porteiro_restrito"] = Usuario(
             502, "Ivanilde Souto", "Porteira noturna", [1], 1,
-            sem_permissao=["veiculo_por_placa", "observacoes_lpr"])
+            sem_permissao=["veiculo_por_placa", "observacoes_lpr", "contar_observacoes_lpr"])
 
     # ------------------------------------------------- pessoas e veículos
     UNIDADES_RESERVADAS = ["Bloco A - 102", "Bloco B - 204", "Bloco C - 301", "Bloco C - 101",
