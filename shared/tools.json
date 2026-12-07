@@ -241,7 +241,7 @@
     "type": "function",
     "function": {
       "name": "observacoes_lpr",
-      "description": "Lista leituras de placa feitas por câmeras (LPR do AccessOS Intelligence, LPR Heimdall e radar com velocidade). Uma observação significa que a câmera VIU a placa; não diz se o acesso foi liberado. Fonte: Analytics LPR. USE para 'a câmera viu a placa X hoje?', 'quais placas passaram na câmera da entrada', 'veículos acima de 60 km/h ontem'. NÃO USE para saber se um veículo teve acesso liberado ou negado (use buscar_passagens com placa) nem para dados de cadastro do veículo (use veiculo_por_placa).",
+      "description": "Lista leituras de placa INDIVIDUAIS feitas por câmeras (LPR do AccessOS Intelligence, LPR Heimdall e radar com velocidade). Uma observação significa que a câmera VIU a placa; não diz se o acesso foi liberado. Fonte: Analytics LPR. USE para 'a câmera viu a placa X hoje?', 'quais placas passaram na câmera da entrada', 'qual a placa do último carro que passou na câmera X' (camera_id e limite=1), 'liste os veículos acima de 60 km/h ontem'. NÃO USE para contar, comparar ou fazer ranking de leituras ('quantos', 'qual câmera/local/placa tem mais', 'maior velocidade': use contar_observacoes_lpr), para saber se um veículo teve acesso liberado ou negado (use buscar_passagens com placa) nem para dados de cadastro do veículo (use veiculo_por_placa).",
       "parameters": {
         "type": "object",
         "properties": {
@@ -299,6 +299,91 @@
             "maximum": 50,
             "default": 20,
             "description": "Quantidade máxima de itens (1 a 50)."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "contar_observacoes_lpr",
+      "description": "Conta e ranqueia leituras de placa das câmeras e do radar de velocidade (LPR do AccessOS Intelligence, LPR Heimdall e radar Heimdall), com totais, placas distintas, velocidade máxima e média e a leitura mais rápida; opcionalmente agrupa por câmera, local, placa, dia ou hora do dia. Fonte: Analytics LPR. USE para 'quais câmeras têm mais eventos de velocidade' (origem=HEIMDALL_RADAR, agrupar_por=camera), 'qual local tem mais carros acima de 50 km/h' (velocidade_min_kmh=51, agrupar_por=local), 'qual placa foi mais lida hoje' (agrupar_por=placa), 'qual veículo mais passou acima de 30 km/h no radar' (velocidade_min_kmh=31, agrupar_por=placa), 'maior velocidade registrada no radar hoje' (origem=HEIMDALL_RADAR, use maior_velocidade), 'quantos veículos passaram acima de 60 km/h esta semana', 'em que horário há mais excesso de velocidade' (agrupar_por=hora). Palavras como velocidade, radar, excesso de velocidade, km/h, LPR e placa NÃO são nomes de câmera nem de local: não chame resolver_entidade para elas. NÃO USE para listar leituras individuais (use observacoes_lpr), para passagens do controle de acesso (contar_passagens) nem para analíticos de vídeo (eventos_camera).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "agrupar_por": {
+            "type": "string",
+            "enum": [
+              "camera",
+              "local",
+              "placa",
+              "dia",
+              "hora"
+            ],
+            "description": "Agrupa as leituras: camera, local (local da câmera), placa, dia ou hora do dia (00-23, somando os dias do período). Omita para só os totais."
+          },
+          "ordenar_por": {
+            "type": "string",
+            "enum": [
+              "total",
+              "velocidade_max"
+            ],
+            "default": "total",
+            "description": "total: grupos com mais leituras primeiro. velocidade_max: grupos com a maior velocidade medida primeiro (ex.: 'qual câmera registrou a maior velocidade')."
+          },
+          "origem": {
+            "type": "string",
+            "enum": [
+              "INTELLIGENCE_LPR",
+              "HEIMDALL_LPR",
+              "HEIMDALL_RADAR"
+            ],
+            "description": "Restringe a um tipo de leitura. Use HEIMDALL_RADAR para 'eventos de velocidade' e 'radar'. Com velocidade_min_kmh, velocidade_max_kmh ou ordenar_por=velocidade_max o backend já considera só o radar."
+          },
+          "velocidade_min_kmh": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Velocidade mínima em km/h, inclusiva (só radar). 'Acima de 50 km/h' = 51."
+          },
+          "velocidade_max_kmh": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Velocidade máxima em km/h, inclusiva (só radar)."
+          },
+          "placa": {
+            "type": "string",
+            "pattern": "^[A-Za-z]{3}-?[0-9][A-Za-z0-9][0-9]{2}$",
+            "description": "Conta só as leituras desta placa (ex.: 'quantas vezes a placa X passou no radar')."
+          },
+          "camera_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "ID da câmera obtido com resolver_entidade(tipo='camera') quando o usuário citou uma câmera pelo nome."
+          },
+          "inicio": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Início do período em ISO-8601 com fuso. Se omitido junto com fim: últimas 24 horas. Máximo de 31 dias."
+          },
+          "fim": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fim do período em ISO-8601 com fuso. Se omitido: agora."
+          },
+          "site_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Site consultado. Omita para usar o site ativo."
+          },
+          "limite": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 10,
+            "description": "Quantidade máxima de grupos devolvidos."
           }
         },
         "required": [],

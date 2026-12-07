@@ -154,6 +154,7 @@ class Backend:
             "contar_passagens": self._contar_passagens,
             "ultima_passagem": self._ultima_passagem,
             "observacoes_lpr": self._observacoes_lpr,
+            "contar_observacoes_lpr": self._contar_observacoes_lpr,
             "veiculo_por_placa": self._veiculo_por_placa,
             "eventos_camera": self._eventos_camera,
             "ocorrencias": self._ocorrencias,
@@ -558,6 +559,98 @@ class Backend:
         return self._envelope("observacoes_lpr", "Analytics LPR", ctx, per, itens, len(obs),
                               "/analytics-lpr?" + urlencode({"from": per["inicio"], "to": per["fim"]}), avisos)
 
+    def _contar_observacoes_lpr(self, args, ctx):
+        """Mesma semântica do backend real (CameraAnalyticsService.summarizeVehicleReadings)."""
+        i, f, per = self._periodo(args, ctx)
+        if f - i > timedelta(days=31):
+            raise ErroFerramenta("PARAMETRO_INVALIDO", "Para contar leituras de placa, consulte no máximo 31 dias.")
+        sid = ctx.site.id
+        self._checa_id(self.m.cameras, args.get("camera_id"), sid, "Câmera")
+        placa = normalizar_placa(args.get("placa"))
+        vmin, vmax = args.get("velocidade_min_kmh"), args.get("velocidade_max_kmh")
+        if vmin is not None and vmax is not None and vmin > vmax:
+            raise ErroFerramenta("PARAMETRO_INVALIDO", "A velocidade mínima não pode ser maior que a máxima.")
+        ordenar = args.get("ordenar_por", "total")
+        origem = args.get("origem")
+        so_radar = vmin is not None or vmax is not None or ordenar == "velocidade_max"
+        if so_radar and origem not in (None, "HEIMDALL_RADAR"):
+            raise ErroFerramenta("PARAMETRO_INVALIDO", "Velocidade só existe nas leituras HEIMDALL_RADAR.")
+        if so_radar:
+            origem = "HEIMDALL_RADAR"
+        f = min(f, ctx.agora)
+        obs = []
+        for o in self.m.observacoes:
+            if o.site_id != sid or not (i <= o.t <= f) or o.triagem == "FALSE_ALARM":
+                continue
+            if placa and o.placa != placa:
+                continue
+            if "camera_id" in args and o.camera_id != args["camera_id"]:
+                continue
+            if origem and o.origem != origem:
+                continue
+            if vmin is not None and (o.velocidade is None or o.velocidade < vmin):
+                continue
+            if vmax is not None and (o.velocidade is None or o.velocidade > vmax):
+                continue
+            obs.append(o)
+
+        def metricas(lista):
+            vel = [o.velocidade for o in lista if o.velocidade is not None]
+            return {"total": len(lista), "placas_distintas": len({o.placa for o in lista}),
+                    "velocidade_max_kmh": max(vel) if vel else None,
+                    "velocidade_media_kmh": round(sum(vel) / len(vel)) if vel else None}
+
+        agrupar = args.get("agrupar_por")
+        itens, grupos_total = [], 0
+        if agrupar:
+            grupos: Dict[str, list] = {}
+            rotulos: Dict[str, str] = {}
+            for o in obs:
+                cam = self.m.cameras[o.camera_id]
+                if agrupar == "camera":
+                    k, r = str(cam.id), cam.nome
+                elif agrupar == "local":
+                    k = str(cam.local_id) if cam.local_id is not None else "sem_local"
+                    r = self.m.locais[cam.local_id].nome if cam.local_id is not None else "Sem local identificado"
+                elif agrupar == "placa":
+                    k = r = o.placa
+                elif agrupar == "dia":
+                    k = o.t.strftime("%Y-%m-%d"); r = o.t.strftime("%d/%m")
+                else:
+                    k = o.t.strftime("%H"); r = k + "h"
+                grupos.setdefault(k, []).append(o)
+                rotulos[k] = r
+            lista = [{"chave": k, "rotulo": rotulos[k], **metricas(v)} for k, v in grupos.items()]
+            if ordenar == "velocidade_max":
+                lista.sort(key=lambda g: (-(g["velocidade_max_kmh"] or -1), -g["total"], g["chave"]))
+            else:
+                lista.sort(key=lambda g: (-g["total"], -(g["velocidade_max_kmh"] or -1), g["chave"]))
+            lim = args.get("limite", 10)
+            grupos_total = len(lista)
+            itens = lista[:lim]
+            if agrupar in ("dia", "hora") and grupos_total <= lim and ordenar != "velocidade_max":
+                itens.sort(key=lambda g: g["chave"])
+        m = metricas(obs)
+        vel = [o for o in obs if o.velocidade is not None]
+        maior = None
+        if vel:
+            o = max(vel, key=lambda o: (o.velocidade, o.t))
+            cam = self.m.cameras[o.camera_id]
+            maior = {"placa": o.placa, "velocidade_kmh": o.velocidade, "camera": {"id": cam.id, "nome": cam.nome},
+                     "local_nome": self.m.locais[cam.local_id].nome if cam.local_id is not None else None,
+                     "observado_em": fmt(o.t)}
+        resumo = {"total_leituras": m["total"], "placas_distintas": m["placas_distintas"], "com_velocidade": len(vel),
+                  "velocidade_max_kmh": m["velocidade_max_kmh"], "velocidade_media_kmh": m["velocidade_media_kmh"]}
+        avisos = None
+        if agrupar and grupos_total > len(itens):
+            avisos = [f"Há {grupos_total} grupos; listados os {len(itens)} primeiros."]
+        out = self._envelope("contar_observacoes_lpr", "Analytics LPR", ctx, per, itens, m["total"],
+                             "/porteiro/video-monitoramento/eventos", avisos,
+                             resumo=resumo, maior_velocidade=maior, agrupado_por=agrupar,
+                             ordenado_por=ordenar, grupos_total=grupos_total)
+        out["truncado"] = bool(agrupar) and grupos_total > len(itens)
+        return out
+
     def _veiculo_por_placa(self, args, ctx):
         sid = ctx.site.id
         placa = normalizar_placa(args["placa"])
@@ -822,6 +915,7 @@ def _prioridade(sev: str) -> int:
 _MSG_SEM_PERMISSAO = {
     "veiculo_por_placa": "Você não tem permissão para consultar o estacionamento (veículos e placas) neste site.",
     "observacoes_lpr": "Você não tem permissão para consultar leituras de placa (LPR) neste site.",
+    "contar_observacoes_lpr": "Você não tem permissão para consultar leituras de placa (LPR) neste site.",
 }
 _MSG_MODULO = {
     "visitas_abertas": "O módulo de Visitantes não está habilitado neste site.",
