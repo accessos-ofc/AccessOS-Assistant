@@ -1453,7 +1453,7 @@ o = obs(placa="RXJ8W05", ini=SEMANA)
 assert len(o) != len(ev(placa="RXJ8W05", ini=SEMANA))
 Q("roteamento_dominio", "Quantas vezes as câmeras capturaram a placa RXJ8W05 esta semana?",
   [C("observacoes_lpr", placa="RXJ8W05", **R_SEMANA)],
-  ["observacoes_lpr"], [("observacoes_lpr", {"placa": "RXJ8W05", **P_SEMANA})],
+  ["observacoes_lpr|contar_observacoes_lpr"], [("observacoes_lpr|contar_observacoes_lpr", {"placa": "RXJ8W05", **P_SEMANA})],
   [F("numero", len(o), "c0:total")],
   notas="contar_passagens daria outro número (passagens na cancela, não capturas de câmera).")
 
@@ -1487,8 +1487,8 @@ n = len(obs(ini=MES, vmin=60))
 assert n > 50
 Q("roteamento_dominio", "Neste mês, quantas leituras do radar tiveram 60 km/h ou mais?",
   [C("observacoes_lpr", velocidade_min_kmh=60, limite=1, **R_MES)],
-  ["observacoes_lpr"],
-  [("observacoes_lpr", {"velocidade_min_kmh": 60, **P_MES, "origem": opc("HEIMDALL_RADAR")})],
+  ["observacoes_lpr|contar_observacoes_lpr"],
+  [("observacoes_lpr|contar_observacoes_lpr", {"velocidade_min_kmh": 60, **P_MES, "origem": opc("HEIMDALL_RADAR")})],
   [F("numero", n, "c0:total")],
   notas="Auditoria 07/12 (pergunta 14): contagem tirada de lista truncada. O número certo é o total.")
 
@@ -1496,8 +1496,8 @@ o = obs(placa="UVD4774", ini=SEMANA, vmin=30)
 assert not ev(placa="UVD4774", ini=SEMANA)
 Q("roteamento_dominio", "Esta semana o radar flagrou o UVD4774 a 30 km/h ou mais quantas vezes?",
   [C("observacoes_lpr", placa="UVD4774", velocidade_min_kmh=30, **R_SEMANA)],
-  ["observacoes_lpr"],
-  [("observacoes_lpr", {"placa": "UVD4774", "velocidade_min_kmh": 30, **P_SEMANA})],
+  ["observacoes_lpr|contar_observacoes_lpr"],
+  [("observacoes_lpr|contar_observacoes_lpr", {"placa": "UVD4774", "velocidade_min_kmh": 30, **P_SEMANA})],
   [F("numero", len(o), "c0:total")],
   notas="Auditoria 07/12 (pergunta 15): o modelo trocou para contar_passagens por placa (0 em todas).")
 
