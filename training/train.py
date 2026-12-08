@@ -125,10 +125,24 @@ class Renderizador:
         self.masc = masc
         self.tools_padrao = tools_padrao
 
-    def texto(self, ex: dict, usar_tools_padrao: bool) -> str:
+    def ferramentas(self, ex: dict, usar_tools_padrao: bool) -> list | None:
+        """Lista de ferramentas do exemplo (PLANO_RODADA4 §6.2).
+
+        `tools` da linha ou, sem ele, `shared/tools.json`; se a linha traz
+        `ferramentas` (nomes), filtra por esses nomes mantendo a ordem canônica.
+        Sem `ferramentas`, vale a lista inteira (comportamento anterior).
+        """
         tools = ex.get("tools")
         if tools is None and usar_tools_padrao:
             tools = self.tools_padrao
+        nomes = ex.get("ferramentas")
+        if tools and nomes is not None:
+            nomes = set(nomes)
+            tools = [t for t in tools if t["function"]["name"] in nomes]
+        return tools
+
+    def texto(self, ex: dict, usar_tools_padrao: bool) -> str:
+        tools = self.ferramentas(ex, usar_tools_padrao)
         kwargs = {"enable_thinking": bool(self.masc.get("enable_thinking", False))}
         return self.tok.apply_chat_template(
             normalizar_mensagens(ex["messages"]), tools=tools or None, chat_template=self.tpl,
@@ -419,7 +433,7 @@ def trainer_com_ce_seletiva(Base):
             except TypeError as e:
                 raise RuntimeError(
                     "O modelo não aceita logits_to_keep com índices; o backend trl não cabe na L4 com "
-                    "max_seq_length=12288 sem isso. Reduza modelo.max_seq_length ou use o backend unsloth.") from e
+                    "max_seq_length=16384 sem isso. Reduza modelo.max_seq_length ou use o backend unsloth.") from e
             logits = out.logits.float()
             tgt = alvo[:, pos]
             if logits.shape[:2] != tgt.shape:
@@ -675,8 +689,8 @@ def main(argv=None) -> int:
 
     ClasseTrainer = Trainer
     if backend == "trl":
-        # Plano B sem a CE em blocos da Unsloth: com vocabulário de 248.320 e 12.288
-        # tokens, os logits completos seriam 6,1 GB em BF16 (+12,2 GB no upcast fp32
+        # Plano B sem a CE em blocos da Unsloth: com vocabulário de 248.320 e 16.384
+        # tokens, os logits completos seriam 8,1 GB em BF16 (+16,3 GB no upcast fp32
         # da loss, e outro tanto no backward). Como a loss só vale nos turnos do
         # assistente, pedimos ao modelo logits SÓ nas posições com rótulo
         # (logits_to_keep com índices) e calculamos a CE nelas.

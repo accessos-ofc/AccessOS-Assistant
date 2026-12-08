@@ -103,6 +103,17 @@ python3 training/dataset/validate.py training/data/train.jsonl training/data/val
 ```
 
 - `--valid 0.1` define a fração de validação.
+- Cada linha traz `ferramentas`: a lista de nomes daquele exemplo. 35% usam as
+  22 ferramentas e 65% usam um perfil realista (PLANO_RODADA4 §2.4), sempre com
+  as ferramentas chamadas, `resolver_entidade` e `consultar_ajuda`. Os
+  confundidores do cenário entram em 70% dos casos. `tools`, quando presente, é
+  `tools.json` filtrado por `ferramentas`.
+- O gerador sorteia de novo, no mesmo cenário, o exemplo que passa de
+  `max_seq_length − 256` tokens (estimativa), cujo histórico o backend
+  compactaria além do que a conversa permite (`applyHistoryBudget`: 3 turnos,
+  10.000 caracteres) ou cuja frase do usuário lembra as perguntas Q172-Q283 da
+  avaliação. `stats.json` traz `tokens_estimados`, `perfis` e
+  `fracao_novos_r4`.
 - `--sem-tools` omite a lista `tools` de cada linha. Cada linha leva ~30 KB por
   causa das ferramentas (~26 KB só de `tools`), o que dá ~120 MB para 4.000 exemplos. Sem as
   ferramentas, o `train.py` injeta `shared/tools.json`.
@@ -216,8 +227,13 @@ Também:
   (-100), e o bloco `<think></think>` vazio também. O treino aborta se o
   template não renderizar as `<tool_call>` ou se aparecer conteúdo dentro de
   `<think>`.
-- **Tamanho:** exemplo maior que `max_seq_length` (12.288) é descartado, nunca
-  truncado. Não há packing.
+- **Tamanho:** exemplo maior que `max_seq_length` (16.384 desde a rodada 4) é
+  descartado, nunca truncado. Não há packing. O gerador já sorteia de novo os
+  exemplos acima de `max_seq_length − 256` (estimativa conservadora), então o
+  descarte aqui deve ficar perto de zero.
+- **Ferramentas por exemplo:** se a linha traz `ferramentas` (nomes), o
+  `train.py` renderiza só essas ferramentas de `tools.json`, na ordem canônica
+  (PLANO_RODADA4 §6.2). Sem o campo, vale a lista inteira.
 - **LoRA:** `r=16`, `alpha=32`, `dropout=0`, sem DoRA nem rsLoRA. Alvos
   `q/k/v/o/gate/up/down_proj`, só no modelo de linguagem. O treino aborta se
   visão, `embed_tokens` ou `lm_head` receberem LoRA.
@@ -297,7 +313,7 @@ sobre a base FP8. Use sempre um diretório novo por versão (`v1`, `v2`...).
 | --- | --- | --- |
 | Prefixo fixo (system + 12 ferramentas) | ~8-12 mil tokens | `tools.json` tem 33,9 KB (12 ferramentas; ~26 KB em JSON compacto) e o prompt 4,4 KB; o valor real vem do modo `tokens` (`training/run_train.sh tokens`) |
 | Conversa (sem o prefixo) | média ~1,7 mil caracteres, máx. ~8,5 mil | `stats.json` de 4.000 exemplos |
-| Tokens por exemplo | ~9-13 mil | soma acima; com o prefixo maior a folga até 12.288 encolhe, e exemplos acima disso são descartados (conferir `descartados_por_tamanho`) |
+| Tokens por exemplo | ~9-13 mil | soma acima; com o prefixo maior a folga até 12.288 encolhe, e exemplos acima disso são descartados (conferir `descartados_por_tamanho`). Rodada 4: 22 ferramentas, `max_seq_length` 16.384, média estimada pelo gerador ~12,9 mil e máximo ~16,1 mil |
 | VRAM de treino (1 L4, LoRA BF16) | ~20-23 GB | a Unsloth informa ~22 GB para o 9B; a L4 tem 23.034 MiB, então a folga é pequena |
 | Tokens por época | ~38-47 milhões | 3.600 exemplos × ~11 mil tokens |
 | Tempo por época numa L4 | ~10-25 h | depende de tokens/s medido no smoke; `relatorio.json` traz `horas_por_epoca_estimadas` |

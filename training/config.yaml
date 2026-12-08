@@ -21,7 +21,7 @@ modelo:
   # "auto" = chat_template.jinja do snapshot (o MESMO arquivo que o vLLM usa).
   chat_template: auto
   # Exemplos maiores são DESCARTADOS, nunca truncados.
-  max_seq_length: 12288
+  max_seq_length: 16384
 
 # unsloth (padrão) ou trl (plano B: TRL + PEFT puro; FSDP2 com 2 GPUs via accelerate).
 backend: unsloth

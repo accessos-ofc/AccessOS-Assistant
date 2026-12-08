@@ -176,6 +176,31 @@ class TesteRenderizador(unittest.TestCase):
             usuario = ex["messages"][1]["content"]
             self.assertNotIn(usuario + "<|im_end|>", com_loss)
 
+    def test_ferramentas_filtradas_por_exemplo(self):
+        """Campo `ferramentas` filtra tools.json na ordem canônica; sem ele, lista inteira."""
+        import generate as G
+        contrato = G.Contrato(G.SHARED_PADRAO)
+        rend = T.Renderizador(self.tok, TEMPLATE, MASC, contrato.tools)
+        ex = dict(self.exs[0])
+        ex.pop("tools", None)
+        ex.pop("ferramentas", None)
+        inteiro = rend.texto(ex, True)
+        for t in contrato.tools:
+            self.assertIn(f'"name": "{t["function"]["name"]}"', inteiro)
+        nomes = ["consultar_ajuda", "resolver_entidade"] + sorted(
+            {tc["function"]["name"] for m in ex["messages"] for tc in m.get("tool_calls") or []})
+        ex["ferramentas"] = nomes
+        usadas = rend.ferramentas(ex, True)
+        self.assertEqual([t["function"]["name"] for t in usadas], [n for n in contrato.nomes if n in set(nomes)])
+        filtrado = rend.texto(ex, True)
+        self.assertLess(len(filtrado), len(inteiro))
+        for n in contrato.nomes:
+            (self.assertIn if n in nomes else self.assertNotIn)(f'"name": "{n}"', filtrado)
+        # a linha gerada traz o mesmo recorte em `tools` e em `ferramentas`
+        for linha in self.exs:
+            self.assertEqual([t["function"]["name"] for t in linha["tools"]], linha["ferramentas"])
+            self.assertEqual(rend.texto(linha, True), rend.texto({k: v for k, v in linha.items() if k != "tools"}, True))
+
     def test_preparar_conjunto_descarta_longos(self):
         saida, est = T.preparar_conjunto(self.exs, self.rend, 50, True, "t")
         self.assertEqual(saida, [])
