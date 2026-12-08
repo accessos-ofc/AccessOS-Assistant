@@ -9,6 +9,13 @@ crua (parse + validação como o backend real), `assistant:tool:result`,
 conferência de `seq` dos deltas, `assistant:resposta` (fontes e link_tela
 filtrados pelo que o backend emitiu) e `assistant:erro`.
 
+Rodada 4 (§3.4, §3.9, §3.10): `recursos` no hello e no ack (`recursos=None` simula um
+backend que não negocia nenhum recurso e não devolve o campo no ack), `ferramentas` e `ajuda` na pergunta só com o
+recurso negociado, `assistant:tool:local` com as checagens do coordinator
+(`handleToolLocal`: limite contando as locais, callId, nome local, argumentos, schema do
+resultado, `link_tela` ∈ menu e `links_ajuda` na base da Wiki), ferramenta local recusada
+em `tool:call` ("Ferramenta local.") e `link_ajuda` filtrado pelos links relatados.
+
 Uso programático (testes): `async with BackendFalso(token) as b: ... await b.perguntar(...)`.
 Uso manual: `python testes/backend_falso.py --porta 8765` (token em ASSISTANT_AGENT_TOKEN).
 """
@@ -35,9 +42,14 @@ AQUI = Path(__file__).resolve().parent
 RAIZ = AQUI.parents[1]
 sys.path.insert(0, str(RAIZ / "eval"))
 from mock_backend import backend_padrao  # noqa: E402
+from mock_backend.ferramentas import erros_de_argumentos, validador_saida  # noqa: E402
 
 NS = "/assistant"
 _RE_CALL = re.compile(r"[A-Za-z0-9_.:-]{1,64}")
+RECURSOS_BACKEND = ("ferramentas", "ajuda")
+FERRAMENTAS_LOCAIS = ("consultar_ajuda",)
+WIKI_BASE = "https://wikia.teste.local"
+_RE_LINK_TELA = re.compile(r"^/porteiro/[A-Za-z0-9/_-]{1,120}$")
 
 
 def hashes_contrato() -> Dict[str, str]:
@@ -57,6 +69,11 @@ class Registro:
     fontes: List[str] = field(default_factory=list)
     links: set = field(default_factory=set)
     deltas: List[dict] = field(default_factory=list)
+    pergunta: Optional[dict] = None
+    menu: Optional[List[dict]] = None
+    links_ajuda: set = field(default_factory=set)
+    locais: List[dict] = field(default_factory=list)
+    recusas_local: List[str] = field(default_factory=list)
     texto_deltas: str = ""
     seq_erros: int = 0
     resposta: Optional[dict] = None
@@ -69,13 +86,19 @@ class Registro:
 
 class BackendFalso:
     def __init__(self, token: str, porta: int = 0, max_chamadas: int = 6, atraso_ferramenta_s: float = 0.0,
-                 contrato: Optional[Dict[str, str]] = None, executar=None):
+                 contrato: Optional[Dict[str, str]] = None, executar=None,
+                 recursos: Optional[tuple] = RECURSOS_BACKEND, wiki_base: str = WIKI_BASE,
+                 dominio: str = "acessos.teste"):
         self.token_digest = hashlib.sha256(token.encode()).digest()
         self.porta = porta
         self.max_chamadas = max_chamadas
         self.atraso_ferramenta_s = atraso_ferramenta_s
         self.contrato = contrato or hashes_contrato()
         self.executar = executar
+        self.recursos_backend = recursos          # None = não negocia recursos (ack sem o campo)
+        self.recursos: set = set()                # aceitos no último hello
+        self.wiki_base = wiki_base
+        self.dominio = dominio
         self.sio = socketio.AsyncServer(async_mode="aiohttp", cors_allowed_origins=[], logger=False,
                                         engineio_logger=False, max_http_buffer_size=1_048_576)
         self.app = web.Application()
@@ -135,7 +158,10 @@ class BackendFalso:
 
         @sio.on("assistant:agent:hello", namespace=NS)
         async def hello(sid, dados):
-            if not isinstance(dados, dict) or set(dados) != {"versao_agente", "contrato", "modelo", "max_concorrencia"}:
+            base = {"versao_agente", "contrato", "modelo", "max_concorrencia"}
+            extras = {"recursos", "ajuda"}
+            if not isinstance(dados, dict) or not base <= set(dados) or set(dados) - base - extras or \
+                    not _hello_extras_validos(dados):
                 asyncio.get_running_loop().call_soon(lambda: asyncio.ensure_future(sio.disconnect(sid, namespace=NS)))
                 return {"ok": False, "motivo": "PAYLOAD_INVALIDO"}
             c = dados["contrato"] or {}
@@ -149,8 +175,15 @@ class BackendFalso:
             if anterior and anterior != sid:
                 await sio.disconnect(anterior, namespace=NS)
             self.agente_pronto.set()
-            return {"ok": True, "limites": {"max_ferramentas": self.max_chamadas, "timeout_ferramenta_ms": 15000,
-                                            "timeout_pedido_ms": 90000}}
+            ack = {"ok": True, "limites": {"max_ferramentas": self.max_chamadas, "timeout_ferramenta_ms": 15000,
+                                           "timeout_pedido_ms": 90000}}
+            self.recursos = set()
+            if self.recursos_backend is not None and "recursos" in dados:
+                self.recursos = {r for r in self.recursos_backend if r in dados["recursos"]}
+                ack["recursos"] = [r for r in self.recursos_backend if r in self.recursos]
+                if "ajuda" in self.recursos:
+                    ack["ajuda"] = {"base_url": self.wiki_base, "dominio": self.dominio}
+            return ack
 
         @sio.on("assistant:agent:heartbeat", namespace=NS)
         async def heartbeat(sid, dados):
@@ -169,11 +202,19 @@ class BackendFalso:
                 return {"aceito": False, "codigo": "PEDIDO_DESCONHECIDO"}
             if dados["callId"] in r.call_ids:
                 return {"aceito": False, "codigo": "CALL_ID_REPETIDO"}
-            if len(r.chamadas) >= r.max_chamadas:
+            if len(r.call_ids) >= r.max_chamadas:
                 return {"aceito": False, "codigo": "LIMITE_FERRAMENTAS"}
             r.call_ids.add(dados["callId"])
             asyncio.get_running_loop().create_task(self._executar(sid, r, dados))
             return {"aceito": True}
+
+        @sio.on("assistant:tool:local", namespace=NS)
+        async def tool_local(sid, dados):
+            r = self.registros.get((dados or {}).get("requestId")) if isinstance(dados, dict) else None
+            ack = self._tool_local(sid, r, dados)
+            if r is not None and ack.get("aceito") is not True:
+                r.recusas_local.append(ack["codigo"])
+            return ack
 
         @sio.on("assistant:resposta:delta", namespace=NS)
         async def delta(sid, dados):
@@ -199,10 +240,18 @@ class BackendFalso:
             if not (1 <= len(texto) <= 4000) or "<tool_call>" in texto or "<think>" in texto:
                 self._terminar(r, erro={"codigo": "FALHA", "detalhe": "resposta_invalida"})
                 return {"ok": False}
+            permitidas = {"requestId", "texto", "fontes", "link_tela"} | (
+                {"link_ajuda"} if "ajuda" in self.recursos else set())
+            if set(dados) - permitidas:
+                self._terminar(r, erro={"codigo": "FALHA", "detalhe": "campo_extra"})
+                return {"ok": False}
             fontes = [f for f in dados.get("fontes") or [] if f in r.fontes]
             link = dados.get("link_tela") if dados.get("link_tela") in r.links else None
+            link_ajuda = dados.get("link_ajuda") if dados.get("link_ajuda") in r.links_ajuda else None
             self._terminar(r, resposta={"texto": texto, "fontes": fontes, "link_tela": link,
-                                        "fontes_agente": dados.get("fontes"), "link_agente": dados.get("link_tela")})
+                                        "fontes_agente": dados.get("fontes"), "link_agente": dados.get("link_tela"),
+                                        "link_ajuda": link_ajuda, "link_ajuda_agente": dados.get("link_ajuda"),
+                                        "tem_link_ajuda": "link_ajuda" in dados})
             return {"ok": True}
 
         @sio.on("assistant:erro", namespace=NS)
@@ -221,11 +270,68 @@ class BackendFalso:
         if r.fim is not None and not r.fim.done():
             r.fim.set_result(r)
 
+    def _tool_local(self, sid: str, r: Optional[Registro], dados: Any) -> dict:
+        """Mesma ordem de `AssistantCoordinatorService.handleToolLocal` (PROTOCOLO §3.9)."""
+        chaves = {"requestId", "callId", "nome", "argumentos", "resultado", "links_ajuda"}
+        if not isinstance(dados, dict) or set(dados) != chaves or not isinstance(dados.get("argumentos"), str) or \
+                len(dados["argumentos"].encode()) > 4096 or not isinstance(dados.get("callId"), str) or \
+                not _RE_CALL.fullmatch(dados["callId"]) or not isinstance(dados.get("resultado"), dict) or \
+                len(json.dumps(dados["resultado"]).encode()) > 16_384 or \
+                not isinstance(dados.get("links_ajuda"), list) or len(dados["links_ajuda"]) > 4 or \
+                any(not isinstance(l, str) or len(l) > 300 for l in dados["links_ajuda"]):
+            return {"aceito": False, "codigo": "PAYLOAD_INVALIDO"}
+        if sid != self.agente_sid or r is None or r.terminal:
+            return {"aceito": False, "codigo": "PEDIDO_DESCONHECIDO"}
+        if "ajuda" not in self.recursos:
+            return {"aceito": False, "codigo": "PAYLOAD_INVALIDO"}
+        if len(r.call_ids) >= r.max_chamadas:
+            return {"aceito": False, "codigo": "LIMITE_FERRAMENTAS"}
+        if dados["callId"] in r.call_ids:
+            return {"aceito": False, "codigo": "CALL_ID_REPETIDO"}
+        res = dados["resultado"]
+        if dados["nome"] not in FERRAMENTAS_LOCAIS or res.get("ferramenta") != dados["nome"]:
+            return {"aceito": False, "codigo": "PAYLOAD_INVALIDO"}
+        try:
+            args = json.loads(dados["argumentos"]) if dados["argumentos"].strip() else {}
+            args_ok = isinstance(args, dict) and not erros_de_argumentos(dados["nome"], args)
+        except ValueError:
+            args_ok = False
+        if not args_ok and "erro" not in res:
+            return {"aceito": False, "codigo": "PAYLOAD_INVALIDO"}
+        r.call_ids.add(dados["callId"])
+        schema_ok = not list(validador_saida().erros(res))
+        if not schema_ok:
+            res = {"ferramenta": dados["nome"], "erro": {"codigo": "INDISPONIVEL",
+                                                         "mensagem": "O serviço de consulta está indisponível no momento."}}
+        if "erro" not in res:
+            link = res.get("link_tela")
+            ok_link = isinstance(link, str) and link.startswith("/porteiro/") and (
+                any(e["rota"] == link for e in r.menu) if r.menu is not None else bool(_RE_LINK_TELA.fullmatch(link)))
+            res = {**res, "link_tela": link if ok_link else None}
+            padrao = re.compile("^" + re.escape(self.wiki_base) + r"/(?:[a-z0-9_-]+/)*[a-z0-9_-]*(#[a-z0-9_-]{1,80})?$")
+            for l in dados["links_ajuda"]:
+                if padrao.fullmatch(l):
+                    r.links_ajuda.add(l)
+            if isinstance(res.get("fonte"), str) and res["fonte"] not in r.fontes:
+                r.fontes.append(res["fonte"])
+            if res.get("link_tela"):
+                r.links.add(res["link_tela"])
+        registro = {"callId": dados["callId"], "nome": dados["nome"], "argumentos": dados["argumentos"],
+                    "resultado": res, "local": True, "schema_ok": schema_ok, "links_ajuda": list(dados["links_ajuda"])}
+        r.chamadas.append(registro)
+        r.locais.append(registro)
+        return {"aceito": True}
+
     async def _executar(self, sid: str, r: Registro, dados: dict) -> None:
         if self.atraso_ferramenta_s:
             await asyncio.sleep(self.atraso_ferramenta_s)
-        exe = self.executar or (lambda nome, args, usuario, agora:
-                                self.backend.executar(nome, args, usuario, agora, validar_saida=True))
+        if dados["nome"] in FERRAMENTAS_LOCAIS:
+            # O backend não tem política para ferramenta local: PARAMETRO_INVALIDO (PROTOCOLO §3.6).
+            exe = (lambda nome, args, usuario, agora:
+                   {"ferramenta": nome, "erro": {"codigo": "PARAMETRO_INVALIDO", "mensagem": "Ferramenta local."}})
+        else:
+            exe = self.executar or (lambda nome, args, usuario, agora:
+                                    self.backend.executar(nome, args, usuario, agora, validar_saida=True))
         res = await asyncio.to_thread(exe, dados["nome"], dados["argumentos"], r.usuario, r.agora)
         r.chamadas.append({"callId": dados["callId"], "nome": dados["nome"], "argumentos": dados["argumentos"],
                            "resultado": res})
@@ -242,7 +348,9 @@ class BackendFalso:
     async def perguntar(self, mensagens: List[dict], *, usuario: str = "operador", agora: Optional[str] = None,
                         site: Optional[dict] = None, usuario_ctx: Optional[dict] = None, timezone_iana="America/Sao_Paulo",
                         prazo_s: float = 90.0, particao_cache: Optional[str] = None,
-                        request_id: Optional[str] = None) -> Registro:
+                        request_id: Optional[str] = None, ferramentas: Optional[list] = None,
+                        ajuda: Optional[dict] = None) -> Registro:
+        """`ferramentas` e `ajuda` só vão quando o recurso foi negociado no hello (como o backend real)."""
         await asyncio.wait_for(self.agente_pronto.wait(), 30)
         m = self.backend.m
         u = m.usuarios[usuario]
@@ -256,6 +364,13 @@ class BackendFalso:
                  "particao_cache": particao_cache,
                  "prazo_em": (datetime.now(timezone.utc) + timedelta(seconds=prazo_s)).replace(microsecond=0)
                  .isoformat().replace("+00:00", "Z")}
+        if ferramentas is not None and "ferramentas" in self.recursos:
+            corpo["ferramentas"] = ferramentas
+        if "ajuda" in self.recursos:
+            a = ajuda or {}
+            corpo["ajuda"] = {"rota": a.get("rota"), "layout": a.get("layout"), "menu": a.get("menu")}
+            r.menu = a.get("menu") if isinstance(a.get("menu"), list) else None
+        r.pergunta = corpo
         try:
             ack = await self.sio.call("assistant:pergunta", corpo, to=self.agente_sid, namespace=NS, timeout=5)
         except socketio.exceptions.TimeoutError:
@@ -277,6 +392,19 @@ class BackendFalso:
             self._terminar(r, erro={"codigo": "CANCELADO"})
         await self.sio.emit("assistant:cancelar", {"requestId": request_id, "motivo": motivo},
                             to=self.agente_sid, namespace=NS)
+
+
+def _hello_extras_validos(dados: dict) -> bool:
+    rec = dados.get("recursos")
+    if rec is not None and (not isinstance(rec, list) or len(rec) > 8 or
+                            any(not isinstance(x, str) or not re.fullmatch(r"[a-z_]{1,32}", x) for x in rec)):
+        return False
+    a = dados.get("ajuda")
+    if a is not None and (not isinstance(a, dict) or set(a) != {"sha256", "wikia_ref"} or
+                          not re.fullmatch(r"[0-9a-f]{64}", str(a.get("sha256"))) or
+                          not re.fullmatch(r"[0-9a-f]{7,40}", str(a.get("wikia_ref")))):
+        return False
+    return True
 
 
 async def _main() -> None:

@@ -4,7 +4,12 @@
   pronto do backend (histórico + pergunta, formato OpenAI, sem `system`).
 - No máximo `cfg.max_passos` requisições ao vLLM; passou disso, erro LIMITE_PASSOS.
 - Ferramentas: um lote por passo, argumentos crus (string) para o backend; os
-  resultados entram no contexto em JSON compacto, na ordem dos tool_calls.
+  resultados entram no contexto em JSON compacto, na ordem dos tool_calls. Com a
+  lista `ferramentas` do pedido (§3.10), só esses schemas vão ao modelo, na ordem
+  de tools.json; sem ela, todos.
+- `link_tela`: o último não nulo das ferramentas de dados; o de `consultar_ajuda`
+  só vale sem link de dados no pedido. `link_ajuda`: escolhido pelo executor de
+  ferramentas locais entre as ajudas do pedido (§3.9).
 - Streaming: o texto só é repassado depois que o passo mostra ser de texto (1º
   caractere não branco de `content` sem nenhum delta de tool_calls). Se depois
   disso surgir ferramenta, `Eventos.ao_descartar` manda o PWA apagar o parcial.
@@ -21,12 +26,12 @@ import json
 import re
 import time
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from .cliente_vllm import ClienteVLLM, ErroModelo
 from .config import Config
 from .contrato import ContextoSessao, Contrato, ErroContrato
-from .executor import ChamadaFerramenta, ErroExecutor, ExecutorDeFerramentas
+from .executor import FERRAMENTAS_LOCAIS, ChamadaFerramenta, ErroExecutor, ExecutorDeFerramentas
 
 # Textos usados só pelo CLI/testes; o PWA mostra os textos do backend (§5.2).
 MSG_INDISPONIVEL = "O assistente está indisponível no momento. Tente novamente em instantes."
@@ -77,6 +82,9 @@ class Resultado:
     duracao_s: float
     uso: Dict[str, int] = field(default_factory=dict)
     tool_call_em_texto: bool = False
+    link_ajuda: Optional[str] = None     # link da Wiki escolhido entre as ajudas do pedido (§3.9)
+    rotulos_inventados: int = 0          # negritos da resposta ausentes das ajudas (só métrica)
+    ferramentas_oferecidas: Optional[int] = None  # quantas ferramentas foram ao modelo (None = todas)
 
     @property
     def ok(self) -> bool:
@@ -197,8 +205,9 @@ class _Gate:
 def responder(mensagens: List[dict], contexto: ContextoSessao, executor: ExecutorDeFerramentas, *,
               cfg: Config, contrato: Contrato, cliente: ClienteVLLM, eventos: Optional[Eventos] = None,
               cancelado: Optional[Callable[[], bool]] = None, prazo_abs: Optional[float] = None,
-              cache_salt: Optional[str] = None) -> Resultado:
-    """`mensagens` = histórico + pergunta (formato OpenAI, sem system). `prazo_abs` em time.monotonic()."""
+              cache_salt: Optional[str] = None, ferramentas: Optional[Sequence[str]] = None) -> Resultado:
+    """`mensagens` = histórico + pergunta (formato OpenAI, sem system). `prazo_abs` em time.monotonic().
+    `ferramentas`: nomes que o usuário pode usar neste site (None = todas, PROTOCOLO §3.10)."""
     ev = eventos or Eventos()
     t0 = time.monotonic()
     prazo = t0 + cfg.prazo_total_s
@@ -209,14 +218,28 @@ def responder(mensagens: List[dict], contexto: ContextoSessao, executor: Executo
     uso: Dict[str, int] = {"prompt_tokens": 0, "completion_tokens": 0}
     fontes: List[str] = []
     link_tela: Optional[str] = None
+    links_tela_ajuda: List[str] = []
+    ajudas: List[dict] = []
     turno: List[dict] = []
+    tools = contrato.tools_para(ferramentas)
+    if not tools:
+        tools = contrato.tools
+    oferecidas = None if tools is contrato.tools else len(tools)
 
     def fim(texto: str, codigo: Optional[str], interna: str = "", passos: int = 0, ttft: Optional[float] = None,
             em_texto: bool = False) -> Resultado:
+        link_ajuda, inventados = None, 0
+        if codigo is None and ajudas:
+            escolher = getattr(executor, "escolher_link_ajuda", None)
+            link_ajuda = escolher(texto, ajudas) if callable(escolher) else None
+            contar = getattr(executor, "rotulos_inventados", None)
+            inventados = contar(texto, ajudas) if callable(contar) else 0
         return Resultado(texto=texto, erro=None if codigo is None else {"codigo": codigo, "mensagem_interna": interna[:200]},
-                         fontes=list(fontes), link_tela=link_tela, mensagens_turno=turno, chamadas=chamadas,
+                         fontes=list(fontes), link_tela=link_tela or (links_tela_ajuda[-1] if links_tela_ajuda else None),
+                         mensagens_turno=turno, chamadas=chamadas,
                          passos=passos, latencias_s=latencias, ttft_final_s=ttft, duracao_s=time.monotonic() - t0,
-                         uso=uso, tool_call_em_texto=em_texto)
+                         uso=uso, tool_call_em_texto=em_texto, link_ajuda=link_ajuda, rotulos_inventados=inventados,
+                         ferramentas_oferecidas=oferecidas)
 
     historico, pergunta = separar_pergunta(mensagens)
     if pergunta is None or not pergunta.strip():
@@ -236,7 +259,7 @@ def responder(mensagens: List[dict], contexto: ContextoSessao, executor: Executo
         for tentativa in range(2):
             gate = _Gate(ev)
             try:
-                r = cliente.completar(conversa, contrato.tools, tool_choice="none" if ultimo else "auto",
+                r = cliente.completar(conversa, tools, tool_choice="none" if ultimo else "auto",
                                       ao_texto=gate.texto, ao_tool=gate.tool, cancelado=cancelado, prazo=prazo,
                                       cache_salt=cache_salt)
                 break
@@ -304,7 +327,12 @@ def responder(mensagens: List[dict], contexto: ContextoSessao, executor: Executo
                 if isinstance(f, str) and f and f not in fontes:
                     fontes.append(f)
                 if isinstance(res.get("link_tela"), str) and res["link_tela"]:
-                    link_tela = res["link_tela"]
+                    if c.nome in FERRAMENTAS_LOCAIS:
+                        links_tela_ajuda.append(res["link_tela"])  # só vale sem link de ferramenta de dados
+                    else:
+                        link_tela = res["link_tela"]
+                if c.nome in FERRAMENTAS_LOCAIS and res.get("ferramenta") == c.nome:
+                    ajudas.append(res)
             resumo = _resumo_resultado(res)
             chamadas.append(Chamada(c.call_id, c.nome, c.argumentos, passo, resumo))
             if ev.ao_ferramenta is not None:

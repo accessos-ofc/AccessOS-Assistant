@@ -19,7 +19,8 @@ from accessos_agente.cliente_vllm import ClienteVLLM, ErroModelo  # noqa: E402
 from accessos_agente.config import Config  # noqa: E402
 from accessos_agente.contrato import ContextoSessao, contrato_padrao, texto_agora  # noqa: E402
 from accessos_agente.contrato import texto_fuso  # noqa: E402
-from accessos_agente.executor import ErroExecutor  # noqa: E402
+from accessos_agente.ajuda import ContextoAjuda  # noqa: E402
+from accessos_agente.executor import ChamadaFerramenta, ErroExecutor, ExecutorComLocais, com_ajuda  # noqa: E402
 from accessos_agente.orquestrador import Eventos, responder_pergunta, sanear_historico  # noqa: E402
 
 CTX = ContextoSessao(agora="2026-11-26T15:40:00-03:00", site="Residencial Teste", usuario_nome="Ana",
@@ -389,6 +390,126 @@ class TestOrquestrador(Base):
         self.rodar()
         self.assertEqual(self.v.pedidos[0]["cache_salt"], "ab" * 16)
         self.assertNotIn("cache_salt", self.v.pedidos[1])
+
+
+def lote(*chamadas):
+    """Um passo com várias tool_calls: (nome, args, id)."""
+    evs = []
+    for i, (nome, args, id_) in enumerate(chamadas):
+        s = json.dumps(args, ensure_ascii=False)
+        evs += [ev_tool(i, nome, None, id_), ev_tool(i, None, s)]
+    return evs + ev_fim("tool_calls")
+
+
+AJUDA = ContextoAjuda(site={"id": 1, "nome": "Residencial Teste"}, base_url="https://wikia.teste.local",
+                      dominio="acessos.teste")
+NOMES_TOOLS = [t["function"]["name"] for t in contrato_padrao().tools]
+
+
+class TestFerramentasPorPedido(Base):
+    def test_lista_do_pedido_valida_e_invalida(self):
+        c = self.contrato
+        self.assertEqual(c.ferramentas_do_pedido(["consultar_ajuda", "alarmes", "resolver_entidade", "alarmes"]),
+                         ["resolver_entidade", "alarmes", "consultar_ajuda"])
+        for ruim in (None, [], "alarmes", ["alarmes", "nao_existe"], ["alarmes", 3], ["alarmes"] * 33):
+            self.assertIsNone(c.ferramentas_do_pedido(ruim), ruim)
+        self.assertIs(c.tools_para(None), c.tools)
+
+    def test_so_os_schemas_da_lista_vao_ao_modelo_na_ordem_canonica(self):
+        self.v.roteiro = [resp_texto("ok")]
+        r = self.rodar(ferramentas=["consultar_ajuda", "ultima_passagem", "resolver_entidade"])
+        enviados = [t["function"]["name"] for t in self.v.pedidos[0]["tools"]]
+        self.assertEqual(enviados, ["resolver_entidade", "ultima_passagem", "consultar_ajuda"])
+        self.assertEqual(r.ferramentas_oferecidas, 3)
+        original = {t["function"]["name"]: t for t in self.contrato.tools}
+        for t in self.v.pedidos[0]["tools"]:
+            self.assertEqual(t, original[t["function"]["name"]])  # schema byte a byte igual
+
+    def test_sem_lista_vao_todas(self):
+        self.v.roteiro = [resp_texto("ok")]
+        r = self.rodar()
+        self.assertEqual([t["function"]["name"] for t in self.v.pedidos[0]["tools"]], NOMES_TOOLS)
+        self.assertIsNone(r.ferramentas_oferecidas)
+
+
+class TestFerramentasLocais(Base):
+    def executor(self, relatos=None, remoto=None, **kw):
+        relatar = None if relatos is None else (lambda c, res, links: relatos.append((c.call_id, res, links)))
+        return com_ajuda(remoto or ExecutorTeste(), self.cfg.shared_dir, self.contrato, AJUDA, relatar=relatar, **kw)
+
+    def test_lote_misto_em_ordem_e_relatado(self):
+        self.v.roteiro = [lote(("alarmes", {}, "a"), ("consultar_ajuda", {"pergunta": "onde fica a planta baixa"}, "b"),
+                               ("ocorrencias", {}, "c")),
+                          resp_texto("Fica em **Monitorar → Planta baixa**.")]
+        remoto, relatos = ExecutorTeste(), []
+        r = self.rodar(self.executor(relatos, remoto))
+        self.assertIsNone(r.erro, r.erro)
+        self.assertEqual([c[0] for c in remoto.chamadas], ["alarmes", "ocorrencias"])  # a local nunca vai ao remoto
+        self.assertEqual([x[0] for x in relatos], ["b"])
+        self.assertEqual(relatos[0][2], ["https://wikia.teste.local/operacao/pwa#menu"])
+        tools = [m for m in r.mensagens_turno if m["role"] == "tool"]
+        self.assertEqual([m["tool_call_id"] for m in tools], ["a", "b", "c"])
+        ajuda = json.loads(tools[1]["content"])
+        self.assertEqual(ajuda["itens"][0]["id"], "tela:/porteiro/planta")
+        self.assertEqual(r.link_ajuda, "https://wikia.teste.local/operacao/pwa#menu")
+        self.assertEqual(r.rotulos_inventados, 0)
+        self.assertIn("Wiki do AccessOS", r.fontes)
+        # link_tela de dados prevalece sobre o da ajuda
+        self.assertEqual(r.link_tela, "/porteiro/historico")
+
+    def test_link_tela_da_ajuda_so_sem_link_de_dados(self):
+        self.v.roteiro = [resp_tool("consultar_ajuda", {"pergunta": "onde fica a planta baixa"}), resp_texto("ok")]
+        r = self.rodar(self.executor())
+        self.assertEqual(r.link_tela, "/porteiro/planta")
+        self.assertEqual([c.nome for c in r.chamadas], ["consultar_ajuda"])
+
+    def test_limite_conta_as_locais_sem_backend(self):
+        tc = ("consultar_ajuda", {"pergunta": "planta baixa"})
+        self.v.roteiro = [lote((*tc, "a"), (*tc, "b")), lote((*tc, "c")), resp_texto("x")]
+        r = self.rodar(self.executor(max_chamadas=2))
+        self.assertEqual(r.erro["codigo"], "LIMITE_FERRAMENTAS")
+
+    def test_recusa_do_relato_encerra_o_pedido(self):
+        def relatar(c, res, links):
+            raise ErroExecutor("LIMITE_FERRAMENTAS", "ack")
+        self.v.roteiro = [resp_tool("consultar_ajuda", {"pergunta": "planta baixa"}), resp_texto("x")]
+        ex = com_ajuda(ExecutorTeste(), self.cfg.shared_dir, self.contrato, AJUDA, relatar=relatar)
+        r = self.rodar(ex)
+        self.assertEqual(r.erro["codigo"], "LIMITE_FERRAMENTAS")
+
+    def test_argumentos_grandes_nao_sao_relatados(self):
+        relatos = []
+        ex = self.executor(relatos, max_argumentos_bytes=50)
+        res = ex.executar_lote([ChamadaFerramenta("a", "consultar_ajuda", json.dumps({"pergunta": "x" * 100}))], 5)
+        self.assertEqual(res[0]["erro"]["codigo"], "PARAMETRO_INVALIDO")
+        self.assertEqual(relatos, [])
+
+    def test_sem_ajuda_no_pedido_sem_link(self):
+        self.v.roteiro = [resp_tool("alarmes", {}), resp_texto("ok")]
+        r = self.rodar(self.executor())
+        self.assertIsNone(r.link_ajuda)
+
+    def test_ajuda_com_erro_de_parametro(self):
+        self.v.roteiro = [resp_tool("consultar_ajuda", {"pergunta": "x"}), resp_texto("ok")]
+        relatos = []
+        r = self.rodar(self.executor(relatos))
+        self.assertEqual(relatos[0][1]["erro"]["codigo"], "PARAMETRO_INVALIDO")
+        self.assertEqual(relatos[0][2], [])
+        self.assertIsNone(r.link_ajuda)
+        self.assertNotIn("Wiki do AccessOS", r.fontes)
+
+    def test_executor_simulado_conta_junto(self):
+        from accessos_agente.executor import ExecutorSimulado
+        sim = ExecutorSimulado(max_chamadas=2)
+        ex = com_ajuda(sim, self.cfg.shared_dir, self.contrato, AJUDA)
+        self.assertIsInstance(ex, ExecutorComLocais)
+        lote_ = [ChamadaFerramenta("a", "consultar_ajuda", '{"pergunta":"planta baixa"}'),
+                 ChamadaFerramenta("b", "alarmes", "{}"),
+                 ChamadaFerramenta("c", "consultar_ajuda", '{"pergunta":"planta baixa"}')]
+        with self.assertRaises(ErroExecutor) as e:
+            ex.executar_lote(lote_, 5)
+        self.assertEqual(e.exception.codigo, "LIMITE_FERRAMENTAS")
+        self.assertEqual([c.call_id for c in sim.chamadas], ["a", "b"])
 
 
 if __name__ == "__main__":

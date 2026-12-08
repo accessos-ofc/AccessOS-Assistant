@@ -75,6 +75,15 @@ def _ex(q, r, hist, sistema, dur):
             "estourou_passos": erro == "LIMITE_PASSOS"}
 
 
+def _ajuda_da_questao(q: dict, u) -> dict:
+    """`assistant:pergunta.ajuda` da questão (rodada 4): tela da questão e o menu do usuário simulado,
+    quando o mundo do eval tiver os menus (`menu_desktop`/`menu_celular`); sem menu, tudo disponível."""
+    tela = q.get("tela") or {}
+    layout = tela.get("layout")
+    menu = getattr(u, "menu_celular" if layout == "celular" else "menu_desktop", None)
+    return {"rota": tela.get("rota"), "layout": layout, "menu": list(menu) if menu is not None else None}
+
+
 async def principal(a) -> int:
     cfg = Config.do_ambiente()
     contrato = contrato_padrao(cfg.shared_dir)
@@ -98,7 +107,8 @@ async def principal(a) -> int:
             hist = RE.montar_historico(q, b.backend, True)
             t0 = time.monotonic()
             r = await b.perguntar(hist + [{"role": "user", "content": q["pergunta"]}],
-                                  usuario=q.get("usuario", "operador"), agora=q["agora"])
+                                  usuario=q.get("usuario", "operador"), agora=q["agora"],
+                                  ferramentas=q.get("ferramentas"), ajuda=_ajuda_da_questao(q, u))
             dur = time.monotonic() - t0
             sistema = contrato.prompt_sistema(ContextoSessao(agora=q["agora"], site=m.sites[u.site_ativo].nome,
                                                              usuario_nome=u.nome, usuario_papel=u.papel))

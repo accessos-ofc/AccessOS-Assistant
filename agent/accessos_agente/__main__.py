@@ -24,7 +24,8 @@ from . import VERSAO_AGENTE
 from .cliente_vllm import ClienteVLLM
 from .config import Config
 from .contrato import ContextoSessao, contrato_padrao
-from .executor import ExecutorSimulado
+from .ajuda import ContextoAjuda
+from .executor import ExecutorSimulado, com_ajuda
 from .orquestrador import Eventos, responder_pergunta
 
 
@@ -91,6 +92,8 @@ def main() -> int:
     p.add_argument("pergunta")
     p.add_argument("--usuario", default="operador")
     p.add_argument("--agora", help="ISO-8601 com fuso (padrão: agora do mundo simulado)")
+    p.add_argument("--rota", help="tela aberta para consultar_ajuda (ex.: /porteiro/planta)")
+    p.add_argument("--layout", choices=("desktop", "celular"))
     c = sub.add_parser("conversar", help="conversa multi-turno contra o backend simulado")
     c.add_argument("--usuario", default="operador")
     a = ap.parse_args()
@@ -116,8 +119,12 @@ def main() -> int:
                          ensure_ascii=False, indent=2))
         return 0 if s["pronto"] else 1
 
-    executor = ExecutorSimulado(a.usuario, getattr(a, "agora", None))
-    ctx = _contexto_simulado(executor, getattr(a, "agora", None))
+    simulado = ExecutorSimulado(a.usuario, getattr(a, "agora", None))
+    ctx = _contexto_simulado(simulado, getattr(a, "agora", None))
+    site = simulado.backend.m.sites[simulado.backend.m.usuarios[simulado.usuario].site_ativo]
+    ajuda = ContextoAjuda(site={"id": site.id, "nome": site.nome}, rota=getattr(a, "rota", None),
+                          layout=getattr(a, "layout", None), base_url=cfg.wiki_base_url, dominio=cfg.apps_dominio)
+    executor = com_ajuda(simulado, cfg.shared_dir, contrato, ajuda)
     eventos = Eventos(ao_delta=lambda t: print(t, end="", flush=True),
                       ao_descartar=lambda: print("\n[descartado]", file=sys.stderr),
                       ao_ferramenta=_imprimir_ferramenta)
@@ -128,7 +135,7 @@ def main() -> int:
         print()
         print(f"[{'ok' if r.ok else r.erro['codigo']}] {r.passos} passo(s), {len(r.chamadas)} ferramenta(s), "
               f"{r.duracao_s:.1f}s, 1º texto final em {r.ttft_final_s or 0:.1f}s | fontes={r.fontes} | "
-              f"link={r.link_tela}", file=sys.stderr)
+              f"link={r.link_tela} | wiki={r.link_ajuda}", file=sys.stderr)
         return 0 if r.ok else 1
 
     historico = []
@@ -140,7 +147,7 @@ def main() -> int:
             break
         if not pergunta:
             break
-        executor.chamadas.clear()
+        simulado.chamadas.clear()
         r = responder_pergunta(pergunta, ctx, executor, historico=historico, **kw)
         print(f"\n[{'ok' if r.ok else r.erro['codigo']} | {r.duracao_s:.1f}s]", file=sys.stderr)
         if r.ok:

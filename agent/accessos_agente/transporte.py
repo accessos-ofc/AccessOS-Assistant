@@ -10,6 +10,11 @@ ferramentas vão por `assistant:tool:call` (ack) e voltam por
 `assistant:tool:result`; o texto sai em `assistant:resposta:delta` agrupado
 (~40 caracteres ou 100 ms) e termina em `assistant:resposta` ou `assistant:erro`.
 
+Rodada 4 (recursos do `hello`, §3.4): com `ferramentas`, só os schemas da lista
+`assistant:pergunta.ferramentas` vão ao modelo (§3.10); com `ajuda`, `consultar_ajuda`
+roda no agente e é relatada com `assistant:tool:local`, e a resposta leva `link_ajuda`
+(§3.9). Um recurso só vale quando aparece no hello **e** no ack.
+
 Log: só os 8 primeiros caracteres do requestId, nomes de ferramenta, tempos e
 códigos. Nunca pergunta, argumentos, resultados ou resposta (§3.7.7).
 """
@@ -28,10 +33,12 @@ from typing import Any, Dict, List, Optional
 import socketio
 
 from . import VERSAO_AGENTE
+from .ajuda import contexto_do_pedido, ler_ajuda_do_pedido
+from .ajuda.corpus import carregar_corpus
 from .cliente_vllm import ClienteVLLM
-from .config import Config
+from .config import Config, base_wiki, dominio_apps
 from .contrato import ContextoSessao, Contrato
-from .executor import MSG_TEMPO_FERRAMENTA, ChamadaFerramenta, ErroExecutor, resultado_erro
+from .executor import MSG_TEMPO_FERRAMENTA, ChamadaFerramenta, ErroExecutor, com_ajuda, resultado_erro
 from .orquestrador import CODIGOS_SEM_EVENTO, Eventos, responder
 
 NS = "/assistant"
@@ -44,6 +51,9 @@ MAX_DELTAS_CHARS = 8000
 DELTA_CHARS = 40
 DELTA_MS = 0.1
 ACK_TIMEOUT_S = 5.0
+RECURSOS = ("ferramentas", "ajuda")       # recursos do protocolo que este agente entende (§3.4)
+_RE_WIKIA_REF = re.compile(r"[0-9a-f]{7,40}")
+MSG_CHAMADA_INVALIDA = "Chamada inválida: ferramenta desconhecida ou argumentos grandes demais."
 
 
 class HelloRecusado(Exception):
@@ -58,7 +68,9 @@ def validar_pergunta(d: Any) -> Optional[str]:
     """None se o payload de assistant:pergunta (§3.5) é válido; senão o motivo (só para log)."""
     if not isinstance(d, dict):
         return "payload não é objeto"
-    campos = {"requestId", "mensagens", "agora", "timezone", "site", "usuario", "particao_cache", "prazo_em"}
+    # `ferramentas` e `ajuda` (rodada 4) são opcionais: inválidos valem como ausentes, nunca recusam.
+    campos = {"requestId", "mensagens", "agora", "timezone", "site", "usuario", "particao_cache", "prazo_em",
+              "ferramentas", "ajuda"}
     if set(d) - campos:
         return "campo extra"
     if not isinstance(d.get("requestId"), str) or not _RE_REQUEST_ID.fullmatch(d["requestId"]):
@@ -127,6 +139,12 @@ class Agente:
         self.pronto = asyncio.Event()
         self.limites: Dict[str, Any] = {}
         self.modelo_ok = False
+        self.recursos: frozenset = frozenset()          # aceitos nos dois lados (hello ∩ ack)
+        self.ajuda_base_url = cfg.wiki_base_url
+        self.ajuda_dominio = cfg.apps_dominio
+        self.corpus_ajuda, motivo = carregar_corpus(cfg.shared_dir / "ajuda")
+        if motivo:
+            log.error("ajuda indisponível: %s (consultar_ajuda vai responder INDISPONIVEL)", motivo)
         self.fatal: Optional[str] = None
         self._parar = asyncio.Event()
         self._tarefas: List[asyncio.Task] = []
@@ -153,7 +171,9 @@ class Agente:
 
     async def _hello(self) -> None:
         corpo = {"versao_agente": VERSAO_AGENTE, "contrato": self.contrato.hashes_hello(),
-                 "modelo": self.cfg.modelo, "max_concorrencia": self.cfg.concorrencia}
+                 "modelo": self.cfg.modelo, "max_concorrencia": self.cfg.concorrencia, "recursos": list(RECURSOS)}
+        if self.corpus_ajuda is not None and _RE_WIKIA_REF.fullmatch(self.corpus_ajuda.wikia_ref or ""):
+            corpo["ajuda"] = {"sha256": self.corpus_ajuda.sha256, "wikia_ref": self.corpus_ajuda.wikia_ref}
         try:
             ack = await self.sio.call("assistant:agent:hello", corpo, namespace=NS, timeout=ACK_TIMEOUT_S)
         except (socketio.exceptions.TimeoutError, socketio.exceptions.BadNamespaceError,
@@ -163,13 +183,30 @@ class Agente:
             return
         if isinstance(ack, dict) and ack.get("ok") is True:
             self.limites = ack.get("limites") or {}
+            self._ler_recursos(ack)
             self.pronto.set()
-            log.info("hello aceito: limites=%s", self.limites)
+            log.info("hello aceito: limites=%s recursos=%s", self.limites, sorted(self.recursos))
             return
         motivo = ack.get("motivo") if isinstance(ack, dict) else "RESPOSTA_INVALIDA"
         self.fatal = f"hello recusado: {motivo}"
         log.error("%s (contrato do agente: %s). O agente vai parar.", self.fatal, self.contrato.hashes_hello())
         self._parar.set()
+
+    def _ler_recursos(self, ack: dict) -> None:
+        """Recursos que valem: os do hello que voltaram no ack. Backend antigo (sem `recursos`) = nenhum."""
+        aceitos = ack.get("recursos")
+        self.recursos = frozenset(r for r in aceitos if r in RECURSOS) if isinstance(aceitos, list) else frozenset()
+        self.ajuda_base_url, self.ajuda_dominio = self.cfg.wiki_base_url, self.cfg.apps_dominio
+        ajuda = ack.get("ajuda")
+        if "ajuda" in self.recursos and isinstance(ajuda, dict):
+            try:
+                self.ajuda_base_url = base_wiki(str(ajuda.get("base_url") or ""))
+            except ValueError:
+                log.warning("ack.ajuda.base_url inválida; usando ASSISTANT_WIKI_BASE_URL")
+            try:
+                self.ajuda_dominio = dominio_apps(str(ajuda.get("dominio") or ""))
+            except ValueError:
+                log.warning("ack.ajuda.dominio inválido; usando ASSISTANT_APPS_DOMINIO")
 
     async def _ao_pergunta(self, dados) -> dict:
         motivo = validar_pergunta(dados)
@@ -217,6 +254,18 @@ class Agente:
                              usuario_papel=dados["usuario"]["papel"], timezone=dados["timezone"])
         prazo = _prazo_monotonic(dados["prazo_em"], self.cfg.prazo_total_s)
         executor = _ExecutorSocket(self, p, loop)
+        ferramentas = None
+        if "ferramentas" in self.recursos:
+            ferramentas = self.contrato.ferramentas_do_pedido(dados.get("ferramentas"))
+            if ferramentas is None and "ferramentas" in dados:
+                log.warning("pedido %s: lista de ferramentas inválida; usando todas", _rid(p.request_id))
+        com_link_ajuda = "ajuda" in self.recursos
+        if com_link_ajuda:
+            ctx_ajuda = contexto_do_pedido(ler_ajuda_do_pedido(dados.get("ajuda")), dados["site"],
+                                           self.ajuda_base_url, self.ajuda_dominio)
+            executor = com_ajuda(executor, self.cfg.shared_dir, self.contrato, ctx_ajuda, relatar=executor.relatar,
+                                 max_chamadas=int(self.limites.get("max_ferramentas") or 6),
+                                 max_argumentos_bytes=MAX_ARGUMENTOS_BYTES)
 
         def delta(texto: str) -> None:
             loop.call_soon_threadsafe(p.fila.put_nowait, ("delta", texto))
@@ -229,7 +278,7 @@ class Agente:
             r = await asyncio.to_thread(
                 responder, dados["mensagens"], ctx, executor, cfg=self.cfg, contrato=self.contrato,
                 cliente=self.cliente, eventos=ev, cancelado=lambda: p.cancelado, prazo_abs=prazo,
-                cache_salt=dados.get("particao_cache"))
+                cache_salt=dados.get("particao_cache"), ferramentas=ferramentas)
         except Exception as e:  # nunca derrubar o agente por um pedido
             log.exception("pedido %s: falha interna (%s)", _rid(p.request_id), type(e).__name__)
             r = None
@@ -239,11 +288,15 @@ class Agente:
                 return
             nomes = ",".join(c.nome for c in r.chamadas) if r else ""
             if r is not None and r.ok:
-                ack = await self._call("assistant:resposta", {"requestId": p.request_id, "texto": r.texto,
-                                                              "fontes": r.fontes, "link_tela": r.link_tela})
-                log.info("pedido %s ok em %.1fs: %d passo(s), ferramentas=[%s], 1º texto em %s, ack=%s",
+                corpo = {"requestId": p.request_id, "texto": r.texto, "fontes": r.fontes, "link_tela": r.link_tela}
+                if com_link_ajuda:
+                    corpo["link_ajuda"] = r.link_ajuda
+                ack = await self._call("assistant:resposta", corpo)
+                log.info("pedido %s ok em %.1fs: %d passo(s), ferramentas=[%s] de %s, 1º texto em %s, "
+                         "rótulos fora da ajuda=%d, ack=%s",
                          _rid(p.request_id), r.duracao_s, r.passos, nomes,
-                         f"{r.ttft_final_s:.1f}s" if r.ttft_final_s is not None else "-",
+                         r.ferramentas_oferecidas if r.ferramentas_oferecidas is not None else "todas",
+                         f"{r.ttft_final_s:.1f}s" if r.ttft_final_s is not None else "-", r.rotulos_inventados,
                          (ack or {}).get("ok") if isinstance(ack, dict) else ack)
                 return
             codigo = r.erro["codigo"] if r is not None else "FALHA_INTERNA"
@@ -321,8 +374,7 @@ class Agente:
             if p.cancelado:
                 raise ErroExecutor("CANCELADO", "pedido cancelado")
             if c.nome not in self.contrato.nomes or len(c.argumentos.encode("utf-8")) > MAX_ARGUMENTOS_BYTES:
-                resultados[i] = resultado_erro(c.nome, "PARAMETRO_INVALIDO",
-                                               "Chamada inválida: ferramenta desconhecida ou argumentos grandes demais.")
+                resultados[i] = resultado_erro(c.nome, "PARAMETRO_INVALIDO", MSG_CHAMADA_INVALIDA)
                 continue
             fut = asyncio.get_running_loop().create_future()
             p.futuros[c.call_id] = fut
@@ -348,6 +400,22 @@ class Agente:
             cod = (resultados[i].get("erro") or {}).get("codigo", "OK") if isinstance(resultados[i], dict) else "?"
             log.info("pedido %s: %s -> %s em %.2fs", _rid(p.request_id), c.nome, cod, time.monotonic() - t0)
         return resultados  # type: ignore[return-value]
+
+    async def relatar_local(self, p: Pedido, c: ChamadaFerramenta, resultado: dict, links: List[str]) -> None:
+        """`assistant:tool:local` (§3.9): a chamada já rodou no agente; o backend valida, conta no limite,
+        guarda no histórico e na auditoria. Ack recusado encerra o pedido como um tool:call recusado."""
+        await p.fila.join()  # 'descartar' do passo sai antes do relato, como em executar_lote
+        if p.cancelado:
+            raise ErroExecutor("CANCELADO", "pedido cancelado")
+        ack = await self._call("assistant:tool:local", {"requestId": p.request_id, "callId": c.call_id,
+                                                        "nome": c.nome, "argumentos": c.argumentos,
+                                                        "resultado": resultado, "links_ajuda": links})
+        if not isinstance(ack, dict):
+            raise ErroExecutor("DESCONECTADO", "tool:local sem ack")
+        if ack.get("aceito") is not True:
+            cod = ack.get("codigo") or "PAYLOAD_INVALIDO"
+            log.warning("pedido %s: tool:local %s recusada: %s", _rid(p.request_id), c.nome, cod)
+            raise ErroExecutor(cod, "tool:local recusada")
 
     # ------------------------------------------------------------------ ciclo de vida
     async def _batimento(self) -> None:
@@ -424,6 +492,11 @@ class _ExecutorSocket:
     def executar_lote(self, chamadas: List[ChamadaFerramenta], timeout_s: float) -> List[dict]:
         fut = asyncio.run_coroutine_threadsafe(self.agente.executar_lote(self.pedido, chamadas, timeout_s), self.loop)
         return fut.result(timeout_s + 2 * ACK_TIMEOUT_S * max(1, len(chamadas)) + 5)
+
+    def relatar(self, chamada: ChamadaFerramenta, resultado: dict, links: List[str]) -> None:
+        fut = asyncio.run_coroutine_threadsafe(self.agente.relatar_local(self.pedido, chamada, resultado, links),
+                                               self.loop)
+        fut.result(2 * ACK_TIMEOUT_S + 5)
 
 
 def sessao_http_com_ca(ca_file: str):

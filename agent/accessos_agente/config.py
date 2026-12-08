@@ -8,6 +8,7 @@ vLLM padrão é o local (127.0.0.1).
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Mapping, Optional
@@ -41,6 +42,25 @@ def _float(env: Mapping[str, str], chave: str, padrao: float, minimo: float = 0.
     return v
 
 
+_RE_BASE_WIKI = re.compile(r"https://[a-z0-9.-]{1,253}(:[0-9]{1,5})?")
+_RE_DOMINIO = re.compile(r"[a-z0-9.-]{1,253}")
+
+
+def base_wiki(valor: str) -> str:
+    """Base da Wiki para `link_ajuda`: só https, sem caminho (a mesma regra do backend)."""
+    v = (valor or "").strip().rstrip("/").lower()
+    if not _RE_BASE_WIKI.fullmatch(v):
+        raise ValueError(f"ASSISTANT_WIKI_BASE_URL={valor!r}: use https://host, sem caminho")
+    return v
+
+
+def dominio_apps(valor: str) -> str:
+    v = (valor or "").strip().lower()
+    if not _RE_DOMINIO.fullmatch(v) or "." not in v:
+        raise ValueError(f"ASSISTANT_APPS_DOMINIO={valor!r} não é um domínio")
+    return v
+
+
 @dataclass(frozen=True)
 class Config:
     # vLLM e modelo
@@ -65,6 +85,9 @@ class Config:
     concorrencia: int = 4            # max_concorrencia do hello (1..16)
     heartbeat_s: float = 10.0
     saude_modelo_s: float = 30.0
+    # Ajuda (consultar_ajuda, PROTOCOLO_AGENTE.md §3.9): valem só quando o ack do hello não traz `ajuda`
+    wiki_base_url: str = "https://wikia.acessos.cloud"
+    apps_dominio: str = "acessos.cloud"
 
     @classmethod
     def do_ambiente(cls, env: Optional[Mapping[str, str]] = None) -> "Config":
@@ -92,4 +115,6 @@ class Config:
             agente_token=(env.get("ASSISTANT_AGENT_TOKEN") or "").strip(),
             tls_ca_file=(env.get("ASSISTANT_TLS_CA_FILE") or "").strip(),
             concorrencia=_int(env, "ASSISTANT_MAX_CONCORRENCIA", cls.concorrencia, 1, 16),
+            wiki_base_url=base_wiki(env.get("ASSISTANT_WIKI_BASE_URL") or cls.wiki_base_url),
+            apps_dominio=dominio_apps(env.get("ASSISTANT_APPS_DOMINIO") or cls.apps_dominio),
         )

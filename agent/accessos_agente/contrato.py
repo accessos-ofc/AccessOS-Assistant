@@ -12,10 +12,11 @@ import json
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, Iterable, List, Optional
 
 DIAS_SEMANA = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"]
 ARQUIVOS = ("tools.json", "tool_results.schema.json", "system_prompt.md")
+MAX_FERRAMENTAS_PEDIDO = 32
 
 
 class ErroContrato(Exception):
@@ -113,6 +114,24 @@ class Contrato:
         for k, v in valores.items():
             p = p.replace(k, v)
         return p
+
+    def tools_para(self, nomes: Optional[Iterable[str]]) -> list:
+        """Schemas das ferramentas pedidas, sempre na ordem de tools.json (PROTOCOLO §3.10).
+        Sem lista (None), todas: é o caminho compatível com backend que não manda `ferramentas`."""
+        if nomes is None:
+            return self.tools
+        pedidas = set(nomes)
+        return [t for t in self.tools if t["function"]["name"] in pedidas]
+
+    def ferramentas_do_pedido(self, valor) -> Optional[List[str]]:
+        """`assistant:pergunta.ferramentas` (§3.10) em ordem canônica, ou None (= todas) quando ausente ou
+        inválido: não é lista, vazia, mais de 32 nomes ou algum nome fora de tools.json. Nunca recusa o pedido."""
+        if not isinstance(valor, list) or not valor or len(valor) > MAX_FERRAMENTAS_PEDIDO:
+            return None
+        if any(not isinstance(n, str) or n not in self.nomes for n in valor):
+            return None
+        pedidas = set(valor)
+        return [t["function"]["name"] for t in self.tools if t["function"]["name"] in pedidas]
 
     def nomes_ferramentas(self) -> List[str]:
         return sorted(self.nomes)

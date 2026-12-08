@@ -20,8 +20,9 @@ PWA ──/assistant-user──> backend ──/assistant (conexão de SAÍDA do
 | `contrato.py` | `shared/tools.json` e `shared/system_prompt.md` preenchido **exatamente** como no treino; SHA-256 de cada arquivo para o `hello` |
 | `cliente_vllm.py` | `/v1/chat/completions` com streaming SSE, chamadas montadas dos deltas, `cache_salt`, timeouts de conexão/ociosidade/prazo, cancelamento, `CONTEXTO_LONGO` |
 | `orquestrador.py` | `responder()`: até 6 passos, lote de ferramentas por passo com argumentos crus, gate de streaming (só repassa texto depois do 1º caractere não branco sem tool_calls; senão `descartar`), uma nova tentativa em falha do vLLM, prazo, turno devolvido ao backend |
-| `executor.py` | Interface `ExecutorDeFerramentas.executar_lote` e o `ExecutorSimulado` (eval/mock_backend) |
-| `transporte.py` | Cliente Socket.IO: `hello`, heartbeat (10 s), saúde do vLLM (30 s), `assistant:pergunta` (ack em 5 s, `OCUPADO`/`PAYLOAD_INVALIDO`), `tool:call`/`tool:result`, deltas agrupados (~40 caracteres ou 100 ms, `seq` contínuo), `resposta`, `erro`, `cancelar`, reconexão com backoff 1 → 30 s |
+| `executor.py` | Interface `ExecutorDeFerramentas.executar_lote`, o `ExecutorSimulado` (eval/mock_backend) e o `ExecutorComLocais` (rodada 4): percorre o lote na ordem, manda os trechos remotos ao backend e roda as ferramentas locais (`consultar_ajuda`) na hora, relatando cada uma com `assistant:tool:local` |
+| `ajuda/` | (rodada 4) `consultar_ajuda` local: carga do corpus `shared/ajuda/` com conferência do `MANIFESTO`, BM25 com normalização PT-BR (acentos, stopwords, sinônimos, prefixo de 5 letras), cartões de tela com o caminho do menu do usuário, disponibilidade pelo menu do pedido, `link_ajuda` e a porta de `neutralizarMarcadores`. Só biblioteca padrão |
+| `transporte.py` | Cliente Socket.IO: `hello` (com `recursos: ["ferramentas", "ajuda"]` e o sha256 do corpus), heartbeat (10 s), saúde do vLLM (30 s), `assistant:pergunta` (ack em 5 s, `OCUPADO`/`PAYLOAD_INVALIDO`), `tool:call`/`tool:result`, `tool:local`, deltas agrupados (~40 caracteres ou 100 ms, `seq` contínuo), `resposta` (com `link_ajuda`), `erro`, `cancelar`, reconexão com backoff 1 → 30 s |
 
 O núcleo (`config`, `contrato`, `cliente_vllm`, `orquestrador`, `executor`) usa só a
 biblioteca padrão. `transporte` precisa do `venv-agente` (python-socketio 5.x,
@@ -41,6 +42,23 @@ códigos. Nunca pergunta, argumentos, resultados ou resposta.
 | `VLLM_MODEL` | `LORA_NAME` |
 | `ASSISTANT_MAX_CONCORRENCIA` | 4 (anunciado no `hello`) |
 | `ASSISTANT_MAX_PASSOS` / `ASSISTANT_MAX_TOKENS` / `ASSISTANT_TEMPERATURA` | 6 / 1024 / 0 |
+| `ASSISTANT_WIKI_BASE_URL` / `ASSISTANT_APPS_DOMINIO` | `https://wikia.acessos.cloud` / `acessos.cloud` (só sem `ajuda` no ack do `hello`) |
+
+## Rodada 4: ferramentas por pedido e ajuda local
+
+Os dois recursos só valem quando aparecem no `hello` do agente **e** no ack do backend
+(PROTOCOLO_AGENTE.md §3.4):
+
+- **`ferramentas`** (§3.10): o modelo recebe só os schemas de `assistant:pergunta.ferramentas`, na
+  ordem de `shared/tools.json`. Lista ausente ou inválida = todas (só custa tokens; não é controle
+  de acesso: o backend confere cada chamada).
+- **`ajuda`** (§3.9): `consultar_ajuda` roda no agente sobre `shared/ajuda/` (gerado por
+  `make ajuda-corpus`, ver `tools/ajuda/README.md`) e é relatada com `assistant:tool:local`, na
+  ordem do lote. A disponibilidade das telas vem de `assistant:pergunta.ajuda.menu`. A resposta
+  leva `link_ajuda`, escolhido entre os itens disponíveis; o `link_tela` da ajuda só vale sem
+  link de ferramenta de dados. Corpus ausente ou com hash diferente do `MANIFESTO` = a ferramenta
+  responde `INDISPONIVEL`. Sem o recurso, a chamada vai ao backend como as outras e volta
+  `PARAMETRO_INVALIDO` ("Ferramenta local.").
 
 ## Operação
 
@@ -62,15 +80,18 @@ reconectar: atualize o contrato no backend ou no agente.
 ```bash
 cd agent
 PY=/srv/dados/accessos-assistant/venvs/venv-agente/bin/python
-$PY -m unittest testes.test_nucleo testes.test_transporte   # vLLM falso + backend falso, sem GPU
+$PY -m unittest testes.test_nucleo testes.test_ajuda testes.test_transporte   # vLLM falso + backend falso, sem GPU
 $PY -m accessos_agente saude                                  # vLLM real, modelo e hashes do contrato
 $PY -m accessos_agente perguntar "Quantas vezes a placa RVK3B17 passou hoje?"
 $PY testes/avaliar_agente.py --rotulo agente-socket-v2       # 171 perguntas pelo caminho completo
 ```
 
+- `testes/test_ajuda.py`: corpus (hash, allowlist, sem segredo), busca, disponibilidade pelo menu,
+  `tela_atual`, links, neutralização, recall@3 de `eval/busca` e o gerador (`--verificar` contra
+  `AccessOS-infra`, quando o repositório está ao lado).
 - `testes/backend_falso.py`: o lado `/assistant` do backend em python-socketio
-  (token, recusa de `Origin`, hashes do contrato, recusas de `tool:call`, `seq` dos
-  deltas, filtro de `fontes`/`link_tela`), executando as ferramentas no
+  (token, recusa de `Origin`, hashes do contrato, `recursos`, recusas de `tool:call` e
+  `tool:local`, `seq` dos deltas, filtro de `fontes`/`link_tela`/`link_ajuda`), executando as ferramentas no
   `eval/mock_backend` com a string crua. Também roda sozinho:
   `ASSISTANT_AGENT_TOKEN=... $PY testes/backend_falso.py --porta 8765`.
 - `testes/avaliar_agente.py`: backend falso → agente → vLLM real, pontuado com as
