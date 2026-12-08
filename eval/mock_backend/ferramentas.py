@@ -871,7 +871,8 @@ class Backend:
         turno = next((t for t in self.m.turnos if t.site_id == sid and t.usuario_id == ctx.usuario.id
                       and t.status == "OPEN" and t.iniciado <= ctx.agora), None)
         if turno is not None:
-            i, f, per = self._periodo(args, ctx, inicio_padrao=turno.iniciado)
+            # Como resolverJanela do backend: só `fim` informado volta 12 h (não 24 h), mesmo com turno aberto.
+            i, f, per = self._periodo(args, ctx, horas_padrao=12, inicio_padrao=turno.iniciado)
         else:
             i, f, per = self._periodo(args, ctx, horas_padrao=12)
         agora_local = ctx.agora.astimezone(FUSO)
@@ -914,7 +915,8 @@ class Backend:
             if status == "ACTIVE":
                 if not (c.status == "ACTIVE" and c.data_visita <= ctx.agora <= c.valido_ate):
                     continue
-            elif c.status not in STATUS_PENDENTES:
+            elif c.status not in STATUS_PENDENTES or c.valido_ate <= ctx.agora:
+                # Como o backend: convite pendente vencido já é EXPIRED (status efetivo), não aparece.
                 continue
             if "tipo" in args and c.tipo != args["tipo"]:
                 continue

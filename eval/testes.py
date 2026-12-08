@@ -195,6 +195,16 @@ class TesteMundo(unittest.TestCase):
         ativos = executar("visitas_abertas", {})
         self.assertTrue(all(i["status"] == "ACTIVE" for i in ativos["itens"]))
         self.assertNotIn(4, [i["convite_id"] for i in ativos["itens"]])
+        # Pendente vencido é EXPIRED pelo status efetivo do backend: some da lista PENDING.
+        depois = executar("visitas_abertas", {"status": "PENDING"}, None, "2026-11-27T21:00:00-03:00")
+        self.assertEqual([i["convite_id"] for i in depois["itens"]], [5])
+
+    def test_resumo_turno_so_com_fim_volta_12h_mesmo_com_turno(self):
+        # resolverJanela do backend: horasPadrao 12 em resumo_turno; o início do turno só vale sem inicio e sem fim.
+        r = executar("resumo_turno", {"fim": "2026-11-26T15:00:00-03:00"}, validar_saida=True)
+        self.assertIsNotNone(r["turno"])
+        self.assertEqual((r["periodo"]["inicio"], r["periodo"]["fim"]),
+                         ("2026-11-26T03:00:00-03:00", "2026-11-26T15:00:00-03:00"))
 
 
 # LINK_PATTERN do PWA, como em assistant-tool-links.spec.ts do backend.
@@ -295,8 +305,7 @@ class TesteLinks(unittest.TestCase):
         ]
         for nome, args, esperado in casos:
             r = executar(nome, args, validar_saida=True)
-            if "erro" in r:
-                continue
+            self.assertNotIn("erro", r, (nome, args))
             self.assertIn("link_tela", r, nome)  # como o backend: sempre presente, null quando não há tela
             self.assertEqual(r["link_tela"], esperado, (nome, args))
         # Ocorrência ou alarme único: o link abre o item (alarme só na fila do próprio operador).
