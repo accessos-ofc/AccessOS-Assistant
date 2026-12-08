@@ -308,14 +308,15 @@ class Backend(FerramentasRodada4):
                 "unidade": self._unidade_ref(v.unidade_id), "titular": self._pessoa_ref(v.titular_id)}
 
     def _veiculos_cadastrados(self, ctx, placas) -> list:
-        """Resumo do cadastro ($defs/veiculo_cadastrado) das placas com exatamente um cadastro no site, como
-        veiculosCadastrados do backend: uma consulta só para todas as placas, sem TAG; [] sem permissão de ver
-        placas do estacionamento (política de veiculo_por_placa)."""
+        """Resumo do cadastro ($defs/veiculo_cadastrado) das placas com exatamente um cadastro ATIVO no site, como
+        veiculosCadastrados do backend (ParkingService.findVehiclesByPlates só conta status ACTIVE, o critério do
+        REGISTERED das câmeras): cadastro INACTIVE ou BLOCKED nunca vira titular atual. Uma consulta só para todas
+        as placas, sem TAG; [] sem permissão de ver placas do estacionamento (política de veiculo_por_placa)."""
         if self._recusa(ctx, "veiculo_por_placa"):
             return []
         out = []
         for placa in placas:
-            vs = self._placas_site.get(ctx.site.id, {}).get(placa, [])
+            vs = [v for v in self._placas_site.get(ctx.site.id, {}).get(placa, []) if v.status == "ACTIVE"]
             if len(vs) == 1:
                 v = vs[0]
                 out.append({"placa": v.placa, "descricao": v.descricao, "unidade": self._unidade_ref(v.unidade_id),

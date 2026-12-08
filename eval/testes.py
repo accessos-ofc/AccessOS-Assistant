@@ -206,6 +206,15 @@ class TesteMundo(unittest.TestCase):
         # c9 (Maria Eduarda, 27/11 10-22h) ainda vale às 21:00.
         self.assertEqual([i["convite_id"] for i in depois["itens"]], [9, 5])
 
+    def test_resumo_do_cadastro_so_com_cadastro_ativo(self):
+        # Como ParkingService.findVehiclesByPlates: cadastro INACTIVE (PLW9K40) nunca vira titular atual.
+        m = mundo_padrao()
+        self.assertEqual([v.status for v in m.veiculos.values() if v.placa == "PLW9K40"], ["INACTIVE"])
+        r = executar("historico_placa", {"placa": "PLW9K40", "modo": "listar"}, validar_saida=True)
+        self.assertNotIn("veiculo", r)
+        r = executar("historico_placa", {"placa": "QTA8F42", "modo": "listar"}, validar_saida=True)
+        self.assertEqual(r["veiculo"]["placa"], "QTA8F42")
+
     def test_resumo_turno_so_com_fim_volta_12h_mesmo_com_turno(self):
         # resolverJanela do backend: horasPadrao 12 em resumo_turno; o início do turno só vale sem inicio e sem fim.
         r = executar("resumo_turno", {"fim": "2026-11-26T15:00:00-03:00"}, validar_saida=True)
