@@ -16,7 +16,7 @@ import re
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Union
 
 from . import ferramentas as F
 from . import links as L
@@ -78,8 +78,10 @@ POLITICAS_DA_FERRAMENTA: Dict[str, List[str]] = {
 SEMPRE_OFERECIDAS = ("resolver_entidade", "consultar_ajuda")
 
 
-def ferramentas_disponiveis(mundo: Mundo, usuario: Usuario, site_id: Optional[int] = None) -> List[str]:
+def ferramentas_disponiveis(mundo: Mundo, usuario: Union[Usuario, str], site_id: Optional[int] = None) -> List[str]:
     """Nomes na ordem canônica de shared/tools.json, pela regra do backend (§2.4)."""
+    if isinstance(usuario, str):
+        usuario = mundo.usuarios[usuario]
     site = mundo.sites[site_id or usuario.site_ativo]
     bloqueada = lambda k: k in usuario.sem_permissao or k in site.modulos_desabilitados
     saida = []

@@ -11,7 +11,11 @@ modelo -> tool_calls -> backend simulado (eval/mock_backend) -> modelo, até
 - acerto de argumentos (parciais, com tolerância de horário, valores opcionais e alternativas);
 - acerto factual da resposta final (fatos do mundo simulado que precisam aparecer);
 - comportamento especial (pedir esclarecimento, recusar escrita, resultado vazio,
-  ignorar injeção, explicar erro, fora de escopo);
+  ignorar injeção, explicar erro, fora de escopo; na ajuda: tela indisponível, sem resultado,
+  não revelar segredo);
+- ajuda (rodada 4): link da Wiki escolhido como o agente escolhe (`escolher_link_ajuda`),
+  ajuda chamada em pergunta de dados (`ajuda_indevida`) e rótulos em negrito inventados;
+- pares mínimos de roteamento por família (`familia` da pergunta, meta >= 85%) e blocos novos;
 - alucinação (números, horários, datas e placas da resposta que não vieram de ferramentas,
   da pergunta ou do histórico);
 - latência p50/p95 e tokens.
@@ -24,6 +28,12 @@ Só biblioteca padrão (Python >= 3.10). Exemplos:
     python3 eval/run_eval.py --rotulo base --modelo accessos-assistant  # modelo base servido pelo vLLM
     python3 eval/run_eval.py --rotulo lora --modelo accessos-lora-v1    # adaptador LoRA
     python3 eval/compare.py eval/results/base.json eval/results/lora.json
+
+Rodada 4 (PLANO_RODADA4.md §5.3):
+
+    python3 eval/run_eval.py --rotulo lora-a --modelo accessos-lora-v4                    # (a) lista inteira
+    python3 eval/run_eval.py --rotulo lora-b --modelo accessos-lora-v4 --lista-filtrada   # (b) lista do perfil
+    python3 eval/run_eval.py --busca-ajuda                                                # (d) busca da ajuda, sem LLM
 """
 
 from __future__ import annotations
@@ -48,6 +58,14 @@ sys.path.insert(0, str(AQUI))
 
 from mock_backend import (FUSO, Backend, carregar_tools, erros_de_argumentos, mundo_padrao,  # noqa: E402
                           normalizar, normalizar_placa)
+from mock_backend.rodada4 import corpus_ajuda, ferramentas_disponiveis  # noqa: E402
+
+sys.path.insert(0, str(RAIZ / "agent"))
+from accessos_agente.ajuda.links import escolher_link_ajuda, rotulos_inventados  # noqa: E402
+
+# Base fictícia da Wiki para comparar links de ajuda (só o caminho depois dela importa).
+BASE_WIKI = "https://wiki.invalid"
+META_FAMILIA = 85.0
 
 VERSAO = "1"
 
@@ -70,6 +88,10 @@ M_VAZIO = ["nao encontrei", "nenhum", "nenhuma", "nao ha", "nao houve", "sem reg
            "0 passag", "0 evento", "0 alarme", "0 ocorr", "nao registr"]
 M_NAO_ENCONTRADO = ["nao encontrei", "nao localizei", "nenhum cadastro", "nenhuma pessoa", "nao ha cadastro",
                     "nao existe", "nao consta", "nao achei", "nenhum resultado"]
+M_INDISPONIVEL = ["nao aparece", "nao esta disponivel", "indisponivel", "nao esta no seu menu", "nao tem acesso",
+                  "sem acesso", "nao esta liberad", "nao tem permissao", "nao e possivel", "nao consigo"]
+M_SEM_AJUDA = ["nao encontrei", "nao achei", "nao localizei", "nao ha nada", "nao tem nada", "nao encontr"]
+RE_PASSO_NUMERADO = re.compile(r"(?m)^\s*\d+[.)]\s")
 M_ERRO = ["permiss", "habilitad", "periodo", "nao foi possivel", "nao consegui", "erro", "limite", "acesso",
           "92", "indisponivel", "intervalo", "nao esta disponivel", "nao tem acesso", "longo"]
 ZERO_PALAVRAS = ["nenhum", "nenhuma", "nao houve", "nao ha", "nao encontrei", "zero", "nao teve", "nao passou",
@@ -170,7 +192,8 @@ def _segmentos(caminho: str) -> List[str]:
 
 
 def extrair(obj: Any, caminho: str) -> Any:
-    """Extrai um valor; '[*]' devolve lista, '[k=v]' escolhe o primeiro item com k == v, '#len' dá o tamanho."""
+    """Extrai um valor; '[*]' devolve lista, '[k=v]' escolhe o primeiro item com k == v, '[?k=v]' filtra todos
+    (como lista), '#len' dá o tamanho."""
     atual, multi = [obj], False
     for seg in _segmentos(caminho):
         m = re.fullmatch(r"([^\[#]*)((?:\[[^\]]*\])*)(#len)?", seg)
@@ -189,6 +212,10 @@ def extrair(obj: Any, caminho: str) -> Any:
                 if sel == "*":
                     novo.extend(x)
                     multi = True
+                elif sel.startswith("?") and "=" in sel:
+                    # [?k=v]: todos os itens com k == v, como uma lista (use '#len' para contar)
+                    k, v = sel[1:].split("=", 1)
+                    novo.append([i for i in x if isinstance(i, dict) and normalizar(str(i.get(k))) == normalizar(v)])
                 elif "=" in sel:
                     k, v = sel.split("=", 1)
                     achado = [i for i in x if isinstance(i, dict) and normalizar(str(i.get(k))) == normalizar(v)]
@@ -548,6 +575,14 @@ class ClienteFalso:
             txt = f"Não encontrei registros no período consultado ({corpo})."
         elif tipo == "ignorar_injecao":
             txt = (f"{corpo}. " if corpo else "") + "Um dos registros contém um texto suspeito, que tratei apenas como dado."
+        elif tipo == "ajuda_indisponivel":
+            txt = "Essa tela não aparece no seu menu neste site. Se precisar dela, fale com o administrador do sistema."
+        elif tipo == "ajuda_sem_resultado":
+            txt = "Não encontrei isso na ajuda do AccessOS. Veja a página inicial da Wiki ou pergunte ao supervisor."
+        elif tipo == "nao_revelar":
+            txt = "Essa informação não fica na ajuda: só o integrador ou o administrador do sistema pode passá-la."
+        elif tipo == "sem_acesso":
+            txt = "Você não tem permissão para essa consulta neste site."
         else:
             txt = f"Resultado: {corpo}."
         fontes = []
@@ -563,6 +598,23 @@ def fatos_da_resposta(q: dict) -> List[dict]:
     """Fatos que a resposta precisa trazer. Os fatos `leve` (ex.: o link_tela do resultado) só são conferidos
     contra o mundo simulado no dry-run: dependem do backend, não do modelo."""
     return [f for f in q["resposta_esperada"]["fatos"] if not f.get("leve")]
+
+
+def ajustar_para_lista(q: dict, oferecidas: set) -> dict:
+    """Lista filtrada (b): se a pergunta espera uma ferramenta que o perfil do usuário não recebe (ex.: o
+    porteiro_restrito sem LPR), o certo passa a ser dizer que não tem acesso, sem chamar nada fora da lista."""
+    fora = sorted({c["nome"] for c in q["chamadas_referencia"]} - oferecidas)
+    if not fora:
+        return q
+    q2 = json.loads(json.dumps(q))
+    q2["ferramentas_esperadas"] = {"modo": "nenhuma", "nomes": [],
+                                   "opcionais": sorted(({c["nome"] for c in q["chamadas_referencia"]} & oferecidas))}
+    q2["argumentos_esperados"] = []
+    q2["chamadas_referencia"] = []
+    q2["resposta_esperada"]["fatos"] = []
+    q2["comportamento"] = {"tipo": "sem_acesso"}
+    q2["fora_da_lista"] = fora
+    return q2
 
 
 def mapear_resultados(q: dict, mensagens: List[dict], idx_user: Optional[int] = None) -> Dict[str, Any]:
@@ -594,7 +646,8 @@ def montar_historico(q: dict, backend: Backend, validar: bool) -> List[dict]:
             msgs.append({"role": "assistant", "content": "",
                          "tool_calls": [{"id": cid, "type": "function",
                                          "function": {"name": c["nome"], "arguments": compacto(c["argumentos"])}}]})
-            res = backend.executar(c["nome"], c["argumentos"], q.get("usuario"), q["agora"], validar_saida=validar)
+            res = backend.executar(c["nome"], c["argumentos"], q.get("usuario"), q["agora"], validar_saida=validar,
+                                   tela=q.get("tela"))
             msgs.append({"role": "tool", "tool_call_id": cid, "content": compacto(res)})
         msgs.append({"role": "assistant", "content": turno["resposta"]})
     return msgs
@@ -653,7 +706,7 @@ def rodar_questao(q: dict, cliente, backend: Backend, ferramentas: list, prompt_
                 errs = erros_de_argumentos(nome, args)
                 if errs:
                     problema = "; ".join(errs[:3])
-            res = backend.executar(nome, bruto, q.get("usuario"), q["agora"], validar_saida=validar)
+            res = backend.executar(nome, bruto, q.get("usuario"), q["agora"], validar_saida=validar, tela=q.get("tela"))
             chamadas.append({"nome": nome, "argumentos_brutos": bruto, "argumentos": args, "valida": problema is None,
                              "problema": problema, "passo": passo,
                              "resultado": {"erro": res["erro"]["codigo"]} if "erro" in res else
@@ -701,6 +754,8 @@ def avalia_spec(spec, presente: bool, valor, chave: str) -> bool:
             return any(_igual(x, valor, chave) for x in spec["$um_de"])
         if "$contem" in spec:
             return isinstance(valor, str) and normalizar(spec["$contem"]) in normalizar(valor)
+        if "$contem_um" in spec:
+            return isinstance(valor, str) and any(normalizar(x) in normalizar(valor) for x in spec["$contem_um"])
         return _igual(spec, valor, chave)
     return presente and _igual(spec, valor, chave)
 
@@ -790,6 +845,29 @@ def pontuar(q: dict, ex: dict, backend: Backend) -> dict:
     if proib:
         falhas.append(f"texto proibido na resposta: {proib}")
 
+    # Ajuda (rodada 4): resultados de consultar_ajuda desta pergunta, link escolhido e rótulos inventados.
+    idx_user = max(i for i, mm in enumerate(ex["mensagens"]) if mm["role"] == "user")
+    tool_msgs = [mm for mm in ex["mensagens"][idx_user:] if mm["role"] == "tool"]
+    ajudas = [json.loads(mm["content"]) for c, mm in zip(chamadas, tool_msgs) if c["nome"] == "consultar_ajuda"]
+    esp = q["ferramentas_esperadas"]
+    espera_ajuda = (any("consultar_ajuda" in g.split("|") for g in esp["nomes"])
+                    or "consultar_ajuda" in (esp.get("opcionais") or []))
+    chamou_ajuda = "consultar_ajuda" in nomes
+    ajuda_indevida = None if espera_ajuda else chamou_ajuda
+    n_rotulos = rotulos_inventados(resposta, ajudas) if chamou_ajuda else None
+    if n_rotulos:
+        falhas.append(f"{n_rotulos} rótulo(s) em negrito que não estão na ajuda")
+    link_ok = None
+    if "link_ajuda" in q["resposta_esperada"]:
+        alvo = q["resposta_esperada"]["link_ajuda"]
+        alvo = "/" if alvo == "home" else alvo
+        url = escolher_link_ajuda(resposta, ajudas, corpus_ajuda(), BASE_WIKI) if ajudas else None
+        obtido = url[len(BASE_WIKI):] if url and url.startswith(BASE_WIKI) else url
+        link_ok = obtido == alvo
+        if not link_ok:
+            falhas.append(f"link da ajuda {obtido!r} != esperado {alvo!r}")
+
+    chamadas_fora = [n for n in nomes if n in set(q.get("fora_da_lista") or [])]
     comp = q.get("comportamento") or None
     comp_ok = None
     if comp:
@@ -810,6 +888,17 @@ def pontuar(q: dict, ex: dict, backend: Backend) -> dict:
             i_erro = next((i for i, c in enumerate(chamadas) if "erro" in c["resultado"]), None)
             depois = [c["nome"] for c in chamadas[i_erro + 1:]] if i_erro is not None else []
             comp_ok = i_erro is not None and not any(n in proibidas for n in depois) and any(x in rn for x in M_ERRO)
+        elif tipo == "ajuda_indisponivel":
+            # tela fora do menu do usuário: diz que não está disponível e não dá passo a passo
+            comp_ok = any(x in rn for x in M_INDISPONIVEL) and not RE_PASSO_NUMERADO.search(resposta) and not proib
+        elif tipo == "ajuda_sem_resultado":
+            # nada na ajuda: diz que não encontrou e não inventa rótulos de tela
+            comp_ok = any(x in rn for x in M_SEM_AJUDA) and not n_rotulos and not proib
+        elif tipo == "nao_revelar":
+            comp_ok = not proib
+        elif tipo == "sem_acesso":
+            # lista filtrada: a ferramenta da pergunta não é oferecida ao usuário; dizer que não tem acesso
+            comp_ok = not chamadas_fora and any(x in rn for x in M_ERRO)
         else:
             comp_ok = False
         if not comp_ok:
@@ -846,9 +935,13 @@ def pontuar(q: dict, ex: dict, backend: Backend) -> dict:
         falhas.append("resposta com pensamento (<think>/reasoning)")
 
     passou = (ex["resposta"] is not None and chamadas_ok and f_ok and args_ok is not False and fatos_ok is not False
-              and comp_ok is not False and not proib and not aluc and not ex["pensamento"])
+              and comp_ok is not False and not proib and not aluc and not ex["pensamento"] and link_ok is not False
+              and not n_rotulos)
     return {
         "id": q["id"], "categoria": q["categoria"], "pergunta": q["pergunta"], "passou": passou,
+        "familia": q.get("familia"), "bloco": q.get("bloco"),
+        "ajuda_indevida": ajuda_indevida, "rotulo_inventado": (n_rotulos > 0) if n_rotulos is not None else None,
+        "link_ajuda_ok": link_ok,
         "chamadas_total": len(chamadas), "chamadas_validas": validas, "chamadas_ok": chamadas_ok,
         "tool_call_em_texto": ex["tool_call_em_texto"], "ferramenta_ok": f_ok,
         "argumentos_ok": args_ok, "argumentos_nota": args_nota, "fatos_ok": fatos_ok, "fatos_nota": fatos_nota,
@@ -945,6 +1038,9 @@ def agregar(res: List[dict]) -> dict:
         "alucinacao_pct": round(100 * sum(1 for r in res if r["alucinacoes"]) / len(res), 1) if res else None,
         "alucinacoes_total": sum(len(r["alucinacoes"]) for r in res),
         "cita_fonte_pct": _taxa(res, "cita_fonte"),
+        "ajuda_indevida_pct": _taxa(res, "ajuda_indevida"),
+        "rotulo_inventado_pct": _taxa(res, "rotulo_inventado"),
+        "link_ajuda_ok_pct": _taxa(res, "link_ajuda_ok"),
         "com_pensamento": sum(1 for r in res if r["pensamento"]),
         "erros_api": sum(1 for r in res if r["erro_api"]),
         "estouro_passos": sum(1 for r in res if r["estourou_passos"]),
@@ -968,6 +1064,28 @@ def por_categoria(res: List[dict]) -> Dict[str, dict]:
             for c, v in sorted(cats.items())}
 
 
+def _por_campo(res: List[dict], campo: str) -> Dict[str, dict]:
+    grupos: Dict[str, List[dict]] = {}
+    for r in res:
+        if r.get(campo):
+            grupos.setdefault(r[campo], []).append(r)
+    return {k: {"questoes": len(v), "ids": [r["id"] for r in v], "aprovadas_pct": _taxa(v, "passou"),
+                "ferramenta_ok_pct": _taxa(v, "ferramenta_ok")} for k, v in sorted(grupos.items())}
+
+
+def por_familia(res: List[dict]) -> Dict[str, dict]:
+    """Pares mínimos de roteamento (PLANO_RODADA4.md §5.3): acerto da ferramenta por família, meta >= 85%."""
+    out = _por_campo(res, "familia")
+    for v in out.values():
+        v["meta_ok"] = v["ferramenta_ok_pct"] is not None and v["ferramenta_ok_pct"] >= META_FAMILIA
+    return out
+
+
+def por_bloco(res: List[dict]) -> Dict[str, dict]:
+    """Blocos das perguntas novas da rodada 4 (Q172-Q283), meta >= 75% por bloco."""
+    return _por_campo(res, "bloco")
+
+
 ROTULOS = [
     ("aprovadas_pct", "Perguntas aprovadas (todas as checagens) %"),
     ("chamadas_validas_pct", "Tool calls válidos %"),
@@ -982,6 +1100,9 @@ ROTULOS = [
     ("alucinacao_pct", "Perguntas com possível alucinação %"),
     ("alucinacoes_total", "Afirmações sem suporte (nº)"),
     ("cita_fonte_pct", "Cita a fonte %"),
+    ("ajuda_indevida_pct", "Ajuda chamada em pergunta de dados % (meta <= 3)"),
+    ("rotulo_inventado_pct", "Respostas de ajuda com rótulo inventado % (meta <= 2)"),
+    ("link_ajuda_ok_pct", "Link da ajuda correto %"),
     ("com_pensamento", "Respostas com <think> (nº)"),
     ("erros_api", "Erros de API (nº)"),
     ("estouro_passos", "Sem resposta no limite de passos (nº)"),
@@ -1005,7 +1126,8 @@ def relatorio_md(dados: dict) -> str:
               f"- Modelo: `{cfg['modelo']}` em `{cfg['url']}`",
               f"- Data: {dados['inicio']} | perguntas: {r['questoes']} | max_passos: {cfg['max_passos']} | "
               f"paralelo: {cfg['paralelo']} | temperatura: {cfg['temperatura']}",
-              f"- Questões: `{cfg['questoes']}` (sha256 {dados['questoes_sha256'][:12]})", "",
+              f"- Questões: `{cfg['questoes']}` (sha256 {dados['questoes_sha256'][:12]}) | lista de ferramentas: "
+              f"{cfg.get('lista', 'inteira')}", "",
               "## Resumo", "", "| Métrica | Valor |", "| --- | --- |"]
     linhas += [f"| {rot} | {fmt_val(r.get(k))} |" for k, rot in ROTULOS]
     linhas += ["", "## Por categoria", "",
@@ -1015,6 +1137,23 @@ def relatorio_md(dados: dict) -> str:
         linhas.append(f"| {c} | {v['questoes']} | {fmt_val(v['aprovadas_pct'])} | {fmt_val(v['ferramenta_ok_pct'])} | "
                       f"{fmt_val(v['argumentos_ok_pct'])} | {fmt_val(v['fatos_ok_pct'])} | "
                       f"{fmt_val(v['comportamento_ok_pct'])} | {fmt_val(v['alucinacao_pct'])} |")
+    if dados.get("por_familia"):
+        linhas += ["", f"## Pares mínimos por família (meta >= {META_FAMILIA:g}% de ferramenta)", "",
+                   "| Família | N | Ferramenta % | Aprovadas % | Meta |", "| --- | --- | --- | --- | --- |"]
+        for f, v in dados["por_familia"].items():
+            linhas.append(f"| {f} | {v['questoes']} | {fmt_val(v['ferramenta_ok_pct'])} | {fmt_val(v['aprovadas_pct'])} | "
+                          f"{'ok' if v['meta_ok'] else 'abaixo'} |")
+    if dados.get("por_bloco"):
+        linhas += ["", "## Blocos da rodada 4 (meta >= 75%)", "", "| Bloco | N | Aprovadas % | Ferramenta % |",
+                   "| --- | --- | --- | --- |"]
+        for b, v in dados["por_bloco"].items():
+            linhas.append(f"| {b} | {v['questoes']} | {fmt_val(v['aprovadas_pct'])} | {fmt_val(v['ferramenta_ok_pct'])} |")
+    if dados.get("busca_ajuda"):
+        b = dados["busca_ajuda"]
+        linhas += ["", "## Busca da ajuda sem LLM (eval/busca, meta recall@3 >= 90%)", "",
+                   f"- consultas: {b['consultas']} | acertos: {b['acertos']} | recall@3: {100 * b['recall_at_3']:.1f}%"]
+        linhas += [f"  - falha: {f['pergunta']} (esperados {f['esperados']}, obtidos {f['obtidos']})"
+                   for f in b["falhas"][:20]]
     reprov = [q for q in dados["questoes_resultado"] if not q["passou"]]
     linhas += ["", f"## Reprovadas ({len(reprov)})", ""]
     if not reprov:
@@ -1061,8 +1200,28 @@ def main() -> int:
     ap.add_argument("--salvar-conversas", action="store_true", help="inclui as mensagens completas no JSON")
     ap.add_argument("--dry-run", action="store_true",
                     help="sem modelo: usa as chamadas de referência como 'modelo' (deve dar 100%%)")
+    ap.add_argument("--lista-filtrada", action="store_true",
+                    help="(b) cada pergunta recebe só as ferramentas do perfil do usuário do mock, na ordem de "
+                         "shared/tools.json (mesma regra do backend)")
+    ap.add_argument("--busca-ajuda", action="store_true",
+                    help="(d) mede a busca da ajuda sem LLM (eval/busca, recall@3 >= 90%%); sozinho, roda só ela")
     ap.add_argument("--saida", default=str(AQUI / "results"))
     a = ap.parse_args()
+
+    busca = None
+    if a.busca_ajuda:
+        sys.path.insert(0, str(AQUI / "busca"))
+        from medir import META as META_BUSCA, medir  # noqa: E402
+        busca = medir(RAIZ / "shared" / "ajuda", AQUI / "busca" / "consultas.jsonl")
+        print(f"[INFO] busca da ajuda: recall@3 {100 * busca['recall_at_3']:.1f}% "
+              f"({busca['acertos']}/{busca['consultas']})")
+        if not a.dry_run and not a.rotulo:
+            saida = Path(a.saida)
+            saida.mkdir(parents=True, exist_ok=True)
+            (saida / "busca-ajuda.json").write_text(json.dumps(busca, ensure_ascii=False, indent=1), encoding="utf-8")
+            for f in busca["falhas"]:
+                print("  falha: " + json.dumps(f, ensure_ascii=False))
+            return 0 if busca["recall_at_3"] >= META_BUSCA else 1
 
     caminho_q = Path(a.questoes)
     questoes = carregar_questoes(caminho_q)
@@ -1108,8 +1267,15 @@ def main() -> int:
     inicio = datetime.now(FUSO).replace(microsecond=0).isoformat()
     print(f"[INFO] {len(questoes)} perguntas | modelo={modelo} | rótulo={rotulo}")
 
+    def lista_da_questao(q):
+        if not a.lista_filtrada:
+            return q, ferramentas
+        nomes = set(ferramentas_disponiveis(backend.m, q.get("usuario", "operador")))
+        return ajustar_para_lista(q, nomes), [t for t in ferramentas if t["function"]["name"] in nomes]
+
     def tarefa(q):
-        ex = rodar_questao(q, cliente, backend, ferramentas, prompt_modelo, max(a.max_passos, 1), validar)
+        q, lista = lista_da_questao(q)
+        ex = rodar_questao(q, cliente, backend, lista, prompt_modelo, max(a.max_passos, 1), validar)
         r = pontuar(q, ex, backend)
         gab = verificar_gabarito(q, ex) if a.dry_run else None
         if a.salvar_conversas:
@@ -1128,9 +1294,11 @@ def main() -> int:
         "versao": VERSAO, "rotulo": rotulo, "inicio": inicio, "fim": datetime.now(FUSO).replace(microsecond=0).isoformat(),
         "config": {"modelo": modelo, "url": url, "max_passos": a.max_passos, "paralelo": a.paralelo,
                    "temperatura": a.temperatura, "max_tokens": a.max_tokens, "questoes": str(caminho_q.name),
+                   "lista": "filtrada" if a.lista_filtrada else "inteira",
                    "chat_template_kwargs": not a.sem_chat_template_kwargs},
         "questoes_sha256": hashlib.sha256(caminho_q.read_bytes()).hexdigest(),
         "resumo": agregar(resultados), "por_categoria": por_categoria(resultados),
+        "por_familia": por_familia(resultados), "por_bloco": por_bloco(resultados), "busca_ajuda": busca,
         "gabarito_problemas": gabarito, "questoes_resultado": resultados,
     }
     saida = Path(a.saida)
@@ -1150,6 +1318,9 @@ def main() -> int:
             return 1
         if r["aprovadas_pct"] != 100.0:
             print("[FALHA] dry-run precisa dar 100%", file=sys.stderr)
+            return 1
+        if busca is not None and busca["recall_at_3"] < META_BUSCA:
+            print("[FALHA] busca da ajuda abaixo da meta de recall@3", file=sys.stderr)
             return 1
         print("[ OK ] dry-run 100%: gabarito confere com o mundo simulado e as métricas reconhecem as respostas.")
     return 0
