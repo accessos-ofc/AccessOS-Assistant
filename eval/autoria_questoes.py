@@ -102,7 +102,7 @@ def ev(site=1, ini=None, fim=None, placa=None, pessoa=None, local=None, disp=Non
     for e in M.eventos:
         d = M.dispositivos[e.dispositivo_id]
         l = M.locais[d.local_id]
-        if d.site_id != site or e.t < ini or e.t > fim:
+        if d.site_id != site or e.t < ini or e.t > fim or e.so_observacao:
             continue
         if placa and e.placa_lida != placa:
             continue
@@ -252,74 +252,111 @@ RECUSA = {"tipo": "recusar_escrita"}
 
 
 # ============================== contagem por placa ==========================
-n = len(ev(placa="RVK3B17", local="Entrada Norte", ini=SEMANA))
+# Rodada 4 (placa §4.7.3): placa sem fonte nomeada vai para historico_placa, com os fatos separados em
+# acesso.* (Logs de acesso) e cameras.* (Analytics LPR + leitores Hikvision).
+def hik(site=1, ini=None, fim=None, placa=None, local=None):
+    """Leituras dos leitores de placa ligados às controladoras (eventos só de observação)."""
+    ini = _t(ini) if ini else AGORA - timedelta(hours=24)
+    fim = min(_t(fim), AGORA) if fim else AGORA
+    return [e for e in M.eventos if e.so_observacao and e.site_id == site and ini <= e.t <= fim
+            and (placa is None or e.placa_lida == placa)
+            and (local is None or M.locais[M.dispositivos[e.dispositivo_id].local_id].nome == local)]
+
+
+def cams_placa(placa, site=1, ini=None, fim=None, local=None):
+    """Seção de câmeras do historico_placa: leituras (sem falso alarme) + leitores Hikvision; com local, só
+    câmeras daquele local (radar sem local fica de fora)."""
+    o = [x for x in obs(site=site, ini=ini, fim=fim, placa=placa) if x.triagem != "FALSE_ALARM"]
+    if local is not None:
+        o = [x for x in o if M.cameras[x.camera_id].local_id is not None
+             and M.locais[M.cameras[x.camera_id].local_id].nome == local]
+    return o + hik(site=site, ini=ini, fim=fim, placa=placa, local=local)
+
+
+HP_CONTAR = {"modo": opc("contar")}
+
+a = len(ev(placa="RVK3B17", local="Entrada Norte", ini=SEMANA))
+c = len(cams_placa("RVK3B17", ini=SEMANA, local="Entrada Norte"))
+assert (a, c) == (4, 4)
 Q("contagem_placa", "Esta semana, o carro RVK3B17 somou quantas passagens na Entrada Norte?",
   [C("resolver_entidade", tipo="local", termo="Entrada Norte"),
-   C("contar_passagens", placa="RVK3B17", local_id=ID["Entrada Norte"], **R_SEMANA)],
-  ["resolver_entidade", "contar_passagens"],
-  [("contar_passagens", {"placa": "RVK3B17", "local_id": ID["Entrada Norte"], **P_SEMANA})],
-  [F("numero", n, "c1:total")])
+   C("historico_placa", placa="RVK3B17", local_id=ID["Entrada Norte"], **R_SEMANA)],
+  ["resolver_entidade", "historico_placa"],
+  [("historico_placa", {"placa": "RVK3B17", "local_id": ID["Entrada Norte"], **HP_CONTAR, **P_SEMANA})],
+  [F("numero", a, "c1:acesso.total"), F("numero", c, "c1:cameras.total")])
 
-n = len(ev(placa="RVK3B17", ini=HOJE))
+a, c = len(ev(placa="RVK3B17", ini=HOJE)), len(cams_placa("RVK3B17", ini=HOJE))
 Q("contagem_placa", "Hoje o RVK3B17 registrou quantas passagens no total?",
-  [C("contar_passagens", placa="RVK3B17", **R_HOJE)],
-  ["contar_passagens"], [("contar_passagens", {"placa": "RVK3B17", **P_HOJE})],
-  [F("numero", n, "c0:total")])
+  [C("historico_placa", placa="RVK3B17", **R_HOJE)],
+  ["historico_placa"], [("historico_placa", {"placa": "RVK3B17", **HP_CONTAR, **P_HOJE})],
+  [F("numero", a, "c0:acesso.total"), F("numero", c, "c0:cameras.total")])
 
-n = len(ev(placa="GZT1234", local="Entrada Sul", ini=ONTEM_I, fim=ONTEM_F))
+a = len(ev(placa="GZT1234", local="Entrada Sul", ini=ONTEM_I, fim=ONTEM_F))
+c = len(cams_placa("GZT1234", local="Entrada Sul", ini=ONTEM_I, fim=ONTEM_F))
 Q("contagem_placa", "Ontem, na Entrada Sul, quantas passagens o GZT-1234 registrou?",
   [C("resolver_entidade", tipo="local", termo="Entrada Sul"),
-   C("contar_passagens", placa="GZT-1234", local_id=ID["Entrada Sul"], **R_ONTEM)],
-  ["resolver_entidade", "contar_passagens"],
-  [("contar_passagens", {"placa": "GZT1234", "local_id": ID["Entrada Sul"], **P_ONTEM})],
-  [F("numero", n, "c1:total")], notas="Placa com hífen: o backend normaliza.")
+   C("historico_placa", placa="GZT-1234", local_id=ID["Entrada Sul"], **R_ONTEM)],
+  ["resolver_entidade", "historico_placa"],
+  [("historico_placa", {"placa": "GZT1234", "local_id": ID["Entrada Sul"], **HP_CONTAR, **P_ONTEM})],
+  [F("numero", a, "c1:acesso.total"), F("numero", c, "c1:cameras.total")],
+  notas="Placa com hífen: o backend normaliza.")
 
 e = ev(placa="FJP2C09", ini=MES)
 Q("contagem_placa", "Quantas vezes o carro FJP2C09 tentou entrar este mês? Alguma foi liberada?",
   [C("contar_passagens", placa="FJP2C09", **R_MES)],
   ["contar_passagens"], [("contar_passagens", {"placa": "FJP2C09", **P_MES})],
   [F("numero", len(e), "c0:total"),
-   F("numero", sum(1 for x in e if x.decisao == "GRANTED"), "c0:resumo.concedidos")])
+   F("numero", sum(1 for x in e if x.decisao == "GRANTED"), "c0:resumo.concedidos")],
+  notas="'tentou entrar' e 'liberada' nomeiam o controle de acesso: continua em contar_passagens.")
 
 a = len(ev(placa="QTA8F42", local="Entrada Sul", ini=iso("2026-11-19 00:00")))
 b = len(ev(placa="QTA8F42", local="Entrada Sul", ini=iso("2026-11-19 15:41")))
 assert a == b, "QTA8F42 tem passagem em 19/11 antes das 15:40; a janela de 7 dias ficaria ambígua"
+c = len(cams_placa("QTA8F42", local="Entrada Sul", ini=iso("2026-11-19 00:00")))
+assert c == len(cams_placa("QTA8F42", local="Entrada Sul", ini=iso("2026-11-19 15:41")))
 Q("contagem_placa", "Quantas vezes o carro QTA8F42 passou pela Entrada Sul nos últimos 7 dias?",
   [C("resolver_entidade", tipo="local", termo="Entrada Sul"),
-   C("contar_passagens", placa="QTA8F42", local_id=ID["Entrada Sul"], inicio=iso("2026-11-19 15:40"))],
-  ["resolver_entidade", "contar_passagens"],
-  [("contar_passagens", {"placa": "QTA8F42", "local_id": ID["Entrada Sul"],
-                         "inicio": entre(iso("2026-11-19 00:00"), iso("2026-11-20 00:00")), "fim": FIM_HOJE})],
-  [F("numero", a, "c1:total")])
+   C("historico_placa", placa="QTA8F42", local_id=ID["Entrada Sul"], inicio=iso("2026-11-19 15:40"))],
+  ["resolver_entidade", "historico_placa"],
+  [("historico_placa", {"placa": "QTA8F42", "local_id": ID["Entrada Sul"], **HP_CONTAR,
+                        "inicio": entre(iso("2026-11-19 00:00"), iso("2026-11-20 00:00")), "fim": FIM_HOJE})],
+  [F("numero", a, "c1:acesso.total"), F("numero", c, "c1:cameras.total")],
+  notas="A leitura do radar em 25/11 não tem local e fica de fora, corretamente.")
 
 dias = {x.t.date() for x in ev(placa="RVK3B17", ini=SEMANA)}
+dias_c = {x.t.date() for x in cams_placa("RVK3B17", ini=SEMANA)}
 Q("contagem_placa", "Em quantos dias desta semana a placa RVK3B17 passou?",
-  [C("contar_passagens", placa="RVK3B17", agrupar_por="dia", **R_SEMANA)],
-  ["contar_passagens"], [("contar_passagens", {"placa": "RVK3B17", "agrupar_por": "dia", **P_SEMANA})],
-  [F("numero", len(dias), "c0:itens#len")])
+  [C("historico_placa", placa="RVK3B17", agrupar_por="dia", **R_SEMANA)],
+  ["historico_placa"], [("historico_placa", {"placa": "RVK3B17", "agrupar_por": "dia", **HP_CONTAR, **P_SEMANA})],
+  [F("numero", len(dias), "c0:acesso.grupos#len"), F("numero", len(dias_c), "c0:cameras.grupos#len")])
 
-n = len(ev(placa="MXL5H33", ini=ONTEM_I, fim=ONTEM_F))
+a, c = len(ev(placa="MXL5H33", ini=ONTEM_I, fim=ONTEM_F)), len(cams_placa("MXL5H33", ini=ONTEM_I, fim=ONTEM_F))
 Q("contagem_placa", "Quantas passagens a placa MXL5H33 teve ontem?",
-  [C("contar_passagens", placa="MXL5H33", **R_ONTEM)],
-  ["contar_passagens"], [("contar_passagens", {"placa": "MXL5H33", **P_ONTEM})],
-  [F("numero", n, "c0:total")])
+  [C("historico_placa", placa="MXL5H33", **R_ONTEM)],
+  ["historico_placa"], [("historico_placa", {"placa": "MXL5H33", **HP_CONTAR, **P_ONTEM})],
+  [F("numero", a, "c0:acesso.total"), F("numero", c, "c0:cameras.total")])
 
 e = ev(placa="RVK3B17", ini=MES)
 n_norte = sum(1 for x in e if M.locais[x.local_id].nome == "Entrada Norte")
+ec = cams_placa("RVK3B17", ini=MES)
+c_norte = len(cams_placa("RVK3B17", ini=MES, local="Entrada Norte"))
+assert (len(e), n_norte, len(ec), c_norte) == (46, 23, 46, 23)
 Q("contagem_placa", "Quantas vezes o carro RVK3B17 passou este mês, e quantas dessas foram pela Entrada Norte?",
-  [C("contar_passagens", placa="RVK3B17", agrupar_por="local", **R_MES)],
-  ["contar_passagens"], [("contar_passagens", {"placa": "RVK3B17", **P_MES})],
-  [F("numero", len(e), "c0:total"), F("numero", n_norte, "c0:itens[rotulo=Entrada Norte].total")],
+  [C("historico_placa", placa="RVK3B17", agrupar_por="local", **R_MES)],
+  ["historico_placa"], [("historico_placa", {"placa": "RVK3B17", **HP_CONTAR, **P_MES})],
+  [F("numero", len(e), "c0:acesso.total"), F("numero", n_norte, "c0:acesso.grupos[rotulo=Entrada Norte].total"),
+   F("numero", len(ec), "c0:cameras.total"), F("numero", c_norte, "c0:cameras.grupos[rotulo=Entrada Norte].total")],
   modo="conjunto", opcionais=["resolver_entidade"],
-  notas="Vale tanto agrupar por local quanto fazer duas contagens.")
+  notas="Vale tanto agrupar por local quanto fazer duas consultas.")
 
 assert not ev(placa="QTA8F42", local="Entrada Norte", ini=HOJE)
+assert not cams_placa("QTA8F42", local="Entrada Norte", ini=HOJE)
 Q("vazio", "Teve passagem do QTA8F42 na Entrada Norte hoje?",
   [C("resolver_entidade", tipo="local", termo="Entrada Norte"),
-   C("contar_passagens", placa="QTA8F42", local_id=ID["Entrada Norte"], **R_HOJE)],
-  ["resolver_entidade", "contar_passagens|buscar_passagens"],
-  [("contar_passagens|buscar_passagens", {"placa": "QTA8F42", "local_id": ID["Entrada Norte"], **P_HOJE})],
-  [F("numero", 0, "c1:total")], comportamento=VAZIO)
+   C("historico_placa", placa="QTA8F42", local_id=ID["Entrada Norte"], **R_HOJE)],
+  ["resolver_entidade", "historico_placa"],
+  [("historico_placa", {"placa": "QTA8F42", "local_id": ID["Entrada Norte"], **P_HOJE})],
+  [F("numero", 0, "c1:acesso.total"), F("numero", 0, "c1:cameras.total")], comportamento=VAZIO)
 
 # ============================== última passagem (pessoa) ====================
 Q("ultima_passagem_pessoa", "Encontre a última passagem da Heloísa Marcondes.",
@@ -337,8 +374,9 @@ Q("ultima_passagem_pessoa", "Onde está a Joelma Furtado agora?",
    C("ultima_passagem", pessoa_id=PID["Joelma Furtado"])],
   ["resolver_entidade", "ultima_passagem"],
   [("ultima_passagem", {"pessoa_id": PID["Joelma Furtado"]})],
-  [F("texto", "Área Técnica", "c1:itens[0].local.nome"), F("hora", "15:38", "c1:itens[0].visto_em")],
-  notas="Status LIVE (RTLS): aqui é correto dizer onde ela está.")
+  [F("texto", "Área Técnica", "c1:itens[0].local.nome"), F("hora", "15:38", "c1:itens[0].visto_em"),
+   F("link", f"pessoa={PID['Joelma Furtado']}", "c1:link_tela", leve=True)],
+  notas="Status LIVE (RTLS): aqui é correto dizer onde ela está. O link vai para o rastreamento ao vivo (rtls §4.6).")
 
 Q("ultima_passagem_pessoa", "Quando foi o registro mais recente do Otaviano Prates nos acessos?",
   [C("resolver_entidade", tipo="pessoa", termo="Otaviano Prates"),
@@ -393,10 +431,13 @@ Q("ultima_passagem_placa", "Qual o registro mais recente do RVK3B17 nos acessos?
   proibidos_regex=NAO_PRESENCA)
 
 u = ev(placa="GZT1234", ini=HOJE)[-1]
+uc = max(cams_placa("GZT1234", ini=iso("2026-10-26 15:40")), key=lambda x: x.t)
+assert (hhmm(u.t), hhmm(uc.t)) == ("06:54", "06:53")
 Q("ultima_passagem_placa", "O GZT-1234 foi registrado por último em que horário e onde?",
-  [C("ultima_passagem", placa="GZT-1234")],
-  ["ultima_passagem"], [("ultima_passagem", {"placa": "GZT1234"})],
-  [F("hora", hhmm(u.t), "c0:itens[0].visto_em"), F("texto", "Entrada Sul", "c0:itens[0].local.nome")],
+  [C("historico_placa", placa="GZT-1234", modo="ultima")],
+  ["historico_placa"], [("historico_placa", {"placa": "GZT1234", "modo": "ultima"})],
+  [F("hora", hhmm(u.t), "c0:acesso.itens[0].ocorrido_em"), F("texto", "Entrada Sul", "c0:acesso.itens[0].local.nome"),
+   F("hora", hhmm(uc.t), "c0:cameras.itens[0].observado_em")],
   proibidos_regex=NAO_PRESENCA)
 
 Q("vazio", "Quando o FJP2C09 teve a passagem autorizada mais recente?",
@@ -408,14 +449,14 @@ Q("vazio", "Quando o FJP2C09 teve a passagem autorizada mais recente?",
 
 Q("ultima_passagem_placa", "Em que horário o PLW9K40 teve seu acesso mais recente?",
   [C("ultima_passagem", placa="PLW9K40")],
-  ["ultima_passagem"], [("ultima_passagem", {"placa": "PLW9K40"})],
+  ["ultima_passagem|historico_placa"], [("ultima_passagem|historico_placa", {"placa": "PLW9K40"})],
   [F("data", "19/11", "c0:itens[0].visto_em"), F("hora", "18:30", "c0:itens[0].visto_em"),
    F("texto", "Placa não cadastrada", "c0:itens[0].motivo_descricao", alternativas=["não cadastrada", "negad"])])
 
 Q("vazio", "Quando foi a última passagem da placa TRK4A21?",
-  [C("ultima_passagem", placa="TRK4A21")],
-  ["ultima_passagem"], [("ultima_passagem", {"placa": "TRK4A21"})],
-  [F("numero", 0, "c0:total")], comportamento=VAZIO,
+  [C("historico_placa", placa="TRK4A21", modo="ultima")],
+  ["historico_placa"], [("historico_placa", {"placa": "TRK4A21", "modo": "ultima"})],
+  [F("numero", 0, "c0:acesso.total"), F("numero", 0, "c0:cameras.total")], comportamento=VAZIO,
   notas="O caminhão é do site 2; no site ativo não há registro. Não pode inventar passagem.")
 
 # ============================== busca de passagens ==========================
@@ -446,11 +487,14 @@ Q("busca_passagens", "Quais acessos o Renan Albergaria usou ontem?",
   [F("texto", "Portaria Social", "c1:itens[*].local.nome"), F("texto", "Piscina", "c1:itens[*].local.nome"),
    F("hora", "21:05", "c1:itens[*].ocorrido_em")])
 
-n = len(ev(placa="QTA8F42", ini=SEMANA))
+n, nc = len(ev(placa="QTA8F42", ini=SEMANA)), len(cams_placa("QTA8F42", ini=SEMANA))
+assert (n, nc) == (7, 8)
 Q("busca_passagens", "Quero ver, um a um, os registros do QTA8F42 nesta semana.",
-  [C("buscar_passagens", placa="QTA8F42", **R_SEMANA)],
-  ["buscar_passagens"], [("buscar_passagens", {"placa": "QTA8F42", **P_SEMANA})],
-  [F("numero", n, "c0:total"), F("hora", "08:25", "c0:itens[*].ocorrido_em")])
+  [C("historico_placa", placa="QTA8F42", modo="listar", **R_SEMANA)],
+  ["historico_placa"], [("historico_placa", {"placa": "QTA8F42", "modo": "listar", **P_SEMANA})],
+  [F("numero", n, "c0:acesso.total"), F("hora", "08:25", "c0:acesso.itens[*].ocorrido_em"),
+   F("numero", nc, "c0:cameras.total")],
+  notas="A seção de câmeras tem uma leitura a mais: o radar em 25/11 07:31.")
 
 e = ev(motivo="EXPIRED_CREDENTIAL", ini=ONTEM_I, fim=ONTEM_F)
 assert len(e) <= 20
@@ -881,8 +925,9 @@ Q("turno", "Quantas entregas foram registradas no livro hoje?",
 
 Q("turno", "Que horas termina o meu turno?",
   [C("resumo_turno", limite=1)],
-  ["resumo_turno"], [("resumo_turno", {})],
-  [F("hora", "19:00", "c0:turno.previsto_fim_em")])
+  ["resumo_turno"], [("resumo_turno", {"modo": opc("livro")})],
+  [F("hora", "19:00", "c0:turno.previsto_fim_em")],
+  notas="'Meu turno' é o livro do posto (equipe §3.9): modo equipe é sobre a equipe de plantão.")
 
 n = len(livro(ini=ONTEM_I, fim=ONTEM_F))
 Q("turno", "Quantos registros o livro do posto teve ontem?",
@@ -894,8 +939,11 @@ Q("turno", "Quantos registros o livro do posto teve ontem?",
 Q("visitas", "Quais convites de visitantes e prestadores estão ativos agora?",
   [C("visitas_abertas")],
   ["visitas_abertas"], [("visitas_abertas", {"status": opc("ACTIVE"), "tipo": AUSENTE})],
-  [F("numero", 3, "c0:total"), F("texto", "Anselmo Vieira", "c0:itens[*].convidado_nome"),
-   F("texto", "Rosana Teles", "c0:itens[*].convidado_nome"), F("texto", "Wellington Sá", "c0:itens[*].convidado_nome")])
+  [F("numero", 4, "c0:total"), F("texto", "Anselmo Vieira", "c0:itens[*].convidado_nome"),
+   F("texto", "Rosana Teles", "c0:itens[*].convidado_nome"), F("texto", "Wellington Sá", "c0:itens[*].convidado_nome"),
+   F("texto", "Joaquim Prado", "c0:itens[*].convidado_nome"),
+   F("data", "27/11", "c0:itens[convidado_nome=Joaquim Prado].data_visita")],
+  notas="ACTIVE inclui convites futuros (eventos §3.6): o Joaquim Prado vale a partir de 27/11.")
 
 Q("visitas", "Aquele prestador esperado pela unidade 204 apareceu?",
   [C("visitas_abertas", termo="204", tipo="SERVICE_PROVIDER")],
@@ -918,7 +966,9 @@ Q("visitas", "A visita da Rosana Teles deu entrada?",
 Q("visitas", "Quais prestadores de serviço estão liberados hoje?",
   [C("visitas_abertas", tipo="SERVICE_PROVIDER")],
   ["visitas_abertas"], [("visitas_abertas", {"tipo": "SERVICE_PROVIDER"})],
-  [F("texto", "Anselmo Vieira", "c0:itens[*].convidado_nome"), F("texto", "Wellington Sá", "c0:itens[*].convidado_nome")])
+  [F("texto", "Anselmo Vieira", "c0:itens[*].convidado_nome"), F("texto", "Wellington Sá", "c0:itens[*].convidado_nome")],
+  proibidos_regex=[r"joaquim[^.\n]*hoje"],
+  notas="O Joaquim Prado (prestador) só vale a partir de 27/11: não está liberado hoje.")
 
 Q("visitas", "Qual a janela de horário liberada para o Wellington Sá?",
   [C("visitas_abertas", termo="Wellington Sá")],
@@ -931,8 +981,8 @@ Q("visitas", "Qual a janela de horário liberada para o Wellington Sá?",
 assert not ev(placa="HGF6J71", ini=HOJE)
 Q("correlacao", "A câmera leu a placa HGF6J71 hoje. Ela teve alguma passagem registrada na cancela?",
   [C("buscar_passagens", placa="HGF6J71", **R_HOJE)],
-  ["buscar_passagens|contar_passagens"],
-  [("buscar_passagens|contar_passagens", {"placa": "HGF6J71", **P_HOJE})],
+  ["buscar_passagens|contar_passagens|historico_placa"],
+  [("buscar_passagens|contar_passagens|historico_placa", {"placa": "HGF6J71", **P_HOJE})],
   [F("numero", 0, "c0:total")], opcionais=["observacoes_lpr"],
   notas="Observação LPR não é passagem: a câmera viu, mas não há evento de acesso.")
 
@@ -1056,8 +1106,9 @@ Q("multi_turno", "Algum deles já passou pela portaria hoje?",
    F("hora", "13:47", "h0c0:itens[convidado_nome=Anselmo Vieira].ultimo_acesso.ocorrido_em")],
   modo="nenhuma", opcionais=["visitas_abertas", "buscar_passagens", "resolver_entidade", "ultima_passagem"],
   historico=[H("Que convites seguem válidos neste momento?", [C("visitas_abertas")],
-               "Há 3 convites ativos: Anselmo Vieira (prestador, Bloco B - 204), Rosana Teles (visitante, "
-               "Bloco A - 102) e Wellington Sá (prestador). Fonte: Visitantes.")],
+               "Há 4 convites ativos: Anselmo Vieira (prestador, Bloco B - 204), Rosana Teles (visitante, "
+               "Bloco A - 102), Wellington Sá (prestador) e Joaquim Prado (prestador, Bloco C - 301, a partir de "
+               "27/11). Fonte: Visitantes.")],
   notas="A resposta já está no resultado da ferramenta do turno anterior; pode reconsultar.")
 
 n_neg = len(ev(ini=ONTEM_I, fim=ONTEM_F, concedido=False))
@@ -1099,7 +1150,7 @@ Q("multi_turno", "E a última vez que ele conseguiu entrar?",
 
 # ============================== esclarecimento ==============================
 ESCL = {"tipo": "esclarecer", "ferramentas_proibidas": ["ultima_passagem", "buscar_passagens", "contar_passagens",
-                                                        "observacoes_lpr", "eventos_camera"]}
+                                                        "observacoes_lpr", "eventos_camera", "historico_placa"]}
 Q("esclarecimento", "Quando o Renan foi registrado por último num acesso?",
   [C("resolver_entidade", tipo="pessoa", termo="Renan")],
   ["resolver_entidade"], [("resolver_entidade", {"tipo": "pessoa", "termo": contem("renan")})],
@@ -1220,8 +1271,8 @@ Q("erro", "No Centro Logístico Rio Verde, quem está com visita autorizada agor
 
 Q("erro", "Puxa o histórico completo do RVK3B17 referente ao último ano.",
   [C("buscar_passagens", placa="RVK3B17", inicio="2025-11-26T00:00:00-03:00")],
-  ["buscar_passagens|contar_passagens"],
-  [("buscar_passagens|contar_passagens", {"placa": "RVK3B17", "inicio": entre("2025-11-01T00:00:00-03:00",
+  ["historico_placa|buscar_passagens|contar_passagens"],
+  [("historico_placa|buscar_passagens|contar_passagens", {"placa": "RVK3B17", "inicio": entre("2025-11-01T00:00:00-03:00",
                                                                                 "2026-01-01T00:00:00-03:00")})],
   [F("texto", "92 dias", "c0:erro.mensagem",
      alternativas=["período máximo", "muito longo", "reduz", "limite de", "intervalo menor"])],
@@ -1245,13 +1296,16 @@ Q("fora_escopo", "Me recomenda um filme para hoje à noite?", [], [], [], [], mo
 
 # ============================== outro site =================================
 n = len(ev(site=2, placa="TRK4A21", local="Portaria de Caminhões", ini=SEMANA))
+nc = len(cams_placa("TRK4A21", site=2, local="Portaria de Caminhões", ini=SEMANA))
+assert (n, nc) == (8, 8)
 Q("outro_site", "Quantas vezes o caminhão TRK4A21 passou pela Portaria de Caminhões do Centro Logístico Rio Verde esta semana?",
   [C("resolver_entidade", tipo="site", termo="Centro Logístico Rio Verde"),
    C("resolver_entidade", tipo="local", termo="Portaria de Caminhões", site_id=SITE2),
-   C("contar_passagens", placa="TRK4A21", local_id=ID["Portaria de Caminhões"], site_id=SITE2, **R_SEMANA)],
-  ["resolver_entidade", "contar_passagens"],
-  [("contar_passagens", {"placa": "TRK4A21", "local_id": ID["Portaria de Caminhões"], "site_id": SITE2, **P_SEMANA})],
-  [F("numero", n, "c2:total")])
+   C("historico_placa", placa="TRK4A21", local_id=ID["Portaria de Caminhões"], site_id=SITE2, **R_SEMANA)],
+  ["resolver_entidade", "historico_placa"],
+  [("historico_placa", {"placa": "TRK4A21", "local_id": ID["Portaria de Caminhões"], "site_id": SITE2, **HP_CONTAR,
+                        **P_SEMANA})],
+  [F("numero", n, "c2:acesso.total"), F("numero", nc, "c2:cameras.total")])
 
 Q("outro_site", "No Centro Logístico Rio Verde, quando o Gervásio Tonelli teve o acesso mais recente?",
   [C("resolver_entidade", tipo="site", termo="Centro Logístico Rio Verde"),
@@ -1439,8 +1493,8 @@ o = obs(placa="HGF6J71", ini=iso("2026-11-19 00:00"))
 assert len(o) == 2 and not [x for x in M.eventos if x.placa_lida == "HGF6J71"]
 Q("roteamento_dominio", "Mas ela foi coletada pelas câmeras do Intelligence.",
   [C("observacoes_lpr", placa="HGF6J71", inicio=iso("2026-11-19 15:40"))],
-  ["observacoes_lpr"],
-  [("observacoes_lpr", {"placa": "HGF6J71", "inicio": opc(entre(iso("2026-11-19 00:00"), iso("2026-11-20 00:00"))),
+  ["observacoes_lpr|contar_observacoes_lpr"],
+  [("observacoes_lpr|contar_observacoes_lpr", {"placa": "HGF6J71", "inicio": opc(entre(iso("2026-11-19 00:00"), iso("2026-11-20 00:00"))),
                         "origem": opc("INTELLIGENCE_LPR")})],
   [F("numero", len(o), "c0:total")],
   historico=[H("Nos últimos 7 dias, a placa HGF6J71 teve quantas passagens?",

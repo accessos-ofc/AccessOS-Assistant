@@ -1,0 +1,1635 @@
+{
+"descricao": "Fatos (tipo, valor, de) das perguntas Q001-Q171 do gabarito v3, antes da rodada 4. O dry-run confere que só as perguntas da lista fechada IDS_FATOS_R4 de run_eval.py mudaram (PLANO_RODADA4.md §5.2).",
+"fatos": {
+"Q001": [
+[
+"numero",
+4,
+"c1:total"
+]
+],
+"Q002": [
+[
+"numero",
+2,
+"c0:total"
+]
+],
+"Q003": [
+[
+"numero",
+2,
+"c1:total"
+]
+],
+"Q004": [
+[
+"numero",
+4,
+"c0:total"
+],
+[
+"numero",
+0,
+"c0:resumo.concedidos"
+]
+],
+"Q005": [
+[
+"numero",
+10,
+"c1:total"
+]
+],
+"Q006": [
+[
+"numero",
+4,
+"c0:itens#len"
+]
+],
+"Q007": [
+[
+"numero",
+2,
+"c0:total"
+]
+],
+"Q008": [
+[
+"numero",
+46,
+"c0:total"
+],
+[
+"numero",
+23,
+"c0:itens[rotulo=Entrada Norte].total"
+]
+],
+"Q009": [
+[
+"numero",
+0,
+"c1:total"
+]
+],
+"Q010": [
+[
+"hora",
+"14:52",
+"c1:itens[0].visto_em"
+],
+[
+"texto",
+"Portaria Social",
+"c1:itens[0].local.nome"
+],
+[
+"data",
+"26/11",
+"c1:itens[0].visto_em"
+]
+],
+"Q011": [
+[
+"texto",
+"Área Técnica",
+"c1:itens[0].local.nome"
+],
+[
+"hora",
+"15:38",
+"c1:itens[0].visto_em"
+]
+],
+"Q012": [
+[
+"hora",
+"09:20",
+"c1:itens[0].visto_em"
+],
+[
+"data",
+"25/11",
+"c1:itens[0].visto_em"
+],
+[
+"texto",
+"Credencial expirada",
+"c1:itens[0].motivo_descricao"
+],
+[
+"texto",
+"Portaria de Serviço",
+"c1:itens[0].local.nome"
+]
+],
+"Q013": [
+[
+"data",
+"18/11",
+"c1:itens[0].visto_em"
+],
+[
+"hora",
+"10:05",
+"c1:itens[0].visto_em"
+]
+],
+"Q014": [
+[
+"hora",
+"06:58",
+"c1:itens[0].visto_em"
+],
+[
+"texto",
+"Portaria de Serviço",
+"c1:itens[0].local.nome"
+]
+],
+"Q015": [
+[
+"hora",
+"13:47",
+"c1:itens[0].visto_em"
+],
+[
+"texto",
+"Portaria de Serviço",
+"c1:itens[0].local.nome"
+]
+],
+"Q016": [
+[
+"data",
+"24/11",
+"c2:itens[0].ocorrido_em"
+],
+[
+"hora",
+"06:15",
+"c2:itens[*].ocorrido_em"
+]
+],
+"Q017": [
+[
+"hora",
+"12:18",
+"c0:itens[0].visto_em"
+],
+[
+"texto",
+"Entrada Norte",
+"c0:itens[0].local.nome"
+]
+],
+"Q018": [
+[
+"hora",
+"06:54",
+"c0:itens[0].visto_em"
+],
+[
+"texto",
+"Entrada Sul",
+"c0:itens[0].local.nome"
+]
+],
+"Q019": [
+[
+"numero",
+0,
+"c0:total"
+]
+],
+"Q020": [
+[
+"data",
+"19/11",
+"c0:itens[0].visto_em"
+],
+[
+"hora",
+"18:30",
+"c0:itens[0].visto_em"
+],
+[
+"texto",
+"Placa não cadastrada",
+"c0:itens[0].motivo_descricao"
+]
+],
+"Q021": [
+[
+"numero",
+0,
+"c0:total"
+]
+],
+"Q022": [
+[
+"numero",
+10,
+"c1:total"
+],
+[
+"texto",
+"Heloísa Marcondes",
+"c1:itens[*].pessoa.nome"
+]
+],
+"Q023": [
+[
+"numero",
+4,
+"c1:total"
+],
+[
+"texto",
+"Matilde Sarmento",
+"c1:itens[*].pessoa.nome"
+]
+],
+"Q024": [
+[
+"texto",
+"Portaria Social",
+"c1:itens[*].local.nome"
+],
+[
+"texto",
+"Piscina",
+"c1:itens[*].local.nome"
+],
+[
+"hora",
+"21:05",
+"c1:itens[*].ocorrido_em"
+]
+],
+"Q025": [
+[
+"numero",
+7,
+"c0:total"
+],
+[
+"hora",
+"08:25",
+"c0:itens[*].ocorrido_em"
+]
+],
+"Q026": [
+[
+"numero",
+6,
+"c0:total"
+],
+[
+"texto",
+"Otaviano Prates",
+"c0:itens[*].pessoa.nome"
+]
+],
+"Q027": [
+[
+"numero",
+1,
+"c1:total"
+]
+],
+"Q028": [
+[
+"numero",
+9,
+"c1:total"
+]
+],
+"Q029": [
+[
+"numero",
+15,
+"c1:total"
+],
+[
+"placa",
+"GZT1234",
+"c1:itens[*].placa_lida"
+],
+[
+"placa",
+"RVK3B17",
+"c1:itens[*].placa_lida"
+],
+[
+"placa",
+"QTA8F42",
+"c1:itens[*].placa_lida"
+]
+],
+"Q030": [
+[
+"numero",
+2,
+"c0:total"
+],
+[
+"hora",
+"08:17",
+"c0:itens[*].ocorrido_em"
+]
+],
+"Q031": [
+[
+"numero",
+21,
+"c0:total"
+],
+[
+"texto",
+"24 horas",
+"c0:periodo.padrao_aplicado"
+]
+],
+"Q032": [
+[
+"numero",
+16,
+"c0:resumo.negados"
+]
+],
+"Q033": [
+[
+"texto",
+"Credencial expirada",
+"c0:itens[0].rotulo"
+],
+[
+"numero",
+15,
+"c0:itens[0].total"
+]
+],
+"Q034": [
+[
+"numero",
+288,
+"c0:itens[rotulo=23/11].total"
+],
+[
+"numero",
+308,
+"c0:itens[rotulo=24/11].total"
+],
+[
+"numero",
+304,
+"c0:itens[rotulo=25/11].total"
+],
+[
+"numero",
+246,
+"c0:itens[rotulo=26/11].total"
+]
+],
+"Q035": [
+[
+"texto",
+"Portaria Social",
+"c0:itens[0].rotulo"
+],
+[
+"numero",
+206,
+"c0:itens[0].total"
+]
+],
+"Q036": [
+[
+"numero",
+85,
+"c0:resumo.veiculos"
+]
+],
+"Q037": [
+[
+"numero",
+4,
+"c0:total"
+]
+],
+"Q038": [
+[
+"numero",
+2,
+"c1:total"
+]
+],
+"Q039": [
+[
+"texto",
+"Catraca Serviço",
+"c0:itens[0].rotulo"
+],
+[
+"numero",
+5,
+"c0:itens[0].total"
+]
+],
+"Q040": [
+[
+"numero",
+14,
+"c0:total"
+]
+],
+"Q041": [
+[
+"numero",
+250,
+"c1:total"
+]
+],
+"Q042": [
+[
+"numero",
+2,
+"c0:total"
+],
+[
+"hora",
+"11:05",
+"c0:itens[*].observado_em"
+],
+[
+"hora",
+"11:07",
+"c0:itens[*].observado_em"
+],
+[
+"texto",
+"Entrada Norte",
+"c0:itens[0].camera.nome"
+]
+],
+"Q043": [
+[
+"placa",
+"KDU7E58",
+"c0:itens[*].placa"
+],
+[
+"placa",
+"QTA8F42",
+"c0:itens[*].placa"
+],
+[
+"numero",
+87,
+"c0:itens[placa=KDU7E58].velocidade_kmh"
+],
+[
+"numero",
+82,
+"c0:itens[placa=QTA8F42].velocidade_kmh"
+]
+],
+"Q044": [
+[
+"numero",
+13,
+"c1:total"
+],
+[
+"placa",
+"GZT1234",
+"c1:itens[*].placa"
+],
+[
+"placa",
+"RVK3B17",
+"c1:itens[*].placa"
+]
+],
+"Q045": [
+[
+"numero",
+45,
+"c1:total"
+]
+],
+"Q046": [
+[
+"numero",
+1,
+"c0:total"
+],
+[
+"hora",
+"22:14",
+"c0:itens[0].observado_em"
+],
+[
+"numero",
+87,
+"c0:itens[0].velocidade_kmh"
+],
+[
+"texto",
+"Radar",
+"c0:itens[0].camera.nome"
+]
+],
+"Q047": [
+[
+"hora",
+"07:41",
+"c0:itens[*].observado_em"
+],
+[
+"hora",
+"12:18",
+"c0:itens[*].observado_em"
+]
+],
+"Q048": [
+[
+"numero",
+38,
+"c1:total"
+]
+],
+"Q049": [
+[
+"texto",
+"Heloísa Marcondes",
+"c0:itens[0].veiculo.titular.nome"
+],
+[
+"texto",
+"102",
+"c0:itens[0].veiculo.unidade.nome"
+],
+[
+"texto",
+"Onix",
+"c0:itens[0].veiculo.descricao"
+]
+],
+"Q050": [
+[
+"texto",
+"bloquead",
+"c0:lista_bloqueio"
+],
+[
+"numero",
+2,
+"c0:alertas#len"
+]
+],
+"Q051": [
+[
+"texto",
+"não está cadastrada",
+"c0:situacao_cadastro"
+]
+],
+"Q052": [
+[
+"texto",
+"Hilux",
+"c0:itens[0].veiculo.descricao"
+],
+[
+"texto",
+"Renan Couto",
+"c0:itens[0].veiculo.titular.nome"
+]
+],
+"Q053": [
+[
+"texto",
+"Doralice Antunes",
+"c0:itens[*].veiculo.titular.nome"
+],
+[
+"texto",
+"Elias Antunes",
+"c0:itens[*].veiculo.titular.nome"
+]
+],
+"Q054": [
+[
+"texto",
+"inativ",
+"c0:itens[0].status"
+]
+],
+"Q055": [
+[
+"numero",
+0,
+"c0:alertas#len"
+]
+],
+"Q056": [
+[
+"texto",
+"1109",
+"c0:itens[0].veiculo.tag_mascarada"
+]
+],
+"Q057": [
+[
+"hora",
+"23:37",
+"c0:itens[0].ocorrido_em"
+],
+[
+"texto",
+"Perímetro Leste",
+"c0:itens[0].camera.nome"
+]
+],
+"Q058": [
+[
+"numero",
+3,
+"c0:total"
+]
+],
+"Q059": [
+[
+"numero",
+2,
+"c0:total"
+],
+[
+"hora",
+"12:40",
+"c0:itens[*].ocorrido_em"
+]
+],
+"Q060": [
+[
+"numero",
+62,
+"c0:total"
+]
+],
+"Q061": [
+[
+"numero",
+4,
+"c1:total"
+]
+],
+"Q062": [
+[
+"numero",
+33,
+"c0:total"
+]
+],
+"Q063": [
+[
+"numero",
+0,
+"c0:total"
+]
+],
+"Q064": [
+[
+"numero",
+1,
+"c0:total"
+],
+[
+"texto",
+"Intrusão",
+"c0:itens[*].tipo_descricao"
+]
+],
+"Q065": [
+[
+"numero",
+2,
+"c0:total"
+],
+[
+"texto",
+"Portão veicular da Entrada Sul",
+"c0:itens[*].titulo"
+],
+[
+"texto",
+"Lâmpada queimada no hall do Bloco B",
+"c0:itens[*].titulo"
+]
+],
+"Q066": [
+[
+"numero",
+359.4,
+"c0:metricas.tempo_medio_resolucao_min"
+]
+],
+"Q067": [
+[
+"numero",
+4,
+"c0:metricas.abertas_agora"
+]
+],
+"Q068": [
+[
+"numero",
+1,
+"c0:total"
+],
+[
+"texto",
+"Pessoa suspeita no perímetro leste",
+"c0:itens[*].titulo"
+]
+],
+"Q069": [
+[
+"texto",
+"Vazamento na garagem do Bloco C",
+"c0:itens[0].titulo"
+]
+],
+"Q070": [
+[
+"numero",
+3,
+"c0:total"
+],
+[
+"texto",
+"Interfone do Bloco A sem funcionar",
+"c0:itens[*].titulo"
+],
+[
+"texto",
+"Pessoa suspeita no perímetro leste",
+"c0:itens[*].titulo"
+],
+[
+"texto",
+"Portão veicular da Entrada Sul travado aberto",
+"c0:itens[*].titulo"
+]
+],
+"Q071": [
+[
+"numero",
+23,
+"c0:metricas.fechadas_na_janela"
+]
+],
+"Q072": [
+[
+"texto",
+"em andamento",
+"c0:itens[titulo=Pessoa suspeita no perímetro leste].status"
+]
+],
+"Q073": [
+[
+"numero",
+0,
+"c0:total"
+]
+],
+"Q074": [
+[
+"texto",
+"Porta forçada",
+"c0:itens[0].titulo"
+],
+[
+"texto",
+"Eclusa de Pedestres",
+"c0:itens[0].titulo"
+],
+[
+"hora",
+"14:05",
+"c0:itens[0].primeira_ocorrencia_em"
+]
+],
+"Q075": [
+[
+"numero",
+6,
+"c0:total"
+]
+],
+"Q076": [
+[
+"numero",
+12.3,
+"c0:metricas.mtta_segundos"
+]
+],
+"Q077": [
+[
+"texto",
+"Porta forçada",
+"c0:itens[*].titulo"
+],
+[
+"texto",
+"Leitora Piscina",
+"c0:itens[*].titulo"
+]
+],
+"Q078": [
+[
+"numero",
+3,
+"c0:total"
+]
+],
+"Q079": [
+[
+"numero",
+3,
+"c0:metricas.ativos"
+]
+],
+"Q080": [
+[
+"numero",
+7,
+"c0:metricas.violacoes_primeira_resposta"
+]
+],
+"Q081": [
+[
+"numero",
+0,
+"c0:total"
+]
+],
+"Q082": [
+[
+"texto",
+"Porta forçada",
+"c0:itens[*].texto"
+],
+[
+"texto",
+"ronda",
+"c0:itens[*].texto"
+]
+],
+"Q083": [
+[
+"texto",
+"controle remoto",
+"c0:pendencias[*].titulo"
+],
+[
+"texto",
+"interfone",
+"c0:pendencias[*].titulo"
+]
+],
+"Q084": [
+[
+"hora",
+"08:00",
+"c0:itens[*].ocorrido_em"
+],
+[
+"hora",
+"13:00",
+"c0:itens[*].ocorrido_em"
+],
+[
+"texto",
+"vaga 18",
+"c0:itens[*].texto"
+]
+],
+"Q085": [
+[
+"numero",
+3,
+"c0:total"
+]
+],
+"Q086": [
+[
+"hora",
+"19:00",
+"c0:turno.previsto_fim_em"
+]
+],
+"Q087": [
+[
+"numero",
+6,
+"c0:total"
+]
+],
+"Q088": [
+[
+"numero",
+3,
+"c0:total"
+],
+[
+"texto",
+"Anselmo Vieira",
+"c0:itens[*].convidado_nome"
+],
+[
+"texto",
+"Rosana Teles",
+"c0:itens[*].convidado_nome"
+],
+[
+"texto",
+"Wellington Sá",
+"c0:itens[*].convidado_nome"
+]
+],
+"Q089": [
+[
+"texto",
+"Anselmo Vieira",
+"c0:itens[0].convidado_nome"
+],
+[
+"hora",
+"13:47",
+"c0:itens[0].ultimo_acesso.ocorrido_em"
+]
+],
+"Q090": [
+[
+"texto",
+"Diogo Benevides",
+"c0:itens[*].convidado_nome"
+],
+[
+"texto",
+"Sandoval Brites",
+"c0:itens[*].convidado_nome"
+]
+],
+"Q091": [
+[
+"texto",
+"ainda não",
+"c0:itens[0].ultimo_acesso"
+]
+],
+"Q092": [
+[
+"texto",
+"Anselmo Vieira",
+"c0:itens[*].convidado_nome"
+],
+[
+"texto",
+"Wellington Sá",
+"c0:itens[*].convidado_nome"
+]
+],
+"Q093": [
+[
+"hora",
+"08:00",
+"c0:itens[0].janela_diaria"
+],
+[
+"hora",
+"17:00",
+"c0:itens[0].janela_diaria"
+]
+],
+"Q094": [
+[
+"numero",
+0,
+"c0:total"
+]
+],
+"Q095": [
+[
+"placa",
+"KDU7E58",
+"c1:placa"
+],
+[
+"texto",
+"sem cadastro",
+"c1:situacao_cadastro"
+],
+[
+"texto",
+"Renan Albergaria",
+"c2:itens[0].veiculo.titular.nome"
+]
+],
+"Q096": [
+[
+"texto",
+"Pessoa suspeita no perímetro leste",
+"c1:itens[0].titulo"
+],
+[
+"texto",
+"em andamento",
+"c1:itens[0].status"
+]
+],
+"Q097": [
+[
+"texto",
+"bloquead",
+"c0:lista_bloqueio"
+],
+[
+"numero",
+3,
+"c1:total"
+]
+],
+"Q098": [
+[
+"hora",
+"14:03",
+"c1:itens[*].ocorrido_em"
+],
+[
+"texto",
+"Intertravamento",
+"c1:itens[*].motivo_descricao"
+],
+[
+"texto",
+"Teodoro Quintino",
+"c1:itens[*].pessoa.nome"
+]
+],
+"Q099": [
+[
+"placa",
+"FJP2C09",
+"c0:itens[*].placa_lida"
+],
+[
+"texto",
+"sem cadastro",
+"c1:situacao_cadastro"
+]
+],
+"Q100": [
+[
+"texto",
+"Rosana Teles",
+"c0:itens[0].convidado_nome"
+],
+[
+"texto",
+"ainda não",
+"c0:itens[0].ultimo_acesso"
+]
+],
+"Q101": [
+[
+"texto",
+"Anselmo Vieira",
+"c0:itens[0].convidado_nome"
+],
+[
+"numero",
+0,
+"c2:total"
+]
+],
+"Q102": [
+[
+"numero",
+1,
+"c1:total"
+]
+],
+"Q103": [
+[
+"texto",
+"Portaria Social",
+"c0:itens[*].local.nome"
+],
+[
+"hora",
+"08:10",
+"c0:itens[*].ocorrido_em"
+],
+[
+"hora",
+"19:05",
+"c0:itens[*].ocorrido_em"
+]
+],
+"Q104": [
+[
+"hora",
+"08:17",
+"c0:itens[0].visto_em"
+],
+[
+"texto",
+"Portaria Social",
+"c0:itens[0].local.nome"
+]
+],
+"Q105": [
+[
+"numero",
+6,
+"c0:total"
+]
+],
+"Q106": [
+[
+"hora",
+"08:25",
+"c0:itens[0].visto_em"
+],
+[
+"texto",
+"Entrada Sul",
+"c0:itens[0].local.nome"
+]
+],
+"Q107": [
+[
+"texto",
+"Anselmo Vieira",
+"h0c0:itens[convidado_nome=Anselmo Vieira].convidado_nome"
+],
+[
+"hora",
+"13:47",
+"h0c0:itens[convidado_nome=Anselmo Vieira].ultimo_acesso.ocorrido_em"
+]
+],
+"Q108": [
+[
+"texto",
+"Credencial expirada",
+"c0:itens[0].rotulo"
+],
+[
+"numero",
+6,
+"c0:itens[0].total"
+]
+],
+"Q109": [],
+"Q110": [
+[
+"numero",
+359.4,
+"h0c0:metricas.tempo_medio_resolucao_min"
+]
+],
+"Q111": [
+[
+"data",
+"18/11",
+"c0:itens[0].visto_em"
+],
+[
+"hora",
+"10:05",
+"c0:itens[0].visto_em"
+]
+],
+"Q112": [
+[
+"texto",
+"Renan Albergaria",
+"c0:itens[*].nome"
+],
+[
+"texto",
+"Renan Couto",
+"c0:itens[*].nome"
+]
+],
+"Q113": [],
+"Q114": [
+[
+"texto",
+"Entrada Norte",
+"c0:itens[*].nome"
+],
+[
+"texto",
+"Entrada Sul",
+"c0:itens[*].nome"
+]
+],
+"Q115": [
+[
+"texto",
+"Hermínia Fontoura",
+"c0:itens[*].nome"
+],
+[
+"texto",
+"Hermínia Wanderley",
+"c0:itens[*].nome"
+]
+],
+"Q116": [],
+"Q117": [
+[
+"texto",
+"Portaria Social",
+"c0:itens[*].nome"
+],
+[
+"texto",
+"Portaria de Serviço",
+"c0:itens[*].nome"
+]
+],
+"Q118": [],
+"Q119": [],
+"Q120": [],
+"Q121": [],
+"Q122": [],
+"Q123": [],
+"Q124": [],
+"Q125": [
+[
+"numero",
+0,
+"c0:total"
+]
+],
+"Q126": [
+[
+"numero",
+0,
+"c1:total"
+]
+],
+"Q127": [
+[
+"texto",
+"ronda",
+"c0:itens[*].texto"
+],
+[
+"texto",
+"Porta forçada",
+"c0:itens[*].texto"
+]
+],
+"Q128": [
+[
+"texto",
+"Porta forçada",
+"c0:itens[*].titulo"
+],
+[
+"texto",
+"Leitora Piscina",
+"c0:itens[*].titulo"
+]
+],
+"Q129": [],
+"Q130": [],
+"Q131": [],
+"Q132": [
+[
+"texto",
+"permissão",
+"c0:erro.mensagem"
+]
+],
+"Q133": [
+[
+"texto",
+"não está habilitado",
+"c1:erro.mensagem"
+]
+],
+"Q134": [
+[
+"texto",
+"92 dias",
+"c0:erro.mensagem"
+]
+],
+"Q135": [
+[
+"texto",
+"permissão",
+"c0:erro.mensagem"
+]
+],
+"Q136": [],
+"Q137": [],
+"Q138": [],
+"Q139": [],
+"Q140": [
+[
+"numero",
+8,
+"c2:total"
+]
+],
+"Q141": [
+[
+"hora",
+"10:55",
+"c2:itens[0].visto_em"
+],
+[
+"texto",
+"Guarita Principal",
+"c2:itens[0].local.nome"
+]
+],
+"Q142": [
+[
+"numero",
+2,
+"c1:resumo.negados"
+]
+],
+"Q143": [
+[
+"numero",
+0,
+"c1:metricas.ativos"
+]
+],
+"Q144": [
+[
+"numero",
+1,
+"c1:total"
+],
+[
+"texto",
+"12 horas",
+"c1:periodo.padrao_aplicado"
+]
+],
+"Q145": [
+[
+"numero",
+21,
+"c0:resumo.negados"
+],
+[
+"texto",
+"24 horas",
+"c0:periodo.padrao_aplicado"
+]
+],
+"Q146": [
+[
+"numero",
+3,
+"c0:total"
+],
+[
+"texto",
+"Leitora Piscina",
+"c0:itens[*].titulo"
+],
+[
+"texto",
+"24 horas",
+"c0:periodo.padrao_aplicado"
+]
+],
+"Q147": [
+[
+"numero",
+2,
+"c0:total"
+],
+[
+"texto",
+"24 horas",
+"c0:periodo.padrao_aplicado"
+]
+],
+"Q148": [
+[
+"numero",
+242,
+"c0:total"
+]
+],
+"Q149": [
+[
+"numero",
+201,
+"c0:total"
+]
+],
+"Q150": [
+[
+"numero",
+17,
+"c0:total"
+]
+],
+"Q151": [
+[
+"numero",
+5,
+"c0:total"
+]
+],
+"Q152": [
+[
+"numero",
+6,
+"c1:total"
+],
+[
+"texto",
+"Tarcísio Saldanha",
+"c1:itens[*].nome"
+],
+[
+"texto",
+"Percival Queiroga",
+"c1:itens[*].nome"
+]
+],
+"Q153": [
+[
+"texto",
+"Kléber Diniz",
+"c0:itens[0].nome"
+],
+[
+"texto",
+"Bloco B - 101",
+"c0:itens[0].unidade"
+]
+],
+"Q154": [
+[
+"numero",
+14,
+"c0:total"
+]
+],
+"Q155": [
+[
+"numero",
+13,
+"c0:total"
+]
+],
+"Q156": [
+[
+"numero",
+10,
+"c1:total"
+]
+],
+"Q157": [
+[
+"texto",
+"Prestador de serviço",
+"c0:erro.mensagem"
+]
+],
+"Q158": [
+[
+"numero",
+6,
+"c0:total"
+]
+],
+"Q159": [
+[
+"numero",
+206,
+"c0:total"
+],
+[
+"texto",
+"Heloísa Marcondes",
+"c0:itens[*].nome"
+]
+],
+"Q160": [
+[
+"numero",
+5,
+"c0:total"
+]
+],
+"Q161": [
+[
+"numero",
+118,
+"c1:resumo.pessoas"
+]
+],
+"Q162": [
+[
+"texto",
+"Bloco A - 102",
+"c0:itens[0].detalhe"
+]
+],
+"Q163": [
+[
+"numero",
+2,
+"c0:total"
+]
+],
+"Q164": [
+[
+"numero",
+6,
+"c0:total"
+]
+],
+"Q165": [
+[
+"placa",
+"NQB1W71",
+"c1:itens[0].placa"
+],
+[
+"hora",
+"14:58",
+"c1:itens[0].observado_em"
+]
+],
+"Q166": [
+[
+"placa",
+"NMP9W63",
+"c1:itens[0].placa"
+],
+[
+"numero",
+48,
+"c1:itens[0].velocidade_kmh"
+]
+],
+"Q167": [
+[
+"numero",
+281,
+"c0:total"
+]
+],
+"Q168": [
+[
+"numero",
+3,
+"c0:total"
+]
+],
+"Q169": [
+[
+"hora",
+"15:39",
+"c0:itens[0].ocorrido_em"
+]
+],
+"Q170": [
+[
+"numero",
+3,
+"c0:total"
+]
+],
+"Q171": [
+[
+"numero",
+42,
+"c1:total"
+]
+]
+}
+}

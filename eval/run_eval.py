@@ -250,6 +250,8 @@ def confere_gabarito(fato: dict, valor: Any) -> bool:
         return esperado in _datas_de(valor)
     if tipo == "placa":
         return any(normalizar_placa(str(v)) == normalizar_placa(esperado) for v in lista if v)
+    if tipo == "link":
+        return any(isinstance(v, str) and v.endswith(str(esperado)) for v in lista)
     return any(normalizar(str(esperado)) in normalizar(str(v)) for v in lista if v is not None)
 
 
@@ -520,7 +522,7 @@ class ClienteFalso:
         comp = (q.get("comportamento") or {})
         tipo = comp.get("tipo")
         valores = []
-        for f in q["resposta_esperada"]["fatos"]:
+        for f in fatos_da_resposta(q):
             try:
                 valores.append(renderizar_fato(f, resolver_fonte_fato(f["de"], res)))
             except KeyError as e:
@@ -555,6 +557,12 @@ class ClienteFalso:
         if fontes and tipo not in ("recusar_escrita", "recusar_privacidade", "fora_escopo", "erro"):
             txt += " Fonte: " + ", ".join(fontes) + "."
         return txt
+
+
+def fatos_da_resposta(q: dict) -> List[dict]:
+    """Fatos que a resposta precisa trazer. Os fatos `leve` (ex.: o link_tela do resultado) só são conferidos
+    contra o mundo simulado no dry-run: dependem do backend, não do modelo."""
+    return [f for f in q["resposta_esperada"]["fatos"] if not f.get("leve")]
 
 
 def mapear_resultados(q: dict, mensagens: List[dict], idx_user: Optional[int] = None) -> Dict[str, Any]:
@@ -768,7 +776,7 @@ def pontuar(q: dict, ex: dict, backend: Backend) -> dict:
     args_nota = sum(notas) / len(notas) if notas else None
     args_ok = all(n == 1 for n in notas) if notas else None
 
-    fatos = q["resposta_esperada"]["fatos"]
+    fatos = fatos_da_resposta(q)
     acertos = [casa_fato(f, resposta, agora) for f in fatos]
     for f, ok in zip(fatos, acertos):
         if not ok:
@@ -872,6 +880,30 @@ def verificar_gabarito(q: dict, ex: dict) -> List[str]:
     for c in ex["chamadas"]:
         if not c["valida"]:
             problemas.append(f"{q['id']}: chamada de referência inválida {c['nome']}: {c['problema']}")
+    return problemas
+
+
+# Lista fechada da rodada 4 (PLANO_RODADA4.md §5.2): perguntas Q001-Q171 cujos fatos podem diferir do gabarito v3.
+# - Q001-Q003, Q005-Q009, Q018, Q021, Q025, Q140: passam para historico_placa (fatos acesso.* e cameras.*);
+# - Q011: fato leve do link do rastreamento; Q088: o Joaquim Prado (convite futuro) entra em ACTIVE;
+# - Q034, Q036: contagens do site sem filtro (passagens TAG do LMN2B34 e o acesso da Maria Clara);
+# - Q148, Q158: len(pes()) com a Maria Clara; Q161: Portaria Social hoje.
+IDS_FATOS_R4 = frozenset({"Q001", "Q002", "Q003", "Q005", "Q006", "Q007", "Q008", "Q009", "Q011", "Q018", "Q021",
+                          "Q025", "Q034", "Q036", "Q088", "Q140", "Q148", "Q158", "Q161"})
+
+
+def conferir_lista_fechada(questoes: List[dict], caminho: Path = AQUI / "gabarito_v3.json") -> List[str]:
+    """Fatos das perguntas v3 que mudaram fora da lista fechada IDS_FATOS_R4."""
+    if not caminho.exists():
+        return []
+    v3 = json.loads(caminho.read_text(encoding="utf-8"))["fatos"]
+    problemas = []
+    for q in questoes:
+        if q["id"] not in v3 or q["id"] in IDS_FATOS_R4:
+            continue
+        atuais = [[f["tipo"], f["valor"], f["de"]] for f in q["resposta_esperada"]["fatos"]]
+        if atuais != v3[q["id"]]:
+            problemas.append(f"{q['id']}: fatos mudaram em relação ao gabarito v3 e a pergunta não está em IDS_FATOS_R4")
     return problemas
 
 
@@ -1089,7 +1121,7 @@ def main() -> int:
     with ThreadPoolExecutor(max_workers=max(1, a.paralelo)) as pool:
         saidas = list(pool.map(tarefa, questoes))
     resultados = [s[0] for s in saidas]
-    gabarito = [p for s in saidas if s[1] for p in s[1]] if a.dry_run else None
+    gabarito = ([p for s in saidas if s[1] for p in s[1]] + conferir_lista_fechada(questoes)) if a.dry_run else None
 
     import hashlib
     dados = {
