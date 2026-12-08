@@ -331,6 +331,7 @@ Os fatos e argumentos esperados estão nos designs, na coluna Origem. Tudo é es
 | Q261-Q269 | `status_dispositivos` (9) | equipe §2.7, D1-D9 |
 | Q270-Q276 | equipe de plantão (7) | equipe §3.9, T1-T5, T7 e T8 (a T6 é a Q086) |
 | Q277-Q283 | `comunicados` (7) | equipe §4.8, C1-C6 e C8 (a C7 é a Q127) |
+| Q284-Q287 | `placa_cadastro` (4) | placa §5 (adendo): cadastro da placa vista pela câmera, lista mista, placa sem cadastro e `historico_placa` com o titular; `proibidos_regex` reprova "passou"/"entrou" só pela câmera |
 
 **Conflitos do mundo simulado resolvidos aqui:**
 

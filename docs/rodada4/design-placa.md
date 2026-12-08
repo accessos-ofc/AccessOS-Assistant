@@ -535,6 +535,25 @@ or one sentence per section. Section errors are rendered with `resposta_erro` fo
 
 ---
 
+## 5. Addendum: registered vehicle on camera readings (approved after the plan)
+
+**What.** When a camera/radar reading of a plate has `cadastro = REGISTERED` (Intelligence `vehicle_match`), the result carries the registered vehicle summary, so the model can say "veículo cadastrado de Fulano, unidade X, visto pela câmera Y". It never says that the person (or, from the camera alone, the car) passed, entered or was released: the camera knows neither who drove nor whether the gate opened, and Intelligence readings never become access events.
+
+**Shape (minimal prompt growth).** One new `$def`, `veiculo_cadastrado = {placa, descricao, unidade: unidade_ref, titular: pessoa_ref}`: no ids of the tag, no TAG (not even masked), no CPF, e-mail, phone or photo.
+
+- `historico_placa`: one optional top-level `veiculo` (the plate is single). It is the plate's registration in the site, valid for both sections, not tied to one reading.
+- `observacoes_lpr`: one optional top-level `veiculos` array, one entry per **distinct** plate among the page items with `cadastro = REGISTERED`, in item order, **at most 20**. Per-item copies were rejected: the same car read 10 times would repeat the summary 10 times.
+- Both fields are omitted (never `null`) when there is nothing to show: no single registration, no permission, or the lookup failed. A full result costs about 150 characters per registered plate; results without registered plates cost nothing. `tools.json` is unchanged; the prompt grows by one sentence in rule 11 (~78 tokens, prefix ~13.438 of 13.500).
+
+**Rules.**
+
+- Same lookup as `veiculo_por_placa` (`parking_vehicle_tags` of the site, plate in the three spellings, LPR blacklist entries excluded); only plates with exactly one registration get a summary (AMBIGUOUS/UNRESOLVED and NOT_FOUND get none).
+- Gated by the `veiculo_por_placa` policy (`PARKING`, explicit `parking:view`, `VEHICLE_PLATE_VIEW`), checked with `ctx.autorizar`. Without it the tool answers as before, silently without the field (the item keeps `cadastro`).
+- Backend: `ParkingService.findVehiclesByPlates(tenant, siteId, plates)` reads all plates of the page in **one** `parking_vehicle_tags.findMany` (plus the one apartment lookup that `findVehiclesByPlate` already does): a constant number of read-only queries per call, never one per plate. A lookup failure is logged and drops the field; it never fails the tool.
+- Answer (prompt rule 11): "visto pela câmera X às 14:32", never "passou", "entrou" or "foi liberado" for camera-only readings; the registration says whose car it is, not who drove. Access-control passages in `historico_placa` keep saying the vehicle passed at the gate, but never that the owner did.
+
+**Eval and dataset.** Q284-Q287 (block `placa_cadastro`): registered plate seen by camera (owner and unit, `proibidos_regex` for "passou"/"entrou"), mixed list from one LPR camera, unregistered plate, and `historico_placa` with the owner. Dataset: scenarios `placa_camera_cadastrada`, `placa_camera_lista_mista`, `placa_camera_sem_cadastro` and `placa_historico_cadastrada` (weights 1.0 + 0.6 + 0.45 + 0.6, ~165 examples at n = 14.000), plus the summary in the existing `observacoes_lpr`/`historico_placa` results; `checar` rejects an answer that says the owner passed, or that a camera-only reading passed/entered.
+
 ## Revisão
 
 Adversarial review against the working tree on `claude/project-thread-7l4itl`. Most file:line claims in §1 hold. Mock numbers were recomputed by loading `mundo_padrao()`:

@@ -126,6 +126,18 @@
       "required": ["id", "descricao", "placa", "tag_mascarada", "unidade", "titular"],
       "additionalProperties": false
     },
+    "veiculo_cadastrado": {
+      "type": "object",
+      "description": "Resumo do cadastro da placa no site (mesma consulta de veiculo_por_placa; só com exatamente um cadastro e permissão de ver placas do estacionamento). Diz de quem é o veículo, não quem dirigia nem se o acesso foi liberado. Sem TAG, CPF, e-mail nem foto.",
+      "properties": {
+        "placa": { "$ref": "#/$defs/placa" },
+        "descricao": { "type": ["string", "null"], "description": "parking_vehicle_tags.name (ex.: Onix prata)." },
+        "unidade": { "$ref": "#/$defs/unidade_ref" },
+        "titular": { "$ref": "#/$defs/pessoa_ref" }
+      },
+      "required": ["placa", "descricao", "unidade", "titular"],
+      "additionalProperties": false
+    },
     "sentido": {
       "type": ["string", "null"],
       "enum": ["ENTRADA", "SAIDA", null],
@@ -469,6 +481,7 @@
         "modo": { "enum": ["contar", "listar", "ultima"] },
         "link_tela": { "type": ["string", "null"] },
         "avisos": { "type": "array", "maxItems": 5, "items": { "type": "string" } },
+        "veiculo": { "$ref": "#/$defs/veiculo_cadastrado", "description": "Cadastro da placa no site; ausente sem cadastro único ou sem permissão. Vale para as duas seções, mas não diz quem dirigia." },
         "acesso": {
           "oneOf": [{ "$ref": "#/$defs/secao_placa_acesso" }, { "$ref": "#/$defs/secao_erro" }]
         },
@@ -505,6 +518,12 @@
             "required": ["observacao_id", "origem", "placa", "observado_em", "camera", "sentido", "velocidade_kmh", "cadastro", "status_triagem"],
             "additionalProperties": false
           }
+        },
+        "veiculos": {
+          "type": "array",
+          "maxItems": 20,
+          "description": "Cadastro das placas distintas dos itens com cadastro REGISTERED (no máximo 20, na ordem dos itens), consultadas de uma vez; ausente quando nenhuma tem cadastro único ou sem permissão. A câmera só viu a placa: não diz quem dirigia nem se o acesso foi liberado.",
+          "items": { "$ref": "#/$defs/veiculo_cadastrado" }
         }
       },
       "unevaluatedProperties": false

@@ -75,8 +75,8 @@ Arquivos novos no backend (`src/module/assistant/`, registrado em `src/app.modul
   Valores na data deste documento (contrato v4, rodada 4; a cópia do backend e as constantes de
   `contract/assistant-contract.ts` mudam junto quando a fase 2 for publicada):
   `tools.json` = `25ce7185e5a5aad0a100b28592a7d702455102814a349d1211f779392ea58d02`,
-  `tool_results.schema.json` = `626215fc8f34c603781bb9bd421106bb2fe79840c27ec4b21e00372b93b889d5`,
-  `system_prompt.md` = `8fe341ef2b6df798602b2c825f63f8db262ec07236d1472fb3e0754e2a79be47`
+  `tool_results.schema.json` = `661eabf238932ea32f5dcff6ed614248a2d29f3604e91b4bfd490c2d8802935e`,
+  `system_prompt.md` = `241d75fbac27fbf66e3278e9d588953b305bc4b23baafe77344855c1a2ab209f`
   (este último só é registrado na auditoria; o backend não usa o prompt).
 - O token autentica o serviço e não dá acesso a dados (`docs/ARQUITETURA.md`, Segurança).
   mTLS na frente do backend pode ser somado quando a infraestrutura permitir.
@@ -754,6 +754,19 @@ Mapeamento de parâmetros e valores padrão: tabela "Mapeamento de parâmetros" 
 - **`observacoes_lpr`:** `origem` ← `INTELLIGENCE_LPR` para observações de `intelligence`,
   `HEIMDALL_LPR`/`HEIMDALL_RADAR` pelo `vehicle_kind`; parâmetro `origem` → `vehicle_kind`
   (`intelligence`, `heimdall_lpr`, `radar`); `cadastro` ← `vehicle_match`.
+- **Cadastro da placa vista pela câmera** (rodada 4, `$defs/veiculo_cadastrado`): resumo
+  `{placa, descricao, unidade, titular}` do cadastro de estacionamento, com a mesma normalização de
+  `veiculo_por_placa` (lista de bloqueio fora) e só quando a placa tem **exatamente um** cadastro.
+  Nunca leva TAG, CPF, e-mail, telefone nem foto; `titular` = `pessoa_ref`, `unidade` = `unidade_ref`.
+  Só entra quando o usuário passa na política de `veiculo_por_placa` (`PARKING`, `parking:view`
+  explícita e a regra de placa); sem ela, ou se a consulta do cadastro falhar, o campo fica de fora
+  e a ferramenta responde normalmente. `observacoes_lpr` → `veiculos`: placas distintas dos itens
+  com `cadastro = REGISTERED`, na ordem dos itens, no máximo 20, consultadas numa leitura só
+  (`ParkingService.findVehiclesByPlates`, nunca uma consulta por placa); ausente quando nenhuma
+  sobra. `historico_placa` → `veiculo`: o cadastro da placa pedida (uma placa, a mesma leitura),
+  vale para as duas seções. O resumo diz de quem é o veículo, não quem dirigia nem se a cancela
+  abriu: leitura de câmera nunca vira passagem (regra 11 do prompt: "visto pela câmera", nunca
+  "passou").
 - **Texto livre** (`titulo`, `descricao_resumo`, `texto`, nomes de câmera): cortado em 500
   caracteres, sem caracteres de controle. Não há outra sanitização: a regra 7 do prompt trata.
 - **`consultar_pessoas`:** projeção por lista branca (`assistant-projections/pessoas.ts`,

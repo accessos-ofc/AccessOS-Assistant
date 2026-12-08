@@ -12,9 +12,9 @@ Nada disto está em produção. O Alphaville segue com o modelo v3 e o contrato 
 - `tool_results.schema.json` com os resultados novos.
 - `system_prompt.md` com as regras 1-16 da §3.
 - Corpus da ajuda em `shared/ajuda/` (`corpus.json`, `telas.json`, `MANIFESTO.json`), gerado por `make ajuda-corpus`.
-- SHA-256: `tools` `25ce7185…d02`, `results` `626215fc…9d5`, `prompt` `8fe341ef…be47`.
+- SHA-256: `tools` `25ce7185…d02`, `results` `661eabf2…935e`, `prompt` `241d75fb…209f` (cadastro da placa vista pela câmera: `veiculo_cadastrado`, regra 11).
 - A cópia em `AccessOS-backend/src/module/assistant/contract/` é byte a byte igual. As constantes de `assistant-contract.ts` batem, e o spec confere as duas pastas.
-- Prefixo estimado (`training/medir_prefixo.py`, chars/3,5): **~13.360 tokens** com a lista inteira, abaixo do teto de 13.500 da §2.5. Por perfil: 12.791 (21 ferramentas), 12.265 (19) e 9.690 (16). O número real sai de `tokens` (§3, passo 3).
+- Prefixo estimado (`training/medir_prefixo.py`, chars/3,5): **~13.438 tokens** com a lista inteira, abaixo do teto de 13.500 da §2.5. Por perfil: 12.869 (21 ferramentas), 12.343 (19) e 9.768 (16). O número real sai de `tokens` (§3, passo 3).
 
 ### 1.2 Backend (`src/module/assistant/`)
 
@@ -52,7 +52,7 @@ Nada disto está em produção. O Alphaville segue com o modelo v3 e o contrato 
 
 ### 1.5 Avaliação (`eval/`)
 
-- Q172-Q283 (112 perguntas novas) e as expectativas da §5.2 nas Q001-Q171.
+- Q172-Q283 (112 perguntas novas), Q284-Q287 (bloco `placa_cadastro`) e as expectativas da §5.2 nas Q001-Q171.
 - Mock com as 22 ferramentas: as 21 de dados e mais `consultar_ajuda`. Os links têm o formato do backend, conferido rota a rota contra `CHAVES_DO_LINK`.
 - `chave_da_politica` e perfis por usuário (`ferramentas_disponiveis`).
 - `--lista-filtrada` e `--busca-ajuda`.
@@ -74,7 +74,7 @@ Nada disto está em produção. O Alphaville segue com o modelo v3 e o contrato 
 | Chaves de link: backend × PWA × mock | iguais nas 19 rotas, depois da correção de `comunicados` no mock e no dataset (abaixo) |
 | Agente: `python3 -m unittest testes.test_nucleo testes.test_ajuda testes.test_transporte` (em `agent/`) | 99 testes OK, inclusive o de ponta a ponta com `backend_falso` e a lista de ferramentas por pedido. Exige `python-socketio` e `aiohttp` |
 | `python3 eval/testes.py` | 47 OK |
-| `eval/run_eval.py --dry-run --busca-ajuda` | 100% (283 perguntas); recall@3 da ajuda 100% (66 consultas) |
+| `eval/run_eval.py --dry-run --busca-ajuda` | 100% (287 perguntas); recall@3 da ajuda 100% (66 consultas) |
 | `eval/run_eval.py --dry-run --lista-filtrada` | 100% |
 | `training/testes_train.py` | 7 OK |
 | `generate.py --n 14000 --seed 3407` | 14.000 exemplos (12.600 + 1.400), 126 rejeitados, 21,4% de conteúdo novo, sem vazamento e sem cobertura abaixo do mínimo; maior exemplo estimado em 16.083 tokens (limite 16.128) |
