@@ -53,7 +53,7 @@ CHAVES_DO_LINK: Dict[str, Tuple[str, ...]] = {
     PAINEL: ("vagas", "unidade"),
     DISPOSITIVOS: ("aba",),
     VIDEO_MONITORAMENTO: (),
-    COMUNICADOS: (),
+    COMUNICADOS: ("comunicado",),
     PLANTA: ("viewport",),
     RASTREAMENTO: ("modo", "planta", "beacon", "pessoa", "from", "to"),
     RTLS: ("aba", "status", "from", "to"),

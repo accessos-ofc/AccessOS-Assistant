@@ -917,7 +917,9 @@ class FerramentasRodada4:
         itens = [{"id": c.id, "titulo": c.titulo[:500], "tipo": c.tipo if c.tipo in ("URGENTE", "NOTIFICACAO", "AVISO")
                   else "AVISO", "fixado": c.fixado, "publicado_em": F.fmt(c.publicado), "expira_em": F.fmt(c.expira),
                   "autor": c.autor[:80], "texto": c.texto[:300]} for c in sel[:lim]]
-        return self._envelope("comunicados", "Mural de comunicados", ctx, None, itens, len(sel), L.COMUNICADOS,
+        # linkComunicados do backend: `comunicado=<id>` só quando o filtro deixou exatamente um.
+        link = L.link_tela(L.COMUNICADOS, {"comunicado": itens[0]["id"]}) if len(sel) == 1 and itens else L.COMUNICADOS
+        return self._envelope("comunicados", "Mural de comunicados", ctx, None, itens, len(sel), link,
                               consultado_em=F.fmt(ctx.agora))
 
     # ============================================================ plantas

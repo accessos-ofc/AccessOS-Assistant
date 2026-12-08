@@ -13992,8 +13992,11 @@ def item_comunicado(ctx: Ctx, tipo: str | None = None, fixado: bool | None = Non
 def res_comunicados(ctx: Ctx, a: dict, itens: list, total=None, site=None) -> dict:
     itens = sorted(itens, key=lambda c: c["publicado_em"], reverse=True)
     lim = a.get("limite", 10)
-    return envelope(ctx, "comunicados", "Mural de comunicados", None, itens[:lim], total=total if total is not None else len(itens),
-                    site=site, link="/porteiro/comunicados", consultado_em=iso(ctx.agora))
+    total = total if total is not None else len(itens)
+    # linkComunicados do backend: `comunicado=<id>` só quando o filtro deixou exatamente um.
+    link = f"/porteiro/comunicados?comunicado={itens[0]['id']}" if total == 1 and itens else "/porteiro/comunicados"
+    return envelope(ctx, "comunicados", "Mural de comunicados", None, itens[:lim], total=total,
+                    site=site, link=link, consultado_em=iso(ctx.agora))
 
 
 def linhas_comunicados(ctx: Ctx, res: dict, n=5, esconder: int | None = None) -> str:
