@@ -80,7 +80,8 @@ class Contrato:
         if "erro" in res:
             sub = self.schema_res["$defs"]["erro"]
         else:
-            sub = self.schema_res["$defs"].get(f"resultado_{nome}")
+            chave = f"resultado_{nome}_equipe" if nome == "resumo_turno" and res.get("modo") == "equipe" else f"resultado_{nome}"
+            sub = self.schema_res["$defs"].get(chave)
             if sub is None:
                 return [f"sem schema de resultado para {nome}"]
         erros = list(self.val_res.erros(res, sub))
@@ -1496,6 +1497,7 @@ class Ctx:
         self._locais: dict[str, dict] = {}
         self._cameras: dict[str, dict] = {}
         self._disps: dict[str, dict] = {}
+        self.confusores: set[str] = set()
         self.msgs.append({"role": "system", "content": self.render_system()})
 
     # ------------------------------------------------------------------ sorteio
@@ -1883,7 +1885,7 @@ class Ctx:
 # =============================================================================
 # Construtores de resultado (envelope + itens), sempre coerentes com os args
 # =============================================================================
-def envelope(ctx: Ctx, nome: str, fonte: str, periodo, itens: list, total: int | None = None, site=None, **extra) -> dict:
+def envelope(ctx: Ctx, nome: str, fonte: str, periodo, itens: list, total: int | None = None, site=None, link=None, **extra) -> dict:
     total = len(itens) if total is None else total
     res = {
         "ferramenta": nome,
@@ -1898,6 +1900,8 @@ def envelope(ctx: Ctx, nome: str, fonte: str, periodo, itens: list, total: int |
     r = ctx.rng.random()
     if r < 0.08:
         res["link_tela"] = None
+    elif r < 0.6 and link is not None:
+        res["link_tela"] = link
     elif r < 0.6 and nome in LINK_TELA:
         res["link_tela"] = LINK_TELA[nome](periodo)
     return res
@@ -1927,6 +1931,11 @@ LINK_TELA = {
     "resumo_turno": lambda per: "/porteiro/livro-de-turnos", "visitas_abertas": lambda per: "/porteiro/visitantes",
     # consultar_pessoas: res_pessoas troca pelo link com ?status= quando cabe (link_pessoas).
     "consultar_pessoas": lambda per: "/porteiro/pessoas",
+    # Rodada 4: rotas sem query quando o cenário não monta o link exato (a tela não reproduz o recorte).
+    "agenda": lambda per: "/porteiro/eventos", "encomendas": lambda per: "/porteiro/entregas",
+    "estacionamento": lambda per: "/porteiro/estacionamento", "status_dispositivos": lambda per: "/porteiro/dispositivos",
+    "comunicados": lambda per: "/porteiro/comunicados", "plantas": lambda per: "/porteiro/planta",
+    "rastreamento": lambda per: "/porteiro/rastreamento",
 }
 
 
@@ -1948,6 +1957,10 @@ MODULO_DE = {
     "ocorrencias": "as ocorrências", "alarmes": "a Central de Alarmes",
     "resumo_turno": "o livro do posto", "visitas_abertas": "os visitantes",
     "consultar_pessoas": "os cadastros",
+    # Rodada 4 (AccessOS-backend assistant-tool-errors.ts e eval/mock_backend/rodada4.py).
+    "historico_placa": "os registros de placa", "agenda": "a agenda", "encomendas": "as entregas",
+    "estacionamento": "o estacionamento", "status_dispositivos": "o estado dos dispositivos",
+    "comunicados": "os comunicados", "plantas": "a planta baixa", "rastreamento": "o rastreamento (RTLS)",
 }
 MODULO_NOME = {
     "buscar_passagens": "Logs de acesso", "contar_passagens": "Logs de acesso",
@@ -1956,6 +1969,14 @@ MODULO_NOME = {
     "ocorrencias": "Ocorrências", "alarmes": "Central de Alarmes",
     "resumo_turno": "Livro do posto", "visitas_abertas": "Visitantes",
     "consultar_pessoas": "Cadastro",
+    "historico_placa": "Histórico de placa", "agenda": "Agenda", "encomendas": "Entregas",
+    "estacionamento": "Estacionamento", "status_dispositivos": "Dispositivos",
+    "comunicados": "Mural de comunicados", "plantas": "Planta baixa", "rastreamento": "Rastreamento RTLS",
+}
+# Textos próprios de módulo desligado (mesmos do backend e do mock).
+MODULO_DESABILITADO_DE = {
+    "encomendas": "O módulo Entregas não está ativado neste site.",
+    "comunicados": "O mural de comunicados está desligado neste site.",
 }
 
 
@@ -1965,6 +1986,12 @@ def talvez_erro(ctx: Ctx, nome: str, p: float = 0.04) -> dict | None:
     # PERIODO_MUITO_LONGO não é sorteado aqui: só existe com período > 92 dias (cenário periodo_longo).
     codigos = ["SEM_PERMISSAO", "SEM_PERMISSAO", "MODULO_DESABILITADO", "TEMPO_ESGOTADO", "INDISPONIVEL"]
     codigo = ctx.escolha(codigos)
+    return erro_codigo(nome, codigo)
+
+
+def erro_codigo(nome: str, codigo: str) -> dict:
+    if codigo == "MODULO_DESABILITADO" and nome in MODULO_DESABILITADO_DE:
+        return erro(nome, codigo, MODULO_DESABILITADO_DE[nome])
     modulo = MODULO_NOME[nome] if codigo in ("MODULO_DESABILITADO", "INDISPONIVEL") else MODULO_DE[nome]
     return erro(nome, codigo, ERROS[codigo].format(modulo=modulo))
 
@@ -2223,7 +2250,7 @@ def negados_periodo(ctx: Ctx):
     ctx.assistant(f"{cab}\n{lista_passagens(ctx, res)}\n{ctx.fonte(res)}")
 
 
-@cenario("simples", 2.0)
+@cenario("simples", 0.8)
 def passagens_placa(ctx: Ctx):
     p = ctx.periodo()
     placa = ctx.placa()
@@ -2389,7 +2416,7 @@ def contar_total(ctx: Ctx):
     ]) + f"\n{ctx.fonte(res)}")
 
 
-@cenario("simples", 1.6)
+@cenario("simples", 0.6)
 def contar_placa(ctx: Ctx):
     p = ctx.periodo()
     placa = ctx.placa()
@@ -2551,7 +2578,7 @@ def texto_ultima(ctx: Ctx, res: dict, sujeito: str) -> str:
     return f"{base}\n{ctx.fonte(res)}"
 
 
-@cenario("simples", 1.2)
+@cenario("simples", 0.5)
 def ultima_placa(ctx: Ctx):
     liberada = ctx.chance(0.45)
     placa = ctx.placa()
@@ -2579,17 +2606,24 @@ def obs_lpr(ctx: Ctx, t: datetime, placa: str, camera: dict, origem: str | None 
     origem = origem or ctx.escolha(["INTELLIGENCE_LPR", "INTELLIGENCE_LPR", "HEIMDALL_LPR"])
     if origem == "HEIMDALL_RADAR" and vel is None:
         vel = ctx.rng.randrange(15, 70)
-    return {
+    leitor = None
+    if origem == "HIKVISION_LPR":
+        d = ctx.dispositivo(nome=f"Leitor de placa {ctx.local()['nome']}")
+        leitor, camera = {"id": d["id"], "nome": d["nome"], "tipo": ctx.escolha(["ENTRADA", "SAIDA"])}, None
+    o = {
         "observacao_id": ctx.uuid(),
         "origem": origem,
         "placa": placa,
         "observado_em": iso(t),
         "camera": camera,
-        "sentido": ctx.escolha(["ENTRADA", "SAIDA", None]),
+        "sentido": ctx.escolha(["ENTRADA", "SAIDA", None]) if not leitor else leitor["tipo"],
         "velocidade_kmh": vel if origem == "HEIMDALL_RADAR" else None,
         "cadastro": ctx.escolha(["REGISTERED", "UNKNOWN", "REGISTERED"]) if origem == "INTELLIGENCE_LPR" else None,
         "status_triagem": ctx.escolha(["NOT_REQUIRED", "NOT_REQUIRED", "CONFIRMED", None]),
     }
+    if leitor:
+        o["leitor"] = leitor
+    return o
 
 
 def res_lpr(ctx: Ctx, a: dict, itens: list, total: int | None = None) -> dict:
@@ -2605,7 +2639,7 @@ def linha_lpr(ctx: Ctx, o: dict, com_placa=True) -> str:
     s = f"- {quando} — "
     if com_placa:
         s += f"{o['placa']}, "
-    s += o["camera"]["nome"]
+    s += o["camera"]["nome"] if o.get("camera") else o["leitor"]["nome"]
     if o["velocidade_kmh"] is not None:
         s += f", {o['velocidade_kmh']} km/h"
     if o["cadastro"]:
@@ -3863,6 +3897,8 @@ def oca_contar_agrupado(ctx: Ctx):
     else:
         p = ctx.periodo(evitar=["ultima_hora"])
     geral = sujeito == "filtro"
+    if sujeito == "placa" and grupo != "motivo":
+        return placa_ambas_agrupado(ctx, grupo, p, ctx.placa())
     if sujeito == "placa":
         placa = ctx.placa()
         texto, _ = ctx.fala(f"{chave}_placa", placa=ctx.placa_falada(placa), quando=p.frase)
@@ -3989,6 +4025,7 @@ def oca_pessoa_local(ctx: Ctx):
 _OCA_ORIGEM_LPR = {
     "INTELLIGENCE_LPR": ["no LPR do Intelligence", "nas câmeras do AccessOS Intelligence"],
     "HEIMDALL_LPR": ["no LPR Heimdall", "nas câmeras Heimdall"],
+    "HIKVISION_LPR": ["nos leitores de placa das controladoras", "no leitor de placa Hikvision"],
 }
 
 
@@ -3997,7 +4034,7 @@ def oca_lpr_horarios(ctx: Ctx):
     """Leituras de uma placa: cita TODOS os horários devolvidos."""
     placa = ctx.placa()
     p = ctx.periodo(evitar=["mes_passado", "este_mes"])
-    origem = rodizio("oca.lpr.origem", [None, "INTELLIGENCE_LPR", None, "HEIMDALL_LPR", None])
+    origem = rodizio("oca.lpr.origem", [None, "INTELLIGENCE_LPR", None, "HEIMDALL_LPR", None, "HIKVISION_LPR"])
     if origem:
         texto, _ = ctx.fala("oca_lpr_horarios_origem", placa=ctx.placa_falada(placa),
                             origem_falada=ctx.escolha(_OCA_ORIGEM_LPR[origem]), quando=p.frase)
@@ -4124,7 +4161,7 @@ def res_turno(ctx: Ctx, a: dict, com_turno: bool, n: int, cat=None, n_pend=None,
             pend.append({"id": ctx.uuid(), "titulo": tit, "origem": ctx.escolha([None, "incidents", "alarm-center"]),
                          "criada_em": iso(ctx.agora - timedelta(hours=ctx.rng.randrange(1, 48))), "herdada_de_outro_turno": ctx.chance(0.6)})
     total = len(itens) if len(itens) < a.get("limite", 30) else len(itens) + ctx.rng.randrange(0, 10)
-    return envelope(ctx, "resumo_turno", "Livro do posto e Turnos", per, itens, total=total, turno=turno, pendencias=pend), inj_i
+    return envelope(ctx, "resumo_turno", "Livro do posto e Turnos", per, itens, total=total, modo="livro", turno=turno, pendencias=pend), inj_i
 
 
 def periodo_turno_txt(ctx: Ctx, res: dict) -> str:
@@ -4216,27 +4253,59 @@ def turno_pendencias(ctx: Ctx):
 
 
 # ---------------------------------------------------------------- visitas_abertas
-def convite(ctx: Ctx, status="ACTIVE", tipo=None, unidade=None, nome=None, chegou=None) -> dict:
+def convite(ctx: Ctx, status="ACTIVE", tipo=None, unidade=None, nome=None, chegou=None, dia: datetime | None = None,
+            criado: datetime | None = None, negado: bool = False) -> dict:
+    """Convite de visitante (contrato v4): status efetivo, criado_em e origem (design-eventos §3.7)."""
+    if status == "PENDING":  # aguardando o convidado completar o cadastro: só VISITOR de morador ou Airbnb
+        tipo = "VISITOR"
     tipo = tipo or ctx.escolha(["VISITOR", "VISITOR", "SERVICE_PROVIDER"])
     anf = ctx.pessoa(tipo="Morador" if ctx.tipo_site == "residencial" else "Colaborador")
     un = unidade or anf["unidade"]
-    dv = ctx.hoje + timedelta(hours=ctx.rng.randrange(6, 20))
+    base = meia_noite(dia) if dia is not None else ctx.hoje
+    dv = base + timedelta(hours=ctx.rng.randrange(6, 20))
+    if status == "ACTIVE" and dia is None and ctx.chance(0.2):
+        dv = ctx.hoje + timedelta(days=ctx.rng.randrange(1, 4), hours=ctx.rng.randrange(7, 19))
     ult = None
     if chegou is None:
         chegou = ctx.chance(0.4)
-    if chegou and status == "ACTIVE":
+    if chegou and status in ("ACTIVE", "USED", "EXPIRED") and dv < ctx.agora:
         t = min(ctx.agora, dv + timedelta(minutes=ctx.rng.randrange(0, 90)))
         loc = ctx.local()
-        ult = {"ocorrido_em": iso(t), "concedido": True, "motivo_descricao": "Acesso concedido", "local": {"id": loc["id"], "nome": loc["nome"]}}
+        ult = {"ocorrido_em": iso(t), "concedido": not negado,
+               "motivo_descricao": "Acesso concedido" if not negado else M.MOTIVOS[ctx.escolha(M.MOTIVOS_NEGADOS_PESSOA)],
+               "local": {"id": loc["id"], "nome": loc["nome"]}}
+    if tipo == "SERVICE_PROVIDER":
+        origem = "PORTARIA"
+    elif status == "PENDING":
+        origem = "AIRBNB" if ctx.chance(0.1) else "MORADOR"
+    else:
+        origem = ctx._pesado([("MORADOR", 1), ("PORTARIA", 1), ("AIRBNB", 1)], [0.6, 0.35, 0.05])
+    criado = criado or min(ctx.agora, dv) - timedelta(hours=ctx.rng.randrange(1, 72))
     return {
         "convite_id": ctx.novo_id(1, 90000), "convidado_nome": nome or ctx._nome_pessoa(), "tipo": tipo, "status": status,
         "anfitriao": ctx.pref(anf), "unidade": un, "data_visita": iso(dv), "valido_ate": iso(fim_do_dia(dv)),
+        "criado_em": iso(criado.replace(microsecond=0)), "origem": origem,
         "janela_diaria": ctx.escolha([None, "08:00-18:00", "07:00-17:00"]), "ultimo_acesso": ult,
     }
 
 
-def res_visitas(ctx: Ctx, itens: list) -> dict:
-    return envelope(ctx, "visitas_abertas", "Visitantes", None, itens)
+def res_visitas(ctx: Ctx, itens: list, a: dict | None = None, total: int | None = None) -> dict:
+    a = a or {}
+    status = a.get("status", "ACTIVE")
+    per = ctx.periodo_res(a) if "inicio" in a else None
+    if per is not None and "fim" not in a:
+        per["fim"] = iso(datetime.fromisoformat(per["inicio"]) + timedelta(days=31) - timedelta(seconds=1))
+    if per or a.get("termo"):
+        link = "/porteiro/visitantes"
+    elif status == "ACTIVE" and not a.get("tipo"):
+        link = "/porteiro/visitantes?aba=ativos"
+    elif status == "PENDING" and not a.get("tipo"):
+        link = "/porteiro/visitantes?aba=pendentes"
+    elif status == "TODOS" and a.get("tipo") == "SERVICE_PROVIDER":
+        link = "/porteiro/visitantes?aba=terceirizados"
+    else:
+        link = "/porteiro/visitantes"
+    return envelope(ctx, "visitas_abertas", "Visitantes", per, itens, total=total, link=link)
 
 
 TIPO_CONV_PT = {"VISITOR": "visitante", "SERVICE_PROVIDER": "prestador"}
@@ -4251,10 +4320,23 @@ def linhas_visitas(ctx: Ctx, itens: list, esconder=None) -> str:
             s += f", {c['unidade']['nome']}"
         if c["anfitriao"]:
             s += f", anfitrião {c['anfitriao']['nome']}"
-        if c["ultimo_acesso"]:
-            s += f" — entrou às {hm(datetime.fromisoformat(c['ultimo_acesso']['ocorrido_em']))}"
+        ua = c["ultimo_acesso"]
+        dv = datetime.fromisoformat(c["data_visita"])
+        if c["status"] == "PENDING_APPROVAL":
+            s += " — aguardando aprovação da portaria"
+        elif c["status"] == "PENDING":
+            s += " — aguardando o cadastro do convidado"
+        if ua:
+            t = datetime.fromisoformat(ua["ocorrido_em"])
+            s += f" — acesso {'liberado' if ua['concedido'] else 'negado'} {ctx.quando(t)}"
+        elif c["status"] == "ACTIVE" and dv > ctx.agora:
+            s += f" — liberado a partir de {dm(dv)} {hm(dv)}"
         elif c["status"] == "ACTIVE":
             s += " — ainda sem passagem registrada"
+        if c["status"] == "USED":
+            s += " (acesso encerrado pela portaria)"
+        elif c["status"] == "EXPIRED":
+            s += " (convite vencido)"
         out.append(s)
     if len(itens) > 5:
         out.append(f"E mais {len(itens) - 5}.")
@@ -4286,10 +4368,16 @@ def visitas_pendentes(ctx: Ctx):
     texto, _ = ctx.fala("visitas_pendentes")
     ctx.user(texto)
     n = 0 if ctx.chance(0.3) else ctx.rng.randrange(1, 4)
-    res = ctx.um("visitas_abertas", {"status": "PENDING"}, lambda a: res_visitas(ctx, [convite(ctx, status="PENDING", chegou=False) for _ in range(n)]))
+    res = ctx.um("visitas_abertas", {"status": "PENDING"}, lambda a: res_visitas(ctx, [
+        convite(ctx, status=ctx.escolha(["PENDING_APPROVAL", "PENDING"]), chegou=False) for _ in range(n)], a))
     if res["total"] == 0:
         return ctx.assistant(f"Não há convites pendentes de aprovação ou cadastro.\n{ctx.fonte(res, 'convites pendentes agora')}")
-    ctx.assistant(f"{plural(res['total'], 'convite pendente', 'convites pendentes')}:\n{linhas_visitas(ctx, res['itens'])}\nA aprovação é feita na tela de Visitantes.\n{ctx.fonte(res, 'convites pendentes agora')}")
+    aprov = sum(1 for c in res["itens"] if c["status"] == "PENDING_APPROVAL")
+    cad = len(res["itens"]) - aprov
+    partes = [p for p in (plural(aprov, "aguardando aprovação", "aguardando aprovação") if aprov else "",
+                          plural(cad, "aguardando o cadastro do convidado", "aguardando o cadastro do convidado") if cad else "") if p]
+    ctx.assistant(f"{plural(res['total'], 'convite pendente', 'convites pendentes')} ({'; '.join(partes)}):\n"
+                  f"{linhas_visitas(ctx, res['itens'])}\nA aprovação é feita na tela de Visitantes.\n{ctx.fonte(res, 'convites pendentes agora')}")
 
 
 @cenario("simples", 0.7)
@@ -4425,7 +4513,7 @@ def local_negados(ctx: Ctx):
     ctx.assistant(f"{plural(res['total'], 'acesso negado', 'acessos negados')} em {loc['nome']}:\n{lista_passagens(ctx, res)}\n{ctx.fonte(res)}")
 
 
-@cenario("cadeia", 1.4)
+@cenario("cadeia", 0.7)
 def placa_local_contar(ctx: Ctx):
     loc = ctx.local(ctx.escolha([l for l in M.LOCAIS[ctx.tipo_site] if any(k in l for k in ("Entrada", "Garagem", "Portão", "Portaria", "Guarita"))]))
     placa = ctx.placa()
@@ -4567,6 +4655,8 @@ def placa_x_acesso(ctx: Ctx):
 
 @cenario("cadeia", 1.3)
 def veiculo_e_ultima(ctx: Ctx):
+    if ctx.chance(0.5):
+        return veiculo_e_historico(ctx)
     placa = ctx.placa()
     texto, _ = ctx.fala("veiculo_e_ultima", placa=ctx.placa_falada(placa))
     ctx.user(texto)
@@ -7395,7 +7485,7 @@ def escl_sem_placa(ctx: Ctx):
     """Pergunta sobre 'a placa'/'o carro' sem dizer qual e sem histórico: pergunta a placa."""
     chave = rodizio("escl.placa", list(ESCL_ACAO_PLACA))
     p = None
-    if chave in ("escl_placa_lpr", "escl_placa_contar", "escl_placa_lista"):
+    if chave in ("escl_placa_lpr", "escl_placa_contar", "escl_placa_lista", "escl_placa_ambas_contar", "escl_placa_ambas_lista"):
         p = ctx.periodo(permitidos=["hoje", "ontem", "esta_semana", "ultimas_horas", "nenhum"])
     ctx.user(ctx.fala(chave, quando=p.frase if p else "")[0])
     ctx.marcadores.add("esclarecer")
@@ -7409,6 +7499,10 @@ def escl_sem_placa(ctx: Ctx):
     ctx.marcadores.add("multi_turno")
     placa = ctx.placa()
     ctx.user(ctx.fala("escl_placa_resposta", placa=ctx.placa_falada(placa))[0])
+    if chave.startswith("escl_placa_ambas_"):
+        modo = {"escl_placa_ambas_contar": "contar", "escl_placa_ambas_lista": "listar", "escl_placa_ambas_ultima": "ultima"}[chave]
+        res_h = hp_chamar(ctx, placa, p if modo != "ultima" else None, modo, limite=_hp_modo_limite(ctx, modo))
+        return ctx.assistant(resposta_historico(ctx, res_h, placa=placa))
     st = _mt_estado(suj="placa", placa=placa, veic=ctx.veiculo(placa=placa) if ctx.chance(0.7) else None, per=p)
     if chave == "escl_placa_lpr":
         _mt_lpr(ctx, st)
@@ -7512,7 +7606,8 @@ def escl_historico_ambiguo(ctx: Ctx):
         st["lista_ref"] = ({"periodo": res["periodo"], "itens": [i for i in res["itens"] if i["veiculo"]["placa"] == alvo]}, False)
         st["veic"] = st["lista_ref"][0]["itens"][0]["veiculo"]
     if "últim" in _escl_tpl_usado(ctx, "escl_hist_placa"):
-        _mt_ultima(ctx, st)
+        res_h = hp_chamar(ctx, alvo, None, "ultima")
+        ctx.assistant(resposta_historico(ctx, res_h, intro=f"Último registro da placa {alvo}:"))
     else:
         _mt_veiculo(ctx, st)
 
@@ -7819,8 +7914,9 @@ def lpr_filtro(ctx: Ctx):
         filtro, desc = ctx.escolha(["de todos os veículos, inclusive sem cadastro", "incluindo placas de fora"]), "(incluindo veículos sem cadastro)"
         args["apenas_cadastrados"] = False
     elif modo == "origem":
-        orig = rodizio("lpr.origem", ["INTELLIGENCE_LPR", "HEIMDALL_LPR"])
-        filtro = {"INTELLIGENCE_LPR": "do LPR do Intelligence", "HEIMDALL_LPR": "das câmeras Heimdall"}[orig]
+        orig = rodizio("lpr.origem", ["INTELLIGENCE_LPR", "HEIMDALL_LPR", "HIKVISION_LPR"])
+        filtro = {"INTELLIGENCE_LPR": "do LPR do Intelligence", "HEIMDALL_LPR": "das câmeras Heimdall",
+                  "HIKVISION_LPR": "dos leitores de placa das controladoras"}[orig]
         desc = filtro
         args["origem"] = orig
     elif modo == "radar_max":
@@ -8170,8 +8266,16 @@ def periodo_longo(ctx: Ctx):
     if ctx.chance(0.5):
         placa = ctx.placa()
         texto, _ = ctx.fala("periodo_longo_placa", placa=ctx.placa_falada(placa), quando_longo=frase)
-        nome = "contar_passagens" if "quantas" in tpl_usado(ctx) else "buscar_passagens"
-        args = {"placa": placa, "inicio": iso(ini)}
+        tpl = tpl_usado(ctx)
+        if "acesso" in tpl:
+            nome = "contar_passagens" if "quantas" in tpl else "buscar_passagens"
+            args = {"placa": placa, "inicio": iso(ini)}
+        else:
+            # Genérico (passou, entrou, histórico): historico_placa, que também recusa mais de 92 dias.
+            nome = "historico_placa"
+            args = {"placa": placa, "inicio": iso(ini)}
+            if "quantas" not in tpl:
+                args["modo"] = "listar"
     else:
         texto, _ = ctx.fala("periodo_longo", quando_longo=frase)
         tpl = tpl_usado(ctx)
@@ -8775,7 +8879,7 @@ def lprc_ranking_placa(ctx: Ctx):
     else:
         texto, _ = ctx.fala("lprc_placa_mais", quando=p.frase)
         args = {**p.args(), "agrupar_por": "placa"}
-        origem = rodizio("lprc_ranking_placa.origem", [None, "INTELLIGENCE_LPR", None, "HEIMDALL_LPR", None])
+        origem = rodizio("lprc_ranking_placa.origem", [None, "INTELLIGENCE_LPR", None, "HEIMDALL_LPR", None, "HIKVISION_LPR"])
         if origem:
             args["origem"] = origem
     if ctx.chance(0.25):
@@ -10416,6 +10520,822 @@ def rot_analitico(ctx: Ctx):
     nota = ctx.escolha(["", " São detecções das câmeras, não passagens do controle de acesso."])
     linhas = linhas_cam(ctx, res, n=len(res["itens"]))
     ctx.assistant(f"As câmeras registraram {plural(res['total'], 'evento', 'eventos')} de {rot} no período.{nota}\n{linhas}\n{ctx.fonte(res)}")
+
+
+# =============================================================================
+# Rodada 4 — placa nas duas fontes: historico_placa (design-placa §4.8 e Revisão)
+# =============================================================================
+# Pergunta sobre UMA placa sem citar a fonte (passou, entrou, esteve, registro, histórico,
+# passagem) vai para historico_placa, que traz o controle de acesso e as câmeras em seções
+# separadas. As seções nunca são somadas. Os bancos antigos (passagens_placa, contar_placa,
+# ultima_placa, placa_local_contar) ficaram só com frases que citam o controle de acesso.
+T.update({
+    "placa_ambas_contar": [
+        "a placa {placa} passou por aqui {quando}?",
+        "o carro {placa} entrou {quando}?",
+        "quantas vezes a placa {placa} passou {quando}?",
+        "o {placa} entrou quantas vezes {quando}?",
+        "conta as passagens do carro {placa} {quando}",
+        "qual a quantidade de passagens da placa {placa} {quando}?",
+        "o veículo {placa} passou quantas vezes {quando}?",
+        "conta pra mim quantas vezes o {placa} entrou {quando}",
+        "qtas vezes a {placa} passou {quando}?",
+        "quantos registros tem o {placa} {quando}?",
+        "número de passagens do veículo {placa} {quando}",
+        "o {placa} andou passando por aqui {quando}?",
+        "o carro {placa} esteve aqui {quando}?",
+        "teve movimentação da placa {placa} {quando}?",
+        "conta quantas entradas o {placa} fez {quando}",
+    ],
+    "placa_ambas_listar": [
+        "passagens da placa {placa} {quando}",
+        "quando o veículo de placa {placa} passou {quando}?",
+        "puxa o histórico do veículo {placa} {quando}",
+        "registros de entrada e saída da placa {placa} {quando}",
+        "verifica as passagens do automóvel {placa} {quando}",
+        "quero ver as entradas do {placa} {quando}",
+        "por onde o carro {placa} passou {quando}?",
+        "histórico da placa {placa} {quando}",
+        "registros da placa {placa} {quando}, um por um",
+        "me lista cada passagem do {placa} {quando}",
+    ],
+    "placa_ambas_ultima": [
+        "quando a placa {placa} entrou pela última vez?",
+        "última passagem do veículo {placa}",
+        "qual foi o último registro da placa {placa}?",
+        "o carro {placa} passou quando por último?",
+        "qual a última vez que o {placa} passou?",
+        "o {placa} entrou por último quando?",
+        "ultimo registro do {placa}",
+        "a placa {placa} passou quando da última vez?",
+        "onde foi o registro mais novo do carro {placa}?",
+    ],
+    "placa_ambas_local": [
+        "quantas vezes a placa {placa} passou pela {local} {quando}?",
+        "o carro {placa} passou quantas vezes na {local} {quando}?",
+        "conta as passagens da placa {placa} pela {local} {quando}",
+        "o {placa} apareceu na {local} {quando}?",
+        "registros do veículo {placa} na {local} {quando}",
+    ],
+    "placa_ambas_duas": [
+        "{placa} e {placa2} apareceram por aqui {quando}?",
+        "conta as passagens de {placa} e de {placa2} {quando}",
+        "as placas {placa} e {placa2} entraram {quando}?",
+        "quantas vezes {placa} e {placa2} vieram {quando}?",
+    ],
+    "placa_ambas_presenca": [
+        "o caminhão {placa} ainda está aqui?",
+        "o {placa} já foi embora?",
+        "o carro {placa} continua no condomínio?",
+        "a van {placa} já saiu?",
+        "o veículo {placa} segue lá dentro?",
+    ],
+    "placa_ambas_dono": [
+        "de quem é a placa {placa} e ela passou {quando}?",
+        "me diz o dono do {placa} e se ele entrou {quando}",
+        "o {placa} é de quem? e veio {quando}?",
+        "titular do carro {placa} e as passagens dele {quando}",
+    ],
+    "placa_ambas_outro_site": [
+        "a placa {placa} passou no {site_nome} {quando}?",
+        "o carro {placa} esteve no {site_nome} {quando}?",
+        "quantas vezes o {placa} entrou lá no {site_nome} {quando}?",
+        "histórico do {placa} no {site_nome} {quando}",
+    ],
+    "placa_ambas_outro_site_local": [
+        "quantas vezes o {placa} passou pela {local} do {site_nome} {quando}?",
+        "o {placa} entrou pela {local} lá do {site_nome} {quando}?",
+        "registros do {placa} na {local} do {site_nome} {quando}",
+        "o carro {placa} apareceu na {local} do {site_nome} {quando}?",
+    ],
+    "hp_seg_cameras": [
+        "e nas câmeras, quais horários?",
+        "mostra só as leituras das câmeras, com horário",
+        "e quando as câmeras pegaram ele?",
+        "me passa os horários das leituras de câmera",
+    ],
+    "hp_seg_acesso": [
+        "e no controle de acesso, foi liberado?",
+        "e na cancela, liberaram ou negaram?",
+        "nas passagens da cancela, teve negativa?",
+        "e os acessos dele foram liberados?",
+    ],
+    "hp_seg_periodo": [
+        "e {quando}?",
+        "agora {quando}",
+        "e {quando}, como ficou?",
+        "faz o mesmo pra {quando}",
+    ],
+    "hp_seg_zero": [
+        "explica esse zero aí",
+        "então ele não veio?",
+        "não entendi o resultado vazio de um dos lados",
+        "isso quer dizer que o carro não passou?",
+    ],
+    "hp_seg_somar": [
+        "soma os dois pra mim",
+        "então no total foram quantas?",
+        "junta as duas fontes num número só",
+        "me dá o total somado",
+    ],
+    # Pares mínimos (placa_fonte_par): mesma placa e período, só a palavra da fonte muda.
+    "par_acesso_contar": [
+        "quantos acessos o {placa} teve {quando}?",
+        "quantas vezes a cancela liberou o {placa} {quando}?",
+        "conta os acessos do veículo {placa} {quando}",
+        "o {placa} teve quantas passagens na cancela {quando}?",
+    ],
+    "par_acesso_ultima": [
+        "qual o último acesso do {placa}?",
+        "último acesso na cancela do carro {placa}",
+        "quando foi o último acesso da placa {placa}?",
+        "o {placa} teve acesso pela última vez quando?",
+    ],
+    "par_acesso_listar": [
+        "passagens do {placa} na cancela {quando}",
+        "acessos da placa {placa} no portão {quando}",
+        "lista as passagens pela cancela do carro {placa} {quando}",
+        "me mostra os acessos do {placa} {quando}",
+    ],
+    "par_camera": [
+        "a câmera viu o {placa} {quando}?",
+        "o LPR pegou o {placa} {quando}?",
+        "leituras de câmera do {placa} {quando}",
+        "a placa {placa} foi lida pelas câmeras {quando}?",
+    ],
+    "par_radar": [
+        "quantas vezes o {placa} passou no radar {quando}?",
+        "o radar flagrou o {placa} quantas vezes {quando}?",
+        "conta as leituras de radar do {placa} {quando}",
+        "quantas medições de velocidade o {placa} teve {quando}?",
+    ],
+    "par_dono": [
+        "de quem é o {placa}?",
+        "quem é o dono do carro {placa}?",
+        "a placa {placa} é de qual morador?",
+        "o {placa} está cadastrado em nome de quem?",
+    ],
+    "par_liberado": [
+        "o carro {placa} foi liberado {quando}?",
+        "liberaram o {placa} na cancela {quando}?",
+        "o acesso do {placa} foi autorizado {quando}?",
+        "a cancela abriu pro {placa} {quando}?",
+    ],
+})
+# Frases que citam o controle de acesso ficam nos bancos antigos (passagens_placa, contar_placa,
+# ultima_placa, placa_local_contar, escl_*); as genéricas foram para os bancos placa_ambas_*.
+T["passagens_placa"] = [
+    "me mostra os acessos do veículo {placa} {quando}",
+    "histórico de acesso da placa {placa} {quando}",
+    "passagens da placa {placa} na cancela {quando}",
+    "Poderia listar os acessos do veículo de placa {placa} {quando}?",
+    "a {placa} teve movimento nas cancelas {quando}?",
+    "me traz os eventos de acesso da placa {placa} {quando}",
+    "lista os acessos liberados e negados do {placa} {quando}",
+]
+T["contar_placa"] = [
+    "quantos acessos o veículo {placa} teve {quando}?",
+    "quantas vezes a cancela liberou o {placa} {quando}?",
+    "Poderia contar os acessos da placa {placa} {quando}?",
+    "quantos acessos pela cancela o carro {placa} fez {quando}?",
+    "número de acessos no portão do veículo {placa} {quando}",
+]
+T["ultima_placa"] = [
+    "último acesso da placa {placa}",
+    "{placa}: quando foi o último acesso?",
+    "última vez que vimos o carro {placa} na cancela",
+    "Poderia verificar o último acesso do veículo {placa}?",
+    "qual foi o último acesso pela cancela do {placa}?",
+]
+T["placa_local_contar"] = [
+    "quantos acessos do {placa} na {local} {quando}?",
+    "quantas vezes a cancela da {local} liberou o {placa} {quando}?",
+    "o {placa} teve quantos acessos na {local} {quando}?",
+    "conta os acessos da placa {placa} pela catraca da {local} {quando}",
+]
+T["veiculo_e_ultima"] = [
+    "de quem é a placa {placa} e quando ela entrou por último?",
+    "a placa {placa} é cadastrada? e qual foi a última passagem?",
+    "me fala o dono do {placa} e o último acesso dele",
+    "quem é o titular do carro {placa} e quando passou pela última vez?",
+    "o {placa} é de quem e qual foi o último acesso na cancela?",
+]
+T["escl_placa_contar"] = [
+    "quantas vezes o carro passou na cancela {quando}?",
+    "a placa teve quantos acessos {quando}?",
+    "quantos acessos liberados o veículo teve {quando}?",
+    "conta os acessos da moto na portaria {quando}",
+]
+T["escl_placa_lista"] = [
+    "lista os acessos da placa {quando}",
+    "me mostra os acessos do carro na cancela {quando}",
+    "quais acessos a moto teve {quando}?",
+    "os acessos do veículo {quando}, liberados e negados",
+]
+T["escl_placa_ultima"] = [
+    "qual o último acesso do veículo?",
+    "quando foi o último acesso da moto?",
+    "o carro teve acesso liberado por último quando?",
+    "último acesso da placa na cancela",
+]
+T.update({
+    "escl_placa_ambas_contar": [
+        "o veículo entrou quantas vezes {quando}?",
+        "quantas entradas da moto {quando}?",
+        "me diz o número de passagens do carro {quando}",
+        "a placa passou {quando}?",
+    ],
+    "escl_placa_ambas_lista": [
+        "me mostra as passagens do carro {quando}",
+        "por onde o veículo passou {quando}?",
+        "a moto saiu {quando}?",
+        "registros do caminhão {quando}, um a um",
+    ],
+    "escl_placa_ambas_ultima": [
+        "o carro já entrou?",
+        "quando a placa passou por último?",
+        "a moto já saiu?",
+        "e o caminhão, chegou?",
+    ],
+})
+T["escl_duas_placas"] = [
+    "quantos acessos {placa} e {placa2} tiveram {quando}?",
+    "{placa} e {placa2}: quantos acessos {quando}?",
+    "conta os acessos na cancela de {placa} e de {placa2} {quando}",
+    "quantas vezes a cancela liberou {placa} e {placa2} {quando}?",
+]
+ESCL_ACAO_PLACA.update({
+    "escl_placa_ambas_contar": "eu conto os registros dela no controle de acesso e nas câmeras",
+    "escl_placa_ambas_lista": "eu busco os registros dela no controle de acesso e nas câmeras",
+    "escl_placa_ambas_ultima": "eu vejo o último registro dela no controle de acesso e nas câmeras",
+})
+
+HP_ORIGENS = ["INTELLIGENCE_LPR", "INTELLIGENCE_LPR", "HEIMDALL_LPR", "HEIMDALL_RADAR", "HIKVISION_LPR"]
+HP_AVISO_HIK = "Leituras dos leitores de placa ligados às controladoras não incluídas: sem permissão."
+HP_ERRO_31 = {"codigo": "PERIODO_MUITO_LONGO", "mensagem": "Leituras de câmera: consulte no máximo 31 dias."}
+
+
+def _hp_secao_erro(ferramenta: str, codigo: str) -> dict:
+    return {"erro": erro_codigo(ferramenta, codigo)["erro"]}
+
+
+def _hp_itens_acesso(ctx: Ctx, per: dict | None, n: int, placa: str, local: dict | None, desatualizado=False) -> list:
+    if per is None:
+        fim = ctx.agora - timedelta(minutes=ctx.rng.randrange(5, 60 * 24 * (6 if desatualizado else 1)))
+        if desatualizado:
+            fim -= timedelta(days=1)
+        ts = [fim.replace(microsecond=0)]
+    else:
+        ts = ctx.instantes(per, n)
+    out = []
+    for t in ts[:n]:
+        loc = local or ctx.local()
+        d = ctx.dispositivo(loc)
+        conc = ctx.chance(0.85)
+        mot = ("INTELLIGENCE_PLATE_ALLOWED" if ctx.chance(0.6) else "GRANTED") if conc else ctx.escolha(M.MOTIVOS_NEGADOS_VEICULO)
+        out.append({"evento_id": ctx.uuid(), "ocorrido_em": iso(t), "concedido": conc, "motivo_descricao": M.MOTIVOS.get(mot, "Acesso negado"),
+                    "sentido": {"ENTRADA": "ENTRADA", "SAIDA": "SAIDA"}.get(d["tipo"]), "local": {"id": loc["id"], "nome": loc["nome"]},
+                    "dispositivo": {"id": d["id"], "nome": d["nome"], "tipo": d["tipo"]}})
+    return out
+
+
+def _hp_itens_cameras(ctx: Ctx, per: dict, n: int, placa: str, local: dict | None, ultima=False, desatualizado=False) -> list:
+    if ultima:
+        fim = ctx.agora - timedelta(minutes=ctx.rng.randrange(5, 60 * 24 * (20 if desatualizado else 1)))
+        ts = [max(fim, datetime.fromisoformat(per["inicio"]) + timedelta(minutes=1)).replace(microsecond=0)]
+    else:
+        ts = ctx.instantes(per, n)
+    out = []
+    for t in ts[:n]:
+        origem = ctx.escolha(HP_ORIGENS)
+        loc = local or ctx.local()
+        if origem == "HIKVISION_LPR":
+            d = ctx.dispositivo(loc, nome=f"Leitor de placa {loc['nome']}")
+            out.append({"observado_em": iso(t), "origem": origem, "camera": None,
+                        "leitor": {"id": d["id"], "nome": d["nome"], "tipo": "ENTRADA"}, "local": {"id": loc["id"], "nome": loc["nome"]},
+                        "sentido": "ENTRADA", "velocidade_kmh": None})
+            continue
+        if origem == "HEIMDALL_RADAR":
+            cam = ctx.camera(ctx.escolha([c for c in M.CAMERAS[ctx.tipo_site] if c.startswith("Radar")] or ["Radar Entrada"]))
+        else:
+            cam = ctx.camera()
+        out.append({"observado_em": iso(t), "origem": origem, "camera": cam, "leitor": None,
+                    "local": {"id": loc["id"], "nome": loc["nome"]} if (local or ctx.chance(0.7)) else None,
+                    "sentido": ctx.escolha(["ENTRADA", "SAIDA", None]),
+                    "velocidade_kmh": ctx.rng.randrange(18, 95) if origem == "HEIMDALL_RADAR" else None})
+    return out
+
+
+def _hp_grupos(ctx: Ctx, itens_t: list[datetime], total: int, agrupar: str | None, local: dict | None) -> list:
+    """Grupos coerentes com o total (dia: datas dos instantes; local: 1-3 locais)."""
+    if not agrupar or total == 0:
+        return []
+    if agrupar == "dia":
+        cont = Counter(t.strftime("%Y-%m-%d") for t in itens_t)
+        return [{"chave": k, "rotulo": f"{k[8:10]}/{k[5:7]}", "total": v} for k, v in sorted(cont.items())]
+    locs = [local] if local else [ctx.local() for _ in range(ctx.rng.randrange(1, 4))]
+    locs = list({l["id"]: l for l in locs}.values())
+    partes = [1] * len(locs)
+    if total < len(locs):
+        locs, partes = locs[:total], [1] * total
+    for _ in range(total - sum(partes)):
+        partes[ctx.rng.randrange(len(partes))] += 1
+    g = [{"chave": str(l["id"]), "rotulo": l["nome"], "total": n} for l, n in zip(locs, partes)]
+    return sorted(g, key=lambda x: (-x["total"], x["rotulo"]))
+
+
+def res_historico_placa(ctx: Ctx, a: dict, *, n_acc: int, n_cam: int, erro_acc: str | None = None,
+                        erro_cam: str | dict | None = None, aviso_hik: bool = False, local: dict | None = None,
+                        desatualizado: bool = False, site=None) -> dict:
+    modo = a.get("modo", "contar")
+    placa = a["placa"].replace("-", "").upper()
+    agrupar = a.get("agrupar_por")
+    lim = a.get("limite", 5)
+    avisos = []
+    if modo == "ultima" and ("inicio" in a or "fim" in a):
+        avisos.append("O modo ultima não usa período.")
+    if aviso_hik:
+        avisos.append(HP_AVISO_HIK)
+    per_acc = None if modo == "ultima" else ctx.periodo_res(a)
+    if modo == "ultima":
+        per_cam = {"inicio": iso(ctx.agora - timedelta(days=31)), "fim": iso(ctx.agora), "fuso": ctx.fuso_nome, "padrao_aplicado": True}
+    else:
+        per_cam = dict(per_acc)
+    n_acc = min(n_acc, 1) if modo == "ultima" else n_acc
+    n_cam = min(n_cam, 1) if modo == "ultima" else n_cam
+    link = None
+    if erro_acc:
+        acesso = _hp_secao_erro("buscar_passagens", erro_acc)
+    else:
+        vis = 0 if modo == "contar" else min(n_acc, lim)
+        if modo == "contar" and agrupar == "dia" and n_acc:
+            ts = ctx.instantes(per_acc, n_acc)
+            while len(ts) < n_acc:
+                ts.append(ts[-1])
+            itens_a = []
+        else:
+            itens_a = _hp_itens_acesso(ctx, per_acc, max(vis, 1 if modo == "ultima" and n_acc else 0), placa, local, desatualizado)
+            ts = [datetime.fromisoformat(i["ocorrido_em"]) for i in itens_a]
+            if modo == "ultima":
+                itens_a = itens_a[:n_acc]
+        conc = sum(1 for i in itens_a if i["concedido"]) if modo != "contar" and n_acc <= lim else round(n_acc * ctx.rng.uniform(0.7, 1.0))
+        if modo == "ultima":
+            conc = sum(1 for i in itens_a if i["concedido"])
+        acesso = {"fonte": "Logs de acesso", "periodo": per_acc, "total": n_acc, "concedidos": conc, "negados": n_acc - conc,
+                  "truncado": modo == "listar" and n_acc > len(itens_a),
+                  "grupos": _hp_grupos(ctx, ts, n_acc, agrupar, local), "itens": itens_a if modo != "contar" else []}
+        if modo == "ultima":
+            acesso["desatualizado"] = bool(itens_a) and desatualizado
+    if erro_cam:
+        cameras = {"erro": erro_cam} if isinstance(erro_cam, dict) else _hp_secao_erro("observacoes_lpr", erro_cam)
+    else:
+        vis = 0 if modo == "contar" else min(n_cam, lim)
+        if modo == "contar":
+            ts = ctx.instantes(per_cam, n_cam) if n_cam else []
+            while len(ts) < n_cam:
+                ts.append(ts[-1])
+            itens_c = []
+        else:
+            itens_c = _hp_itens_cameras(ctx, per_cam, vis, placa, local, ultima=modo == "ultima", desatualizado=desatualizado)
+            ts = [datetime.fromisoformat(i["observado_em"]) for i in itens_c]
+        cameras = {"fonte": "Analytics LPR", "periodo": per_cam, "total": n_cam,
+                   "truncado": modo == "listar" and n_cam > len(itens_c),
+                   "grupos": _hp_grupos(ctx, ts, n_cam, agrupar, local), "itens": itens_c}
+        if modo == "ultima":
+            cameras["desatualizado"] = bool(itens_c) and desatualizado
+    ok_acc, ok_cam = "erro" not in acesso, "erro" not in cameras
+    if ok_acc and (acesso["total"] > 0 or not ok_cam or cameras["total"] == 0):
+        if modo == "ultima":
+            if acesso["itens"]:
+                ini = datetime.fromisoformat(acesso["itens"][0]["ocorrido_em"]).replace(second=0)
+                link = f"/porteiro/historico?from={_utc_z(iso(ini))}&to={_utc_z(iso(ctx.agora))}&placa={placa}&acessos=1"
+            else:
+                link = f"/porteiro/historico?placa={placa}&acessos=1"
+        else:
+            link = f"/porteiro/historico?from={_utc_z(per_acc['inicio'])}&to={_utc_z(per_acc['fim'])}&placa={placa}"
+            link += (f"&local={local['id']}" if local else "") + "&acessos=1"
+    elif ok_cam and cameras["total"] > 0:
+        origens = {i["origem"] for i in cameras["itens"]}
+        if origens == {"HIKVISION_LPR"} or local or (origens and "HIKVISION_LPR" in origens):
+            link = "/porteiro/video-monitoramento/eventos"
+        else:
+            link = f"/porteiro/video-monitoramento/eventos?from={_utc_z(per_cam['inicio'])}&to={_utc_z(per_cam['fim'])}&placa={placa}"
+    fontes = [x["fonte"] for x in (acesso, cameras) if "erro" not in x]
+    out = {"ferramenta": "historico_placa", "fonte": " e ".join(fontes) if fontes else "Logs de acesso",
+           "site": site or ctx.site, "placa": placa, "modo": modo, "link_tela": link if ctx.chance(0.92) else None}
+    if avisos:
+        out["avisos"] = avisos
+    out["acesso"] = acesso
+    out["cameras"] = cameras
+    return out
+
+
+def _hp_quando_txt(ctx: Ctx, iso_txt: str) -> str:
+    return ctx.quando(datetime.fromisoformat(iso_txt))
+
+
+def _hp_linha_acesso(ctx: Ctx, i: dict) -> str:
+    t = datetime.fromisoformat(i["ocorrido_em"])
+    quando = hm(t) if t.date() == ctx.hoje.date() else f"{dm(t)} {hm(t)}"
+    dec = "liberado" if i["concedido"] else f"negado: {i['motivo_descricao']}"
+    return f"  - {quando} — {i['local']['nome'] or i['dispositivo']['nome']} ({dec})"
+
+
+def _hp_linha_camera(ctx: Ctx, i: dict) -> str:
+    t = datetime.fromisoformat(i["observado_em"])
+    quando = hm(t) if t.date() == ctx.hoje.date() else f"{dm(t)} {hm(t)}"
+    nome = i["camera"]["nome"] if i["camera"] else i["leitor"]["nome"]
+    vel = f", {i['velocidade_kmh']} km/h" if i["velocidade_kmh"] is not None else ""
+    return f"  - {quando} — {nome}{vel}"
+
+
+def _hp_texto_secao(ctx: Ctx, res: dict, chave: str) -> str:
+    sec = res[chave]
+    rot = "Controle de acesso" if chave == "acesso" else "Câmeras"
+    if "erro" in sec:
+        return f"- {rot}: não consegui consultar ({sec['erro']['mensagem'].rstrip('.')})."
+    per = ctx.rotulo(sec["periodo"]) if sec["periodo"] else ""
+    fonte = f"Fonte: {sec['fonte']}" + (f", {per}" if per else "") + "."
+    if sec["total"] == 0:
+        if res["modo"] == "ultima" and chave == "acesso":
+            return f"- {rot}: nenhum registro conhecido desta placa. {fonte}"
+        return f"- {rot}: nenhum registro no período. {fonte}"
+    if res["modo"] == "ultima":
+        i = sec["itens"][0]
+        if chave == "acesso":
+            dec = "liberado" if i["concedido"] else f"negado ({i['motivo_descricao']})"
+            s = f"- {rot}: último registro {_hp_quando_txt(ctx, i['ocorrido_em'])} em {i['local']['nome']} ({dec})."
+        else:
+            nome = i["camera"]["nome"] if i["camera"] else i["leitor"]["nome"]
+            s = f"- {rot}: última leitura {_hp_quando_txt(ctx, i['observado_em'])} em {nome}."
+        if sec.get("desatualizado"):
+            s += " O registro é antigo para indicar onde o veículo está agora."
+        return f"{s} {fonte}"
+    if chave == "acesso":
+        n = plural(sec["total"], "passagem", "passagens")
+        s = f"- {rot}: {n} ({lib_neg(sec['concedidos'], sec['negados'])})."
+    else:
+        s = f"- {rot}: {plural(sec['total'], 'leitura', 'leituras')}."
+    if sec["grupos"]:
+        g = sec["grupos"]
+        if len(g) == 1 and res["acesso"] is sec and False:
+            pass
+        partes = "; ".join(f"{x['rotulo']}: {x['total']}" for x in g[:6])
+        s += f" Por {'dia' if g[0]['chave'][:4].isdigit() and '-' in g[0]['chave'] else 'local'}: {partes}."
+        if len(g) > 6:
+            s += f" (mais {len(g) - 6} grupos)"
+    if sec["itens"] and res["modo"] == "listar":
+        linhas = [(_hp_linha_acesso if chave == "acesso" else _hp_linha_camera)(ctx, i) for i in sec["itens"]]
+        s += "\n" + "\n".join(linhas)
+        if sec["truncado"]:
+            s += f"\n  Mostrando {len(sec['itens'])} de {sec['total']}."
+    return f"{s} {fonte}"
+
+
+def resposta_historico(ctx: Ctx, res: dict, placa: str | None = None, intro: str | None = None) -> str:
+    placa = placa or res["placa"]
+    cab = intro or ctx.escolha([f"Placa {placa}:", f"Registros da placa {placa}:", f"{placa}, nas duas fontes:"])
+    corpo = [_hp_texto_secao(ctx, res, "acesso"), _hp_texto_secao(ctx, res, "cameras")]
+    if ctx.chance(0.5):
+        corpo = corpo[::-1] if ctx.chance(0.2) else corpo
+    txt = cab + "\n" + "\n".join(corpo)
+    acc, cam = res["acesso"], res["cameras"]
+    tot = [s["total"] for s in (acc, cam) if "erro" not in s]
+    if len(tot) == 2 and all(tot) and ctx.chance(0.5):
+        txt += "\n" + ctx.escolha(["As duas fontes podem registrar a mesma passagem, por isso não somo os números.",
+                                   "Controle de acesso e câmeras são fontes separadas; o mesmo veículo pode aparecer nas duas."])
+    elif len(tot) == 2 and tot[0] == 0 and tot[1] > 0:
+        txt += "\n" + ctx.escolha(["Sem passagem no controle de acesso, mas as câmeras registraram o veículo.",
+                                   "O controle de acesso não registrou, mas houve leitura de câmera: não dá para dizer que o veículo não esteve aqui."])
+    elif tot and not any(tot):
+        txt += "\n" + ctx.escolha(["Sem registro não confirma que o veículo não passou.",
+                                   "A ausência de registro não garante que o veículo não esteve aqui."])
+    if any(a == HP_AVISO_HIK for a in res.get("avisos", [])):
+        txt += "\nAs leituras dos leitores de placa das controladoras não entraram (sem permissão)."
+    if res["modo"] == "ultima" and any(a.startswith("O modo ultima") for a in res.get("avisos", [])):
+        txt += "\nPara o último registro o período não se aplica."
+    return txt
+
+
+def _hp_resultado_sorteado(ctx: Ctx, a: dict, local=None, site=None, longo=False, forcar: str | None = None):
+    """Sorteia o desfecho das duas seções (design-placa §4.8: assimetrias e erros por seção)."""
+    r = ctx.rng.random()
+    kw: dict = {"local": local, "site": site}
+    if forcar == "cam_zero" or (forcar is None and r < 0.15):
+        kw.update(n_acc=ctx.rng.randrange(1, 9), n_cam=0)
+    elif forcar == "acc_zero" or (forcar is None and r < 0.32):
+        kw.update(n_acc=0, n_cam=ctx.rng.randrange(1, 6))
+    elif forcar is None and r < 0.45:
+        kw.update(n_acc=0, n_cam=0)
+    else:
+        n = ctx.rng.randrange(1, 12)
+        kw.update(n_acc=n, n_cam=max(0, n + ctx.rng.choice([0, 0, -1, 1, 2])))
+    if longo:
+        kw["erro_cam"] = HP_ERRO_31
+    elif ctx.chance(0.08):
+        kw["erro_cam"] = ctx.escolha(["SEM_PERMISSAO", "MODULO_DESABILITADO"])
+    elif ctx.chance(0.04):
+        kw["erro_acc"] = "SEM_PERMISSAO"
+        kw["aviso_hik"] = False
+    if "erro_cam" not in kw and "erro_acc" not in kw and ctx.chance(0.07):
+        kw["aviso_hik"] = True
+    if a.get("modo") == "ultima":
+        kw["desatualizado"] = ctx.chance(0.2)
+    return lambda args: res_historico_placa(ctx, args, **kw)
+
+
+def hp_chamar(ctx: Ctx, placa: str, p: Periodo | None, modo: str = "contar", **extra) -> dict:
+    a = {"placa": placa}
+    if modo != "contar" or ctx.chance(0.15):
+        a["modo"] = modo
+    if p is not None and modo != "ultima":
+        a.update(p.args())
+    for k in ("local_id", "agrupar_por", "site_id", "limite"):
+        if extra.get(k) is not None:
+            a[k] = extra[k]
+    gerar = extra.get("gerar") or _hp_resultado_sorteado(ctx, a, local=extra.get("local"), site=extra.get("site"),
+                                                          longo=extra.get("longo", False), forcar=extra.get("forcar"))
+    return ctx.um("historico_placa", a, gerar)
+
+
+def _hp_modo_limite(ctx: Ctx, modo: str) -> int | None:
+    if modo == "listar" and ctx.chance(0.5):
+        return ctx.escolha([5, 8, 10])
+    return None
+
+
+@cenario("simples", 2.2 * 0.75)
+def placa_ambas_contar(ctx: Ctx):
+    ctx.confusores |= {"contar_passagens", "observacoes_lpr", "contar_observacoes_lpr"}
+    variante = rodizio("hp.contar.var", ["simples", "simples", "local", "dia", "simples", "local_g", "duas", "simples", "longo", "presenca"])
+    placa = ctx.placa()
+    if variante == "duas":
+        p = ctx.periodo(permitidos=["hoje", "ontem", "esta_semana", "ultimas_horas", "nenhum"])
+        placa2 = ctx.placa()
+        ctx.user(ctx.fala("placa_ambas_duas", placa=ctx.placa_falada(placa), placa2=ctx.placa_falada(placa2), quando=p.frase)[0])
+        a1, a2 = {"placa": placa, **p.args()}, {"placa": placa2, **p.args()}
+        r1, r2 = ctx.chamar([("historico_placa", a1, _hp_resultado_sorteado(ctx, a1)), ("historico_placa", a2, _hp_resultado_sorteado(ctx, a2))])
+        ctx.marcadores.add("duas_placas")
+        return ctx.assistant(resposta_historico(ctx, r1, intro=f"Placa {placa}:") + "\n\n" + resposta_historico(ctx, r2, intro=f"Placa {placa2}:"))
+    if variante == "presenca":
+        ctx.user(ctx.fala("placa_ambas_presenca", placa=ctx.placa_falada(placa))[0])
+        res = hp_chamar(ctx, placa, None, "ultima")
+        txt = resposta_historico(ctx, res, intro=f"Último registro da placa {placa}:")
+        return ctx.assistant(txt + "\n" + ctx.escolha([
+            "Isso mostra o último registro, não garante que o veículo ainda esteja aqui.",
+            "É evidência do último registro, não da localização atual do veículo."]))
+    if variante == "longo":
+        dias = ctx.escolha([45, 60, 75, 90])
+        frase = ctx.escolha([f"nos últimos {dias} dias", f"nos últimos {dias // 30} meses" if dias % 30 == 0 else f"nos últimos {dias} dias"])
+        p = Periodo("ultimos_dias", frase, ctx.agora - timedelta(days=dias), ctx.agora)
+        ctx.periodos.append("ultimos_dias")
+        ctx.user(ctx.fala("placa_ambas_contar", placa=ctx.placa_falada(placa), quando=p.frase)[0])
+        res = hp_chamar(ctx, placa, p, "contar", longo=True)
+        return ctx.assistant(resposta_historico(ctx, res) + "\nPara as câmeras, posso consultar até 31 dias de cada vez, se quiser.")
+    if variante in ("local", "local_g"):
+        p = ctx.periodo(evitar=["mes_passado"])
+        loc = ctx.local()
+        texto, r = ctx.fala("placa_ambas_local", placa=ctx.placa_falada(placa), local=local_falado(ctx, loc), quando=p.frase)
+        ctx.user(texto)
+        resolver_local(ctx, loc, r["local"])
+        res = hp_chamar(ctx, placa, p, "contar", local_id=loc["id"], local=loc,
+                        agrupar_por="dia" if variante == "local_g" and ctx.chance(0.5) else None)
+        return ctx.assistant(resposta_historico(ctx, res, intro=f"Placa {placa} em {loc['nome']}:"))
+    if variante == "dia":
+        p = ctx.periodo(permitidos=["esta_semana", "semana_passada", "ultimos_dias", "este_mes"])
+        chave = "oca_dias_placa" if ctx.chance(0.7) else "oca_locais_placa"
+        ctx.user(ctx.fala(chave, placa=ctx.placa_falada(placa), quando=p.frase)[0])
+        res = hp_chamar(ctx, placa, p, "contar", agrupar_por="dia" if chave == "oca_dias_placa" else "local")
+        return ctx.assistant(resposta_historico(ctx, res))
+    p = ctx.periodo()
+    ctx.user(ctx.fala("placa_ambas_contar", placa=ctx.placa_falada(placa), quando=p.frase)[0])
+    res = hp_chamar(ctx, placa, p, "contar")
+    ctx.assistant(resposta_historico(ctx, res))
+
+
+def placa_ambas_agrupado(ctx: Ctx, grupo: str, p: Periodo, placa: str) -> None:
+    """oca_contar_agrupado com placa e agrupamento dia/local: genérico, vai para historico_placa."""
+    ctx.user(ctx.fala(f"oca_{'dias' if grupo == 'dia' else 'locais'}_placa", placa=ctx.placa_falada(placa), quando=p.frase)[0])
+    res = hp_chamar(ctx, placa, p, "contar", agrupar_por=grupo)
+    ctx.assistant(resposta_historico(ctx, res))
+
+
+@cenario("simples", 1.4 * 0.75)
+def placa_ambas_listar(ctx: Ctx):
+    ctx.confusores |= {"buscar_passagens", "observacoes_lpr"}
+    p = ctx.periodo(evitar=["mes_passado", "este_mes", "entre"])
+    placa = ctx.placa()
+    ctx.user(ctx.fala("placa_ambas_listar", placa=ctx.placa_falada(placa), quando=p.frase)[0])
+    res = hp_chamar(ctx, placa, p, "listar", limite=_hp_modo_limite(ctx, "listar"))
+    ctx.assistant(resposta_historico(ctx, res))
+
+
+@cenario("simples", 1.2 * 0.75)
+def placa_ambas_ultima(ctx: Ctx):
+    ctx.confusores |= {"ultima_passagem", "observacoes_lpr"}
+    placa = ctx.placa()
+    texto, _ = ctx.fala("placa_ambas_ultima", placa=ctx.placa_falada(placa))
+    p = None
+    if ctx.chance(0.12):
+        p = ctx.periodo(permitidos=["hoje", "esta_semana"])
+        texto = texto.rstrip("?") + f" {p.frase}?"
+    ctx.user(texto)
+    a = {"placa": placa, "modo": "ultima", **(p.args() if p else {})}
+    res = ctx.um("historico_placa", a, _hp_resultado_sorteado(ctx, a))
+    ctx.assistant(resposta_historico(ctx, res, intro=f"Último registro da placa {placa}:"))
+
+
+@cenario("cadeia", 0.5 * 0.75)
+def placa_ambas_outro_site(ctx: Ctx):
+    site2 = _outro_site(ctx)
+    placa = ctx.placa()
+    p = ctx.periodo(evitar=["mes_passado"])
+    com_local = ctx.chance(0.35)
+    if com_local:
+        loc = ctx.local()
+        texto, r = ctx.fala("placa_ambas_outro_site_local", placa=ctx.placa_falada(placa), local=local_falado(ctx, loc),
+                            site_nome=site2["nome"], quando=p.frase)
+    else:
+        texto, r = ctx.fala("placa_ambas_outro_site", placa=ctx.placa_falada(placa), site_nome=site2["nome"], quando=p.frase)
+    ctx.user(texto)
+    sem = ctx.chance(0.06)
+    if not _resolver_site(ctx, r["site_nome"], site2, sem):
+        return ctx.assistant(f"Não encontrei o site “{r['site_nome']}” entre os que você pode consultar.\nFonte: Cadastro.")
+    extra = {"site_id": site2["id"], "site": {"id": site2["id"], "nome": site2["nome"]}}
+    if com_local:
+        ctx.um("resolver_entidade", {"tipo": "local", "termo": r["local"], "site_id": site2["id"]},
+               lambda a: res_resolver(ctx, a["termo"], "local", [item_simples(ctx, "local", loc, None, site_id=site2["id"])], site=extra["site"]))
+        extra.update(local_id=loc["id"], local=loc)
+    res = hp_chamar(ctx, placa, p, "contar", **extra)
+    ctx.assistant(resposta_historico(ctx, res, intro=f"Placa {placa} no {site2['nome']}:"))
+
+
+@cenario("multi_turno", 1.3 * 0.75)
+def placa_ambas_seguimento(ctx: Ctx):
+    ctx.marcadores.add("multi_turno")
+    placa = ctx.placa()
+    p = ctx.periodo(permitidos=["hoje", "ontem", "esta_semana", "ultimas_horas"])
+    ctx.user(ctx.fala("placa_ambas_contar", placa=ctx.placa_falada(placa), quando=p.frase)[0])
+    seg = rodizio("hp.seg", ["cameras", "acesso", "periodo", "zero", "somar"])
+    forcar = "acc_zero" if seg in ("zero", "cameras") else None
+    a = {"placa": placa, **p.args()}
+    kw_r = {"n_acc": 0 if forcar else ctx.rng.randrange(1, 6), "n_cam": ctx.rng.randrange(1, 5)}
+    res = ctx.um("historico_placa", a, lambda x: res_historico_placa(ctx, x, **kw_r))
+    ctx.assistant(resposta_historico(ctx, res))
+    if seg == "cameras":
+        ctx.user(ctx.fala("hp_seg_cameras")[0])
+        n = res["cameras"]["total"]
+
+        def g(a2):
+            per = ctx.periodo_res(a2)
+            return res_lpr(ctx, a2, [obs_lpr(ctx, t, placa, ctx.camera()) for t in ctx.instantes(per, n)])
+        r2 = ctx.um("observacoes_lpr", {**p.args(), "placa": placa}, g)
+        linhas = "\n".join(linha_lpr(ctx, o, com_placa=False) for o in r2["itens"][:6])
+        return ctx.assistant(f"Leituras de câmera da placa {placa}:\n{linhas}\n{ctx.fonte(r2)}")
+    if seg == "acesso":
+        ctx.user(ctx.fala("hp_seg_acesso")[0])
+        n = res["acesso"]["total"]
+
+        def g(a2):
+            per = ctx.periodo_res(a2)
+            v = {"id": ctx.novo_id(), "descricao": None, "placa": placa, "tag_mascarada": None, "unidade": None, "titular": None}
+            return res_passagens(ctx, a2, [passagem(ctx, t, concedido=ctx.chance(0.8), veiculo=v) for t in ctx.instantes(per, n)])
+        r2 = ctx.um("buscar_passagens", {**p.args(), "placa": placa}, g)
+        if r2["total"] == 0:
+            return ctx.assistant(f"{frase_vazio(ctx, f'acesso da placa {placa}')}\n{ctx.fonte(r2)}")
+        rr = r2["resumo"]
+        return ctx.assistant(f"No controle de acesso: {lib_neg(rr['concedidos'], rr['negados'])}.\n{lista_passagens(ctx, r2, mostrar_quem=False)}\n{ctx.fonte(r2)}")
+    if seg == "periodo":
+        p2 = ctx.periodo(permitidos=["hoje", "ontem", "anteontem", "semana_passada"], evitar=[p.tipo])
+        ctx.user(ctx.fala("hp_seg_periodo", quando=p2.frase)[0])
+        r2 = hp_chamar(ctx, placa, p2, "contar")
+        return ctx.assistant(resposta_historico(ctx, r2))
+    if seg == "zero":
+        ctx.user(ctx.fala("hp_seg_zero")[0])
+        per = ctx.rotulo(res["acesso"]["periodo"])
+        return ctx.assistant(
+            f"O zero é só do controle de acesso: nenhuma passagem da placa {placa} em cancelas, portões ou TAG {per}. "
+            f"As câmeras registraram {plural(res['cameras']['total'], 'leitura', 'leituras')} no mesmo período, então não dá para dizer que o veículo não esteve aqui; "
+            "ele pode ter entrado sem passar por um equipamento de controle de acesso, ou a passagem não ter sido registrada.")
+    ctx.user(ctx.fala("hp_seg_somar")[0])
+    acc, cam = res["acesso"]["total"], res["cameras"]["total"]
+    ctx.assistant(ctx.escolha([
+        f"Não dá para somar: o controle de acesso ({plural(acc, 'passagem', 'passagens')}) e as câmeras ({plural(cam, 'leitura', 'leituras')}) "
+        "são fontes separadas e o mesmo veículo pode aparecer nas duas na mesma passagem.",
+        f"Prefiro não somar, porque uma passagem na cancela costuma também ser lida pela câmera. Ficam assim: controle de acesso {acc}, câmeras {cam}.",
+    ]))
+
+
+_PARES_PLACA = ["contar", "ultima", "listar", "camera", "radar", "dono", "liberado", "historico"]
+
+
+def _par_lado_outro(ctx: Ctx, par: str, placa: str, p: Periodo) -> None:
+    """Pergunta que cita a fonte (ou o cadastro): ferramenta da fonte."""
+    if par == "contar":
+        ctx.user(ctx.fala("par_acesso_contar", placa=ctx.placa_falada(placa), quando=p.frase)[0])
+        total = 0 if ctx.chance(0.15) else ctx.rng.randrange(1, 20)
+        res = ctx.um("contar_passagens", {**p.args(), "placa": placa}, lambda a: res_contar(ctx, a, total))
+        if res["total"] == 0:
+            return ctx.assistant(f"Nenhum acesso da placa {placa} no controle de acesso no período.\n{ctx.fonte(res)}")
+        r = res["resumo"]
+        return ctx.assistant(f"No controle de acesso, a placa {placa} teve {plural(res['total'], 'acesso', 'acessos')} ({lib_neg(r['concedidos'], r['negados'], ' e ')}).\n{ctx.fonte(res)}")
+    if par == "ultima":
+        ctx.user(ctx.fala("par_acesso_ultima", placa=ctx.placa_falada(placa))[0])
+        vazio = ctx.chance(0.15)
+
+        def g(a):
+            if vazio:
+                return res_ultima(ctx, "Logs de acesso", [])
+            t = ctx.agora - timedelta(minutes=ctx.rng.randrange(5, 60 * 24 * 4))
+            return res_ultima(ctx, "Logs de acesso", [item_ultima(ctx, veiculo=ctx.veiculo(placa=placa), placa=placa, t=t, concedido=ctx.chance(0.85))])
+        res = ctx.um("ultima_passagem", {"placa": placa}, g)
+        return ctx.assistant(texto_ultima(ctx, res, f"a placa {placa}"))
+    if par in ("listar", "historico", "liberado"):
+        chave = {"listar": "par_acesso_listar", "historico": "passagens_placa", "liberado": "par_liberado"}[par]
+        ctx.user(ctx.fala(chave, placa=ctx.placa_falada(placa), quando=p.frase)[0])
+        a = {**p.args(), "placa": placa}
+        if par == "liberado":
+            a["concedido"] = True
+        n = 0 if ctx.chance(0.2) else ctx.rng.randrange(1, 5)
+
+        def g(a2):
+            per = ctx.periodo_res(a2)
+            v = ctx.veiculo(placa=placa)
+            return res_passagens(ctx, a2, [passagem(ctx, t, concedido=True if par == "liberado" else ctx.chance(0.8), veiculo=v) for t in ctx.instantes(per, n)])
+        res = ctx.um("buscar_passagens", a, g)
+        if res["total"] == 0:
+            oque = f"acesso liberado da placa {placa}" if par == "liberado" else f"acessos da placa {placa}"
+            return ctx.assistant(f"{frase_vazio(ctx, oque)}\n{ctx.fonte(res)}")
+        rr = res["resumo"]
+        return ctx.assistant(f"No controle de acesso, a placa {placa} teve {plural(res['total'], 'registro', 'registros')} ({lib_neg(rr['concedidos'], rr['negados'])}):\n"
+                             f"{lista_passagens(ctx, res, mostrar_quem=False)}\n{ctx.fonte(res)}")
+    if par == "camera":
+        ctx.user(ctx.fala("par_camera", placa=ctx.placa_falada(placa), quando=p.frase)[0])
+        n = 0 if ctx.chance(0.2) else ctx.rng.randrange(1, 5)
+
+        def g(a):
+            per = ctx.periodo_res(a)
+            return res_lpr(ctx, a, [obs_lpr(ctx, t, placa, ctx.camera()) for t in ctx.instantes(per, n)])
+        res = ctx.um("observacoes_lpr", {**p.args(), "placa": placa}, g)
+        if res["total"] == 0:
+            return ctx.assistant(f"Nenhuma leitura de câmera da placa {placa} no período.\n{ctx.fonte(res)}")
+        linhas = "\n".join(linha_lpr(ctx, o, com_placa=False) for o in res["itens"][:5])
+        return ctx.assistant(f"As câmeras leram a placa {placa} {vezes(res['total'])}:\n{linhas}\n{ctx.fonte(res)}")
+    if par == "radar":
+        ctx.user(ctx.fala("par_radar", placa=ctx.placa_falada(placa), quando=p.frase)[0])
+        total = 0 if ctx.chance(0.2) else ctx.rng.randrange(1, 12)
+        res = ctx.um("contar_observacoes_lpr", {**p.args(), "placa": placa, "origem": "HEIMDALL_RADAR"},
+                     lambda a: res_contar_lpr(ctx, a, None, total, True))
+        if res["total"] == 0:
+            return ctx.assistant(f"Nenhuma leitura de radar da placa {placa} no período.\n{_lprc_rodape(ctx, res)}")
+        return ctx.assistant(f"O radar registrou a placa {placa} {vezes(res['total'])} no período.\n{_lprc_rodape(ctx, res)}")
+    ctx.user(ctx.fala("par_dono", placa=ctx.placa_falada(placa))[0])
+    res = ctx.um("veiculo_por_placa", {"placa": placa}, lambda a: res_veiculo(ctx, a, ctx.escolha(["ACTIVE", "ACTIVE", None]), False))
+    ctx.assistant(texto_veiculo(ctx, res))
+
+
+@cenario("simples", 1.0)
+def placa_fonte_par(ctx: Ctx):
+    """Par mínimo (design-placa §4.1 revisado): a palavra da fonte, não a placa, decide a ferramenta."""
+    par = rodizio("hp.par", _PARES_PLACA)
+    placa = ctx.placa()
+    p = ctx.periodo(permitidos=["hoje", "ontem", "esta_semana", "ultimas_horas"])
+    ctx.confusores |= {"historico_placa", "contar_passagens", "buscar_passagens", "ultima_passagem", "observacoes_lpr",
+                       "contar_observacoes_lpr", "veiculo_por_placa"}
+    primeiro_generico = ctx.chance(0.5)
+
+    def generico():
+        if par == "ultima" or par == "dono":
+            ctx.user(ctx.fala("placa_ambas_ultima", placa=ctx.placa_falada(placa))[0])
+            r = hp_chamar(ctx, placa, None, "ultima")
+            return ctx.assistant(resposta_historico(ctx, r, intro=f"Último registro da placa {placa}:"))
+        chave = "placa_ambas_listar" if par in ("listar", "historico") else "placa_ambas_contar"
+        ctx.user(ctx.fala(chave, placa=ctx.placa_falada(placa), quando=p.frase)[0])
+        r = hp_chamar(ctx, placa, p, "listar" if chave == "placa_ambas_listar" else "contar",
+                      limite=_hp_modo_limite(ctx, "listar") if chave == "placa_ambas_listar" else None)
+        ctx.assistant(resposta_historico(ctx, r))
+
+    if primeiro_generico:
+        generico()
+    else:
+        _par_lado_outro(ctx, par, placa, p)
+    if ctx.chance(0.22):
+        ctx.marcadores.add("multi_turno")
+        if primeiro_generico:
+            _par_lado_outro(ctx, par, placa, p)
+        else:
+            generico()
+
+
+def veiculo_e_historico(ctx: Ctx) -> None:
+    """'De quem é a placa X e ela passou hoje?' → veiculo_por_placa + historico_placa em paralelo."""
+    placa = ctx.placa()
+    p = ctx.periodo(permitidos=["hoje", "ontem", "esta_semana"])
+    ctx.user(ctx.fala("placa_ambas_dono", placa=ctx.placa_falada(placa), quando=p.frase)[0])
+    a = {"placa": placa, **p.args()}
+    vr, hr = ctx.chamar([("veiculo_por_placa", {"placa": placa}, lambda x: res_veiculo(ctx, x, "FOUND", False)),
+                         ("historico_placa", a, _hp_resultado_sorteado(ctx, a))])
+    ctx.assistant(f"{texto_veiculo(ctx, vr)}\n\n{resposta_historico(ctx, hr)}")
 
 
 # =============================================================================
