@@ -1,0 +1,407 @@
+{
+ "versao_formato": 1,
+ "desktop": [
+  {
+   "grupo": "Operação",
+   "itens": [
+    {
+     "rota": "/porteiro/meu-turno",
+     "rotulo": "Visão do turno",
+     "exato": true
+    },
+    {
+     "rota": "/porteiro/dashboard",
+     "rotulo": "Dashboard",
+     "exato": true
+    },
+    {
+     "rota": "/porteiro/caixa",
+     "rotulo": "Caixa de entrada",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/livro-de-turnos",
+     "rotulo": "Livro de turnos",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/alarmes",
+     "rotulo": "Central de alarmes",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/incidentes",
+     "rotulo": "Incidentes",
+     "exato": false
+    }
+   ]
+  },
+  {
+   "grupo": "Monitorar",
+   "itens": [
+    {
+     "rota": "/porteiro/video-monitoramento",
+     "rotulo": "Câmeras ao vivo",
+     "exato": true
+    },
+    {
+     "rota": "/porteiro/video-monitoramento/eventos",
+     "rotulo": "Eventos de câmera",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/analytics",
+     "rotulo": "Leitura de placas",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/rastreamento",
+     "rotulo": "Mapa ao vivo",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/rtls",
+     "rotulo": "Dispositivos RTLS",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/planta",
+     "rotulo": "Planta baixa",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/historico",
+     "rotulo": "Logs de acesso",
+     "exato": false
+    }
+   ]
+  },
+  {
+   "grupo": "Atender",
+   "itens": [
+    {
+     "rota": "/porteiro/pessoas",
+     "rotulo": "Pessoas",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/visitantes",
+     "rotulo": "Aprovar visitantes",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/airbnb",
+     "rotulo": "Hospedagens Airbnb",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/terminal-visitantes",
+     "rotulo": "Terminal de visitantes",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/entregas",
+     "rotulo": "Entregas",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/interfonia",
+     "rotulo": "Interfonia",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/chat",
+     "rotulo": "Chat operacional",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/hospital/recepcao",
+     "rotulo": "Recepção hospitalar",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/hospital/visitas",
+     "rotulo": "Visitas físicas hospitalares",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/estacionamento",
+     "rotulo": "Estacionamento",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/veiculos",
+     "rotulo": "Veículos",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/areas-comuns",
+     "rotulo": "Áreas comuns",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/eventos",
+     "rotulo": "Eventos",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/comunicados",
+     "rotulo": "Comunicados",
+     "exato": false
+    }
+   ]
+  },
+  {
+   "grupo": "Controle de acesso",
+   "itens": [
+    {
+     "rota": "/porteiro/guarita",
+     "rotulo": "Guarita",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/bravas",
+     "rotulo": "Bravas",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/grupos",
+     "rotulo": "Grupos de acesso",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/horarios",
+     "rotulo": "Horários",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/dispositivos",
+     "rotulo": "Dispositivos",
+     "exato": false
+    }
+   ]
+  },
+  {
+   "grupo": "Administrar",
+   "itens": [
+    {
+     "rota": "/porteiro/turnos/indicadores",
+     "rotulo": "Indicadores de turno",
+     "exato": false
+    },
+    {
+     "rota": "/porteiro/turnos/equipe",
+     "rotulo": "Equipe de plantão",
+     "exato": false
+    },
+    {
+     "rota": "/admin/guarita",
+     "rotulo": "Administração da guarita",
+     "exato": false
+    }
+   ]
+  }
+ ],
+ "celular": {
+  "barra": [
+   {
+    "rota": "/porteiro/dashboard",
+    "rotulo": "Painel",
+    "exato": true
+   },
+   {
+    "rota": "/porteiro/pessoas/novo",
+    "rotulo": "Cadastrar",
+    "exato": false
+   },
+   {
+    "rota": "/porteiro/alarmes",
+    "rotulo": "Alarmes",
+    "exato": false
+   },
+   {
+    "rota": "/porteiro/incidentes",
+    "rotulo": "Incidentes",
+    "exato": false
+   },
+   {
+    "rota": "/porteiro/video-monitoramento",
+    "rotulo": "Câmeras",
+    "exato": false
+   }
+  ],
+  "mais": [
+   {
+    "grupo": "Cadastros e atendimento",
+    "itens": [
+     {
+      "rota": "/porteiro/pessoas",
+      "rotulo": "Pessoas",
+      "exato": false
+     },
+     {
+      "rota": "/porteiro/estacionamento",
+      "rotulo": "Estacionamento",
+      "exato": false
+     },
+     {
+      "rota": "/porteiro/veiculos",
+      "rotulo": "Veículos",
+      "exato": false
+     },
+     {
+      "rota": "/porteiro/visitantes",
+      "rotulo": "Visitantes",
+      "exato": false
+     },
+     {
+      "rota": "/porteiro/entregas",
+      "rotulo": "Entregas",
+      "exato": false
+     },
+     {
+      "rota": "/porteiro/interfonia",
+      "rotulo": "Interfonia",
+      "exato": false
+     },
+     {
+      "rota": "/porteiro/chat",
+      "rotulo": "Chat operacional",
+      "exato": false
+     },
+     {
+      "rota": "/porteiro/hospital/recepcao",
+      "rotulo": "Recepção hospitalar",
+      "exato": false
+     },
+     {
+      "rota": "/porteiro/hospital/visitas",
+      "rotulo": "Visitas físicas hospitalares",
+      "exato": false
+     },
+     {
+      "rota": "/porteiro/areas-comuns",
+      "rotulo": "Áreas comuns",
+      "exato": false
+     }
+    ]
+   },
+   {
+    "grupo": "Monitoramento",
+    "itens": [
+     {
+      "rota": "/porteiro/meu-turno",
+      "rotulo": "Meu turno",
+      "exato": false
+     },
+     {
+      "rota": "/porteiro/caixa",
+      "rotulo": "Caixa de entrada",
+      "exato": false
+     },
+     {
+      "rota": "/porteiro/livro-de-turnos",
+      "rotulo": "Livro de turnos",
+      "exato": false
+     },
+     {
+      "rota": "/porteiro/video-monitoramento/eventos",
+      "rotulo": "Eventos CFTV",
+      "exato": false
+     },
+     {
+      "rota": "/porteiro/analytics",
+      "rotulo": "Leitura de placas",
+      "exato": false
+     },
+     {
+      "rota": "/porteiro/rastreamento",
+      "rotulo": "Mapa ao vivo",
+      "exato": false
+     },
+     {
+      "rota": "/porteiro/rtls",
+      "rotulo": "Dispositivos RTLS",
+      "exato": false
+     },
+     {
+      "rota": "/porteiro/planta",
+      "rotulo": "Planta baixa",
+      "exato": false
+     },
+     {
+      "rota": "/porteiro/historico",
+      "rotulo": "Logs de acesso",
+      "exato": false
+     }
+    ]
+   },
+   {
+    "grupo": "Operação do site",
+    "itens": [
+     {
+      "rota": "/porteiro/grupos",
+      "rotulo": "Grupos de acesso",
+      "exato": false
+     },
+     {
+      "rota": "/porteiro/horarios",
+      "rotulo": "Horários",
+      "exato": false
+     },
+     {
+      "rota": "/porteiro/eventos",
+      "rotulo": "Eventos",
+      "exato": false
+     },
+     {
+      "rota": "/porteiro/dispositivos",
+      "rotulo": "Dispositivos",
+      "exato": false
+     },
+     {
+      "rota": "/porteiro/comunicados",
+      "rotulo": "Comunicados",
+      "exato": false
+     },
+     {
+      "rota": "/porteiro/guarita",
+      "rotulo": "Guarita",
+      "exato": false
+     },
+     {
+      "rota": "/porteiro/bravas",
+      "rotulo": "Bravas",
+      "exato": false
+     },
+     {
+      "rota": "/porteiro/configuracoes",
+      "rotulo": "Configurações",
+      "exato": false
+     }
+    ]
+   },
+   {
+    "grupo": "Gestão",
+    "itens": [
+     {
+      "rota": "/porteiro/turnos/indicadores",
+      "rotulo": "Indicadores de turno",
+      "exato": false
+     },
+     {
+      "rota": "/porteiro/turnos/equipe",
+      "rotulo": "Equipe de plantão",
+      "exato": false
+     },
+     {
+      "rota": "/admin/guarita",
+      "rotulo": "Administração da guarita",
+      "exato": false
+     }
+    ]
+   }
+  ]
+ },
+ "pwa_ref": "060f767fa8c243cb4ad85331175d24969243d17e"
+}

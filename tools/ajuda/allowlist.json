@@ -1,0 +1,51 @@
+{
+ "_leia": "Seções da Wiki (AccessOS-infra/wikia) que a ajuda do assistente pode mostrar a operadores. Lista fechada: página ou âncora fora daqui nunca entra no corpus. \"\" é o texto antes do primeiro H2 (documento do H1). filtro_linhas tira linhas cruas antes da limpeza; filtro_frases tira trechos do texto limpo; os dois rodam antes da varredura de negação. Revisão: equipe do assistente (docs/rodada4/design-ajuda.md §5.2).",
+ "paginas": {
+  "/cameras/analiticos": {
+   "incluir": ["tipos-de-alarme"]
+  },
+  "/cameras/ao-vivo": {
+   "incluir": ["ver-ao-vivo-pwa-do-operador", "o-que-cada-estado-significa", "gravacoes-playback", "eventos-de-camera-e-placas"]
+  },
+  "/cliente/areas-comuns": {
+   "incluir": ["na-pwa"]
+  },
+  "/cliente/veiculos": {
+   "incluir": ["cadastrar-um-veiculo-pwa"]
+  },
+  "/comecar/aplicacoes": {
+   "incluir": [""]
+  },
+  "/monitoramento/alarmes": {
+   "incluir": ["", "central-de-alarmes"]
+  },
+  "/monitoramento/turnos": {
+   "incluir": ["na-pwa"]
+  },
+  "/operacao/modo-local": {
+   "incluir": ["", "acessar-a-pwa-local", "como-a-troca-acontece", "por-quanto-tempo-a-controladora-opera-sozinha", "limitacoes"],
+   "filtro_linhas": ["LOCAL_BROWSER_SESSION_PASSWORD", "config\\.env", "localhost:4041"],
+   "blocos_codigo_permitidos": ["^https://IP-DA-CONTROLADORA:4042/?$"]
+  },
+  "/operacao/pwa": {
+   "incluir": ["", "menu", "consultas-rapidas"]
+  },
+  "/operacao/pwa-cadastros": {
+   "incluir": ["", "cadastrar-uma-pessoa", "liberar-um-visitante", "terminal-de-visitantes", "registrar-uma-entrega", "registrar-um-veiculo"]
+  },
+  "/operacao/pwa-ocorrencias": {
+   "incluir": ["", "abrir-um-incidente", "publicar-um-comunicado", "livro-de-turnos"]
+  },
+  "/operacao/suite": {
+   "incluir": ["primeiro-acesso-do-morador"]
+  },
+  "/referencia/faq": {
+   "incluir": ["operacao"],
+   "filtro_frases": ["Em http://IP:4041 o login é bloqueado de propósito\\.\\s*"]
+  },
+  "/referencia/glossario": {
+   "incluir": [""],
+   "glossario": true
+  }
+ }
+}

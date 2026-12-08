@@ -1,0 +1,651 @@
+{
+ "excluidas_tela_atual": [
+  "/login",
+  "/porteiro/terminal-visitantes",
+  "/videowall"
+ ],
+ "telas": [
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Gestão",
+   "grupo_padrao": "Administrar",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/admin/guarita",
+   "rotulo": "Administração da guarita",
+   "rotulo_celular": "Administração da guarita",
+   "secoes": [],
+   "sinonimos": "administracao guarita configurar"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": null,
+   "grupo_padrao": "Atender",
+   "grupo_tipo_celular": null,
+   "no_menu": [
+    "desktop"
+   ],
+   "rota": "/porteiro/airbnb",
+   "rotulo": "Hospedagens Airbnb",
+   "rotulo_celular": null,
+   "secoes": [],
+   "sinonimos": "hospede hospedagem reserva airbnb"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Barra inferior",
+   "grupo_padrao": "Operação",
+   "grupo_tipo_celular": "barra",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/alarmes",
+   "rotulo": "Central de alarmes",
+   "rotulo_celular": "Alarmes",
+   "secoes": [
+    "/monitoramento/alarmes#central-de-alarmes",
+    "/operacao/pwa-ocorrencias#livro-de-turnos"
+   ],
+   "sinonimos": "alarme reconhecer tratar fila panico"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Monitoramento",
+   "grupo_padrao": "Monitorar",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/analytics",
+   "rotulo": "Leitura de placas",
+   "rotulo_celular": "Leitura de placas",
+   "secoes": [
+    "/cameras/ao-vivo#eventos-de-camera-e-placas"
+   ],
+   "sinonimos": "lpr placa placas leituras leitura radar velocidade"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Cadastros e atendimento",
+   "grupo_padrao": "Atender",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/areas-comuns",
+   "rotulo": "Áreas comuns",
+   "rotulo_celular": "Áreas comuns",
+   "secoes": [
+    "/cliente/areas-comuns#na-pwa"
+   ],
+   "sinonimos": "reserva reservas salao churrasqueira"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Operação do site",
+   "grupo_padrao": "Controle de acesso",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/bravas",
+   "rotulo": "Bravas",
+   "rotulo_celular": "Bravas",
+   "secoes": [],
+   "sinonimos": "bravas"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Monitoramento",
+   "grupo_padrao": "Operação",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/caixa",
+   "rotulo": "Caixa de entrada",
+   "rotulo_celular": "Caixa de entrada",
+   "secoes": [],
+   "sinonimos": "fila pendencias inbox"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Cadastros e atendimento",
+   "grupo_padrao": "Atender",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/chat",
+   "rotulo": "Chat operacional",
+   "rotulo_celular": "Chat operacional",
+   "secoes": [],
+   "sinonimos": "mensagem mensagens conversa"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Operação do site",
+   "grupo_padrao": "Atender",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/comunicados",
+   "rotulo": "Comunicados",
+   "rotulo_celular": "Comunicados",
+   "secoes": [
+    "/operacao/pwa-ocorrencias#publicar-um-comunicado"
+   ],
+   "sinonimos": "aviso avisos mural"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Operação do site",
+   "grupo_padrao": null,
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "celular"
+   ],
+   "rota": "/porteiro/configuracoes",
+   "rotulo": "Configurações",
+   "rotulo_celular": "Configurações",
+   "secoes": [],
+   "sinonimos": "ajustes preferencias"
+  },
+  {
+   "apelidos": [],
+   "exato": true,
+   "grupo_celular": "Barra inferior",
+   "grupo_padrao": "Operação",
+   "grupo_tipo_celular": "barra",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/dashboard",
+   "rotulo": "Dashboard",
+   "rotulo_celular": "Painel",
+   "secoes": [
+    "/operacao/pwa"
+   ],
+   "sinonimos": "painel inicio atencao agora indicadores"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Operação do site",
+   "grupo_padrao": "Controle de acesso",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/dispositivos",
+   "rotulo": "Dispositivos",
+   "rotulo_celular": "Dispositivos",
+   "secoes": [
+    "/operacao/pwa#consultas-rapidas"
+   ],
+   "sinonimos": "leitor leitores leitora leitoras equipamento equipamentos online offline"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Cadastros e atendimento",
+   "grupo_padrao": "Atender",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/entregas",
+   "rotulo": "Entregas",
+   "rotulo_celular": "Entregas",
+   "secoes": [
+    "/operacao/pwa-cadastros#registrar-uma-entrega"
+   ],
+   "sinonimos": "encomenda encomendas pacote pacotes correspondencia"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Cadastros e atendimento",
+   "grupo_padrao": "Atender",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/estacionamento",
+   "rotulo": "Estacionamento",
+   "rotulo_celular": "Estacionamento",
+   "secoes": [],
+   "sinonimos": "vaga vagas garagem estacionado"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Operação do site",
+   "grupo_padrao": "Atender",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/eventos",
+   "rotulo": "Eventos",
+   "rotulo_celular": "Eventos",
+   "secoes": [],
+   "sinonimos": "festa inscricao inscritos convidados"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Operação do site",
+   "grupo_padrao": "Controle de acesso",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/grupos",
+   "rotulo": "Grupos de acesso",
+   "rotulo_celular": "Grupos de acesso",
+   "secoes": [],
+   "sinonimos": "perfil perfis permissao"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Operação do site",
+   "grupo_padrao": "Controle de acesso",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/guarita",
+   "rotulo": "Guarita",
+   "rotulo_celular": "Guarita",
+   "secoes": [],
+   "sinonimos": "guarita"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Monitoramento",
+   "grupo_padrao": "Monitorar",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/historico",
+   "rotulo": "Logs de acesso",
+   "rotulo_celular": "Logs de acesso",
+   "secoes": [
+    "/operacao/pwa#consultas-rapidas"
+   ],
+   "sinonimos": "historico passagem passagens acessos entradas negados"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Operação do site",
+   "grupo_padrao": "Controle de acesso",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/horarios",
+   "rotulo": "Horários",
+   "rotulo_celular": "Horários",
+   "secoes": [],
+   "sinonimos": "horario horarios faixa"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Cadastros e atendimento",
+   "grupo_padrao": "Atender",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/hospital/recepcao",
+   "rotulo": "Recepção hospitalar",
+   "rotulo_celular": "Recepção hospitalar",
+   "secoes": [],
+   "sinonimos": "hospital recepcao paciente"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Cadastros e atendimento",
+   "grupo_padrao": "Atender",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/hospital/visitas",
+   "rotulo": "Visitas físicas hospitalares",
+   "rotulo_celular": "Visitas físicas hospitalares",
+   "secoes": [],
+   "sinonimos": "hospital visita paciente"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Barra inferior",
+   "grupo_padrao": "Operação",
+   "grupo_tipo_celular": "barra",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/incidentes",
+   "rotulo": "Incidentes",
+   "rotulo_celular": "Incidentes",
+   "secoes": [
+    "/operacao/pwa-ocorrencias#abrir-um-incidente"
+   ],
+   "sinonimos": "ocorrencia ocorrencias"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Cadastros e atendimento",
+   "grupo_padrao": "Atender",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/interfonia",
+   "rotulo": "Interfonia",
+   "rotulo_celular": "Interfonia",
+   "secoes": [],
+   "sinonimos": "interfone chamada atender"
+  },
+  {
+   "apelidos": [
+    "/porteiro/turnos/:id/relatorio"
+   ],
+   "exato": false,
+   "grupo_celular": "Monitoramento",
+   "grupo_padrao": "Operação",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/livro-de-turnos",
+   "rotulo": "Livro de turnos",
+   "rotulo_celular": "Livro de turnos",
+   "secoes": [
+    "/operacao/pwa-ocorrencias#livro-de-turnos"
+   ],
+   "sinonimos": "anotacao anotacoes passagem turno"
+  },
+  {
+   "apelidos": [],
+   "exato": true,
+   "grupo_celular": "Monitoramento",
+   "grupo_padrao": "Operação",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/meu-turno",
+   "rotulo": "Visão do turno",
+   "rotulo_celular": "Meu turno",
+   "secoes": [
+    "/monitoramento/turnos#na-pwa"
+   ],
+   "sinonimos": "iniciar encerrar turno plantao"
+  },
+  {
+   "apelidos": [
+    "/porteiro/pessoas/:id/editar"
+   ],
+   "exato": false,
+   "grupo_celular": "Cadastros e atendimento",
+   "grupo_padrao": "Atender",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/pessoas",
+   "rotulo": "Pessoas",
+   "rotulo_celular": "Pessoas",
+   "secoes": [
+    "/operacao/pwa-cadastros#cadastrar-uma-pessoa"
+   ],
+   "sinonimos": "cadastro morador moradores"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Barra inferior",
+   "grupo_padrao": null,
+   "grupo_tipo_celular": "barra",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/pessoas/novo",
+   "rotulo": "Cadastrar",
+   "rotulo_celular": "Cadastrar",
+   "secoes": [
+    "/operacao/pwa-cadastros#cadastrar-uma-pessoa"
+   ],
+   "sinonimos": "cadastrar pessoa morador"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Monitoramento",
+   "grupo_padrao": "Monitorar",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/planta",
+   "rotulo": "Planta baixa",
+   "rotulo_celular": "Planta baixa",
+   "secoes": [],
+   "sinonimos": "mapa andar andares pavimento"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Monitoramento",
+   "grupo_padrao": "Monitorar",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/rastreamento",
+   "rotulo": "Mapa ao vivo",
+   "rotulo_celular": "Mapa ao vivo",
+   "secoes": [],
+   "sinonimos": "cracha crachas beacon localizacao tempo real rastrear rtls"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Monitoramento",
+   "grupo_padrao": "Monitorar",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/rtls",
+   "rotulo": "Dispositivos RTLS",
+   "rotulo_celular": "Dispositivos RTLS",
+   "secoes": [],
+   "sinonimos": "beacon beacons gateway gateways bateria rtls"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": null,
+   "grupo_padrao": "Atender",
+   "grupo_tipo_celular": null,
+   "no_menu": [
+    "desktop"
+   ],
+   "rota": "/porteiro/terminal-visitantes",
+   "rotulo": "Terminal de visitantes",
+   "rotulo_celular": null,
+   "secoes": [
+    "/operacao/pwa-cadastros#terminal-de-visitantes"
+   ],
+   "sinonimos": "autocadastro tablet"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Gestão",
+   "grupo_padrao": "Administrar",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/turnos/equipe",
+   "rotulo": "Equipe de plantão",
+   "rotulo_celular": "Equipe de plantão",
+   "secoes": [
+    "/monitoramento/turnos#na-pwa"
+   ],
+   "sinonimos": "escala plantao equipe"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Gestão",
+   "grupo_padrao": "Administrar",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/turnos/indicadores",
+   "rotulo": "Indicadores de turno",
+   "rotulo_celular": "Indicadores de turno",
+   "secoes": [
+    "/monitoramento/turnos#na-pwa"
+   ],
+   "sinonimos": "metricas numeros turno"
+  },
+  {
+   "apelidos": [
+    "/porteiro/veiculos/:id/editar",
+    "/porteiro/veiculos/novo"
+   ],
+   "exato": false,
+   "grupo_celular": "Cadastros e atendimento",
+   "grupo_padrao": "Atender",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/veiculos",
+   "rotulo": "Veículos",
+   "rotulo_celular": "Veículos",
+   "secoes": [
+    "/cliente/veiculos#cadastrar-um-veiculo-pwa",
+    "/operacao/pwa-cadastros#registrar-um-veiculo"
+   ],
+   "sinonimos": "carro carros moto tag placa"
+  },
+  {
+   "apelidos": [],
+   "exato": true,
+   "grupo_celular": "Barra inferior",
+   "grupo_padrao": "Monitorar",
+   "grupo_tipo_celular": "barra",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/video-monitoramento",
+   "rotulo": "Câmeras ao vivo",
+   "rotulo_celular": "Câmeras",
+   "secoes": [
+    "/cameras/ao-vivo#ver-ao-vivo-pwa-do-operador",
+    "/cameras/ao-vivo#o-que-cada-estado-significa",
+    "/cameras/ao-vivo#gravacoes-playback"
+   ],
+   "sinonimos": "camera cameras ao vivo mosaico cftv gravacao"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Monitoramento",
+   "grupo_padrao": "Monitorar",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/video-monitoramento/eventos",
+   "rotulo": "Eventos de câmera",
+   "rotulo_celular": "Eventos CFTV",
+   "secoes": [
+    "/cameras/ao-vivo#eventos-de-camera-e-placas",
+    "/cameras/analiticos#tipos-de-alarme"
+   ],
+   "sinonimos": "cftv analitico analiticos deteccao"
+  },
+  {
+   "apelidos": [],
+   "exato": false,
+   "grupo_celular": "Cadastros e atendimento",
+   "grupo_padrao": "Atender",
+   "grupo_tipo_celular": "mais",
+   "no_menu": [
+    "desktop",
+    "celular"
+   ],
+   "rota": "/porteiro/visitantes",
+   "rotulo": "Aprovar visitantes",
+   "rotulo_celular": "Visitantes",
+   "secoes": [
+    "/operacao/pwa-cadastros#liberar-um-visitante"
+   ],
+   "sinonimos": "visita visitante liberar aprovar convidado terceirizado"
+  }
+ ],
+ "versao_formato": 1
+}

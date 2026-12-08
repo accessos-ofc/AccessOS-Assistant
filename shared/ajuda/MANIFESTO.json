@@ -1,0 +1,10 @@
+{
+ "documentos": 62,
+ "gerado_por": "tools/ajuda/construir_corpus.py",
+ "pwa_ref": "060f767fa8c243cb4ad85331175d24969243d17e",
+ "sha256_corpus": "34af35a1e09a2f2ccf8be57dbf97c20dce2b1685077b64a4a3e97ce4908a9ad4",
+ "sha256_telas": "8a63384fe59ab4ea518e1a7ab0a558afb99f142978244e47f7b592f9238c7f00",
+ "telas": 37,
+ "versao_formato": 1,
+ "wikia_ref": "fee65c8de9db02d73f5c573a7352960046934f91"
+}

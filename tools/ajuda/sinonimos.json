@@ -1,0 +1,30 @@
+{
+ "_leia": "Sinônimos da busca da ajuda: palavra (sem acento, minúscula) → palavra canônica, aplicados na pergunta e nos documentos antes do corte em 5 letras. Só troca uma palavra por outra; frases ficam nos sinônimos de cada tela (telas_wiki.json).",
+ "sinonimos": {
+  "anpr": "lpr",
+  "aviso": "comunicado",
+  "avisos": "comunicados",
+  "carro": "veiculo",
+  "carros": "veiculos",
+  "cftv": "camera",
+  "cracha": "beacon",
+  "crachas": "beacons",
+  "encomenda": "entrega",
+  "encomendas": "entregas",
+  "interfone": "interfonia",
+  "leitora": "leitor",
+  "leitoras": "leitores",
+  "moto": "veiculo",
+  "ocorrencia": "incidente",
+  "ocorrencias": "incidentes",
+  "pacote": "entrega",
+  "pacotes": "entregas",
+  "plantao": "turno",
+  "plantoes": "turnos",
+  "playback": "gravacao",
+  "troca": "mudanca",
+  "troco": "trocar",
+  "visita": "visitante",
+  "visitas": "visitantes"
+ }
+}

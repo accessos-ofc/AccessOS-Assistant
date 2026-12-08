@@ -1,0 +1,590 @@
+{
+ "documentos": [
+  {
+   "id": "/cameras/analiticos#tipos-de-alarme",
+   "link": "/cameras/analiticos#tipos-de-alarme",
+   "pagina": "Analíticos de câmera",
+   "texto": "- Cruzamento de linha (tripwire)\n- Intrusão\n- Entrada em região / Saída de região\n- Permanência (loitering)\n- Aglomeração\n- Objeto abandonado\n\n*Detecção de movimento* entra só no histórico. *Atributos de pessoa/veículo* viram registros pesquisáveis, nunca alarme.",
+   "tipo": "secao",
+   "titulo": "Tipos de alarme",
+   "trecho": "- Cruzamento de linha (tripwire)\n- Intrusão\n- Entrada em região / Saída de região\n- Permanência (loitering)\n- Aglomeração\n- Objeto abandonado\n\n*Detecção de movimento* entra só no histórico. *Atributos de pessoa/veículo* viram registros pesquisáveis, nunca alarme."
+  },
+  {
+   "id": "/cameras/ao-vivo#eventos-de-camera-e-placas",
+   "link": "/cameras/ao-vivo#eventos-de-camera-e-placas",
+   "pagina": "Ao vivo, mosaico e gravações",
+   "texto": "- **Monitorar → Eventos de câmera**: eventos dos analíticos.\n- **Monitorar → LPR / Leitura de placas**: câmeras com LPR por analytics.",
+   "tipo": "secao",
+   "titulo": "Eventos de câmera e placas",
+   "trecho": "- **Monitorar → Eventos de câmera**: eventos dos analíticos.\n- **Monitorar → LPR / Leitura de placas**: câmeras com LPR por analytics."
+  },
+  {
+   "id": "/cameras/ao-vivo#gravacoes-playback",
+   "link": "/cameras/ao-vivo#gravacoes-playback",
+   "pagina": "Ao vivo, mosaico e gravações",
+   "texto": "No quadro, troque para **Playback**:\n\n- Linha do tempo com **Dia anterior** / **Próximo dia**, **Mais gravações**.\n- \"Sem gravações neste dia.\" indica que a gravação local está desligada ou não havia vídeo.\n- É possível exportar o trecho.\n- Para câmeras de DVR/NVR, use **Gravações do gravador de <câmera>** (gravação do próprio DVR/NVR).",
+   "tipo": "secao",
+   "titulo": "Gravações (Playback)",
+   "trecho": "No quadro, troque para **Playback**:\n\n- Linha do tempo com **Dia anterior** / **Próximo dia**, **Mais gravações**.\n- \"Sem gravações neste dia.\" indica que a gravação local está desligada ou não havia vídeo.\n- É possível exportar o trecho.\n- Para câmeras de DVR/NVR, use **Gravações do gravador de <câmera>** (gravação do próprio DVR/NVR)."
+  },
+  {
+   "id": "/cameras/ao-vivo#o-que-cada-estado-significa",
+   "link": "/cameras/ao-vivo#o-que-cada-estado-significa",
+   "pagina": "Ao vivo, mosaico e gravações",
+   "texto": "Estado no quadro — Significado\nSolicitando stream... / Publicando stream... — A controladora está começando a publicar\nConectando ao stream… — Aguardando o primeiro quadro (até ~12 s; WebRTC até 25 s)\nAo vivo — OK\nImagem atrasada — Rede lenta entre controladora e nuvem\nTentando reconectar… — Caiu; nova tentativa automática\nSem sinal / Vídeo indisponível — sem sinal da câmera. — Controladora não recebe vídeo da câmera\nLimite de live atingido — A controladora já publica o máximo de fluxos\nSem vinculacao — O site da câmera está sem controladora",
+   "tipo": "secao",
+   "titulo": "O que cada estado significa",
+   "trecho": "Estado no quadro — Significado\nSolicitando stream... / Publicando stream... — A controladora está começando a publicar\nConectando ao stream… — Aguardando o primeiro quadro (até ~12 s; WebRTC até 25 s)\nAo vivo — OK\nImagem atrasada — Rede lenta entre controladora e nuvem\nTentando reconectar… — Caiu; nova tentativa automática\nSem sinal / Vídeo indisponível — sem sinal da câmera. — Controladora não recebe vídeo da câmera\nLimite de live atingido — A controladora já publica o máximo de fluxos\nSem vinculacao — O site da câmera está sem controladora"
+  },
+  {
+   "id": "/cameras/ao-vivo#ver-ao-vivo-pwa-do-operador",
+   "link": "/cameras/ao-vivo#ver-ao-vivo-pwa-do-operador",
+   "pagina": "Ao vivo, mosaico e gravações",
+   "texto": "Na PWA (operacao.{dominio}): **Monitorar → Câmeras ao vivo**.\n\n- **Mosaico**: botões **1**, **4**, **9** e **16**; **Atualizar**; filtro **Buscar câmera, local ou site**; **Árvore operacional** para arrastar câmeras.\n- Em cada quadro:\n  - **Live / Playback**;\n  - **Tela cheia** e **Remover do mosaico**;\n  - seletor de perfil **1 / 2 / 3** (1 = principal, 2 = sub-stream, 3 = terciário). O padrão é o **2** (mais leve);\n  - **Enviar ao mural**: manda a câmera para um Videowall;\n  - PTZ e presets (câmeras marcadas como PTZ).",
+   "tipo": "secao",
+   "titulo": "Ver ao vivo (PWA do operador)",
+   "trecho": "Na PWA (operacao.{dominio}): **Monitorar → Câmeras ao vivo**.\n\n- **Mosaico**: botões **1**, **4**, **9** e **16**; **Atualizar**; filtro **Buscar câmera, local ou site**; **Árvore operacional** para arrastar câmeras.\n- Em cada quadro:\n  - **Live / Playback**;\n  - **Tela cheia** e **Remover do mosaico**;\n  - seletor de perfil **1 / 2 / 3** (1 = principal, 2 = sub-stream, 3 = terciário). O padrão é o **2** (mais leve);\n  - **Enviar ao mural**: manda a câmera para um Videowall;\n  - PTZ e presets (câmeras marcadas como PTZ)."
+  },
+  {
+   "id": "/cliente/areas-comuns#na-pwa",
+   "link": "/cliente/areas-comuns#na-pwa",
+   "pagina": "Áreas comuns",
+   "texto": "**Atender → Áreas comuns** mostra as áreas do site e as reservas do dia para a portaria.\n\nPara liberar a porta da área só para quem reservou, ligue a área a um local com leitor e dê a permissão por grupo (Grupos de acesso e horários).",
+   "tipo": "secao",
+   "titulo": "Na PWA",
+   "trecho": "**Atender → Áreas comuns** mostra as áreas do site e as reservas do dia para a portaria.\n\nPara liberar a porta da área só para quem reservou, ligue a área a um local com leitor e dê a permissão por grupo (Grupos de acesso e horários)."
+  },
+  {
+   "id": "/cliente/veiculos#cadastrar-um-veiculo-pwa",
+   "link": "/cliente/veiculos#cadastrar-um-veiculo-pwa",
+   "pagina": "Veículos e estacionamento",
+   "texto": "Na PWA, **Atender → Veículos → Novo veículo**.\n\n1. **Tipo de credencial**: **Placa LPR** ou **TAG iDUHF**.\n2. **Nome do veículo** (opcional; sem nome, a placa identifica o veículo).\n3. Para TAG: **Código da TAG iDUHF** no formato 0X… e, se quiser, a **Placa vinculada (informativa)**.\n4. **Responsável** (opcional): escolha a pessoa ou use **Cadastrar novo proprietário**.\n5. **Apartamento** (obrigatório).\n6. Em **Perfis de acesso**, marque os grupos que liberam a garagem.\n7. **Salvar**.",
+   "tipo": "secao",
+   "titulo": "Cadastrar um veículo (PWA)",
+   "trecho": "Na PWA, **Atender → Veículos → Novo veículo**.\n\n1. **Tipo de credencial**: **Placa LPR** ou **TAG iDUHF**.\n2. **Nome do veículo** (opcional; sem nome, a placa identifica o veículo).\n3. Para TAG: **Código da TAG iDUHF** no formato 0X… e, se quiser, a **Placa vinculada (informativa)**.\n4. **Responsável** (opcional): escolha a pessoa ou use **Cadastrar novo proprietário**.\n5. **Apartamento** (obrigatório).\n6. Em **Perfis de acesso**, marque os grupos que liberam a garagem.\n7. **Salvar**."
+  },
+  {
+   "id": "/comecar/aplicacoes",
+   "link": "/comecar/aplicacoes",
+   "pagina": "Aplicações e endereços",
+   "texto": "Aplicação — Endereço — Quem usa — Para quê\n**Painel de gestão** — https://{dominio} (entrar pelo login) — Integrador, administrador e gestor do cliente — Configurar sites, controladoras, dispositivos, câmeras, pessoas, regras, usuários\n**Portal do parceiro** — https://{dominio}/partner — Integrador / parceiro — Ver a carteira de clientes e **Entrar no contexto** de cada um\n**PWA operacional** — https://operacao.{dominio} — Porteiro, operador de central — Operação do dia a dia: ao vivo, eventos, visitantes, entregas, alarmes\n**Access Suite** — https://app.{dominio} — Morador, visitante, terceirizado, dono do site — App do morador\n**PWA local** — https://IP-DA-CONTROLADORA:4042 — Porteiro, na rede do cliente — Operação quando a internet cai\n\nA mesma conta (e-mail e senha) vale para o **painel** e para a **PWA**. O que cada um vê depende do **perfil operacional** e dos **sites permitidos** da conta (Usuários e permissões).",
+   "tipo": "secao",
+   "titulo": "Aplicações e endereços",
+   "trecho": "Aplicação — Endereço — Quem usa — Para quê\n**Painel de gestão** — https://{dominio} (entrar pelo login) — Integrador, administrador e gestor do cliente — Configurar sites, controladoras, dispositivos, câmeras, pessoas, regras, usuários\n**Portal do parceiro** — https://{dominio}/partner — Integrador / parceiro — Ver a carteira de clientes e **Entrar no contexto** de cada um\n**PWA operacional** — https://operacao.{dominio} — Porteiro, operador de central — Operação do dia a dia: ao vivo, eventos, visitantes, entregas, alarmes\n**Access Suite** — https://app.{dominio} — Morador, visitante, terceirizado, dono do site — App do morador…"
+  },
+  {
+   "id": "/monitoramento/alarmes",
+   "link": "/monitoramento/alarmes",
+   "pagina": "Alarmes, eventos e incidentes",
+   "texto": "Três módulos de atenção e resposta. Todos se configuram no painel, em **Operação e monitoramento**, e são operados pela PWA.",
+   "tipo": "secao",
+   "titulo": "Alarmes, eventos e incidentes",
+   "trecho": "Três módulos de atenção e resposta. Todos se configuram no painel, em **Operação e monitoramento**, e são operados pela PWA."
+  },
+  {
+   "id": "/monitoramento/alarmes#central-de-alarmes",
+   "link": "/monitoramento/alarmes#central-de-alarmes",
+   "pagina": "Alarmes, eventos e incidentes",
+   "texto": "Recebe alarmes de câmeras (analíticos), de credenciais de pânico e de sinalizações manuais. As abas:\n\nAba — Para que serve\n**Fila** — Alarmes abertos, com filtros por status, severidade, origem e equipe\n**Políticas** — O que vira alarme e com que criticidade, por grupo de câmeras\n**Procedimentos** — O passo a passo que o operador segue em cada tipo de alarme\n**Roteamento & SLA** — Quem recebe e em quanto tempo precisa tratar\n**Relatórios** — Volume, tempo de resposta e alarmes vencidos\n\n**Escalonar vencidos** sobe de nível os alarmes fora do SLA. **Nova sinalizacao** cria um alarme manual.",
+   "tipo": "secao",
+   "titulo": "Central de Alarmes",
+   "trecho": "Recebe alarmes de câmeras (analíticos), de credenciais de pânico e de sinalizações manuais. As abas:\n\nAba — Para que serve\n**Fila** — Alarmes abertos, com filtros por status, severidade, origem e equipe\n**Políticas** — O que vira alarme e com que criticidade, por grupo de câmeras\n**Procedimentos** — O passo a passo que o operador segue em cada tipo de alarme\n**Roteamento & SLA** — Quem recebe e em quanto tempo precisa tratar\n**Relatórios** — Volume, tempo de resposta e alarmes vencidos\n\n**Escalonar vencidos** sobe de nível os alarmes fora do SLA. **Nova sinalizacao** cria um alarme manual."
+  },
+  {
+   "id": "/monitoramento/turnos#na-pwa",
+   "link": "/monitoramento/turnos#na-pwa",
+   "pagina": "Equipes e turnos",
+   "texto": "O operador vê a equipe em **Administrar → Equipe de plantão** e os números em **Administrar → Indicadores de turno**. Durante o turno, a **Visão do turno** aparece em **Operação**.",
+   "tipo": "secao",
+   "titulo": "Na PWA",
+   "trecho": "O operador vê a equipe em **Administrar → Equipe de plantão** e os números em **Administrar → Indicadores de turno**. Durante o turno, a **Visão do turno** aparece em **Operação**."
+  },
+  {
+   "id": "/operacao/modo-local",
+   "link": "/operacao/modo-local",
+   "pagina": "Modo local (sem internet)",
+   "texto": "Quando a internet do cliente cai, a **controladora** continua liberando acessos com as regras que já recebeu, e a portaria pode usar a **PWA local**, servida pela própria controladora.",
+   "tipo": "secao",
+   "titulo": "Modo local (sem internet)",
+   "trecho": "Quando a internet do cliente cai, a **controladora** continua liberando acessos com as regras que já recebeu, e a portaria pode usar a **PWA local**, servida pela própria controladora."
+  },
+  {
+   "id": "/operacao/modo-local#acessar-a-pwa-local",
+   "link": "/operacao/modo-local#acessar-a-pwa-local",
+   "pagina": "Modo local (sem internet)",
+   "texto": "Em um computador da rede do cliente:\n\nhttps://IP-DA-CONTROLADORA:4042\n\n- O certificado é **autoassinado**: o navegador avisa; prossiga.\n- O botão **Instalar AccessOS Local** aparece quando a PWA local está em contexto seguro (HTTPS). Se não aparecer, use o menu do Chrome/Edge → **Instalar este site**.\n\nAtenção: Entre uma vez com internet\nO operador precisa ter entrado **pelo menos uma vez com internet**. A identidade dele fica em cache por até 24 h.",
+   "tipo": "secao",
+   "titulo": "Acessar a PWA local",
+   "trecho": "Em um computador da rede do cliente:\n\nhttps://IP-DA-CONTROLADORA:4042\n\n- O certificado é **autoassinado**: o navegador avisa; prossiga.\n- O botão **Instalar AccessOS Local** aparece quando a PWA local está em contexto seguro (HTTPS). Se não aparecer, use o menu do Chrome/Edge → **Instalar este site**.\n\nAtenção: Entre uma vez com internet\nO operador precisa ter entrado **pelo menos uma vez com internet**. A identidade dele fica em cache por até 24 h."
+  },
+  {
+   "id": "/operacao/modo-local#como-a-troca-acontece",
+   "link": "/operacao/modo-local#como-a-troca-acontece",
+   "pagina": "Modo local (sem internet)",
+   "texto": "- A PWA testa a central a cada **10 s**. Uma falha liga o modo local; duas respostas boas voltam para a central.\n- No modo local dá para fazer **cadastro básico** de pessoa (nome, e-mail, CPF, telefone). A pessoa nova fica **inativa** até a central confirmar. Grupos, tipos, vínculos e permissões exigem a central.\n- As alterações ficam numa fila na controladora e são reenviadas quando a internet volta. Indicadores: **PENDENTES SYNC**, **REQUEREM REVISÃO**, **SINCRONIZAÇÃO NÃO CONFIRMADA**.",
+   "tipo": "secao",
+   "titulo": "Como a troca acontece",
+   "trecho": "- A PWA testa a central a cada **10 s**. Uma falha liga o modo local; duas respostas boas voltam para a central.\n- No modo local dá para fazer **cadastro básico** de pessoa (nome, e-mail, CPF, telefone). A pessoa nova fica **inativa** até a central confirmar. Grupos, tipos, vínculos e permissões exigem a central.\n- As alterações ficam numa fila na controladora e são reenviadas quando a internet volta. Indicadores: **PENDENTES SYNC**, **REQUEREM REVISÃO**, **SINCRONIZAÇÃO NÃO CONFIRMADA**."
+  },
+  {
+   "id": "/operacao/modo-local#limitacoes",
+   "link": "/operacao/modo-local#limitacoes",
+   "pagina": "Modo local (sem internet)",
+   "texto": "- Sem energia, sem rede local ou com o Docker parado, nada funciona. Use nobreak.\n- Vídeo ao vivo pela nuvem para de funcionar sem internet.\n- Comandos físicos (abrir porta) dependem da permissão do operador e da controladora estar operacional.",
+   "tipo": "secao",
+   "titulo": "Limitações",
+   "trecho": "- Sem energia, sem rede local ou com o Docker parado, nada funciona. Use nobreak.\n- Vídeo ao vivo pela nuvem para de funcionar sem internet.\n- Comandos físicos (abrir porta) dependem da permissão do operador e da controladora estar operacional."
+  },
+  {
+   "id": "/operacao/modo-local#por-quanto-tempo-a-controladora-opera-sozinha",
+   "link": "/operacao/modo-local#por-quanto-tempo-a-controladora-opera-sozinha",
+   "pagina": "Modo local (sem internet)",
+   "texto": "A licença offline vale **7 dias** desde a última validação com a central. Nesse período continuam funcionando:\n\n- cadastrar e excluir pessoas;\n- sincronizar leitores.\n\nLicença suspensa, removida ou expirada bloqueia essas funções.",
+   "tipo": "secao",
+   "titulo": "Por quanto tempo a controladora opera sozinha",
+   "trecho": "A licença offline vale **7 dias** desde a última validação com a central. Nesse período continuam funcionando:\n\n- cadastrar e excluir pessoas;\n- sincronizar leitores.\n\nLicença suspensa, removida ou expirada bloqueia essas funções."
+  },
+  {
+   "id": "/operacao/pwa",
+   "link": "/operacao/pwa",
+   "pagina": "PWA operacional",
+   "texto": "A PWA é o aplicativo do **porteiro e do operador de central**: https://operacao.{dominio}. Funciona no navegador do computador da portaria, em tablet ou celular, e pode ser **instalada como app** (menu do Chrome/Edge → Instalar).\n\nEntre com a mesma conta do painel. O que aparece depende do perfil operacional e dos módulos do site.\n\nNo computador da portaria, o menu fica à esquerda e o **Dashboard** reúne indicadores do dia, acessos recentes, estado dos dispositivos e a fila **Atenção agora**.\n\nNo celular, a barra inferior traz **Painel**, **Cadastrar**, **Alarmes**, **Incidentes**, **Câmeras** e **Mais**.",
+   "tipo": "secao",
+   "titulo": "PWA operacional",
+   "trecho": "A PWA é o aplicativo do **porteiro e do operador de central**: https://operacao.{dominio}. Funciona no navegador do computador da portaria, em tablet ou celular, e pode ser **instalada como app** (menu do Chrome/Edge → Instalar).\n\nEntre com a mesma conta do painel. O que aparece depende do perfil operacional e dos módulos do site.\n\nNo computador da portaria, o menu fica à esquerda e o **Dashboard** reúne indicadores do dia, acessos recentes, estado dos dispositivos e a fila **Atenção agora**.\n\nNo celular, a barra inferior traz **Painel**, **Cadastrar**, **Alarmes**, **Incidentes**, **Câmeras** e **Mais**."
+  },
+  {
+   "id": "/operacao/pwa#consultas-rapidas",
+   "link": "/operacao/pwa#consultas-rapidas",
+   "pagina": "PWA operacional",
+   "texto": "**Logs de acesso** mostra cada passagem com pessoa, leitor e resultado. **Dispositivos** lista leitores e câmeras do site com o estado de cada um.\n\nAtenção: Acionamentos\nBotões de **Abrir porta**, relés, cancelas e **Ações rápidas** acionam equipamentos reais. Configure-os com o cliente presente e teste só com autorização dele, com alguém no local.",
+   "tipo": "secao",
+   "titulo": "Consultas rápidas",
+   "trecho": "**Logs de acesso** mostra cada passagem com pessoa, leitor e resultado. **Dispositivos** lista leitores e câmeras do site com o estado de cada um.\n\nAtenção: Acionamentos\nBotões de **Abrir porta**, relés, cancelas e **Ações rápidas** acionam equipamentos reais. Configure-os com o cliente presente e teste só com autorização dele, com alguém no local."
+  },
+  {
+   "id": "/operacao/pwa#menu",
+   "link": "/operacao/pwa#menu",
+   "pagina": "PWA operacional",
+   "texto": "Grupo — Itens\n**Operação** — Visão do turno, Dashboard, Caixa de entrada, Livro de turnos, Central de alarmes, Incidentes\n**Monitorar** — Câmeras ao vivo, Eventos de câmera, LPR, Mapa ao vivo, Dispositivos RTLS, Planta baixa, Logs de acesso\n**Atender** — Pessoas, Aprovar visitantes, Hospedagens Airbnb, Terminal de visitantes, Entregas, Interfonia, Chat operacional, Estacionamento, Veículos, Áreas comuns, Eventos, Comunicados\n**Controle de acesso** — Guarita, Bravas, Grupos de acesso, Horários, Dispositivos\n**Administrar** — Indicadores de turno, Equipe de plantão, Administração da guarita\n\n- **Trocar site** (barra de status): muda o site/cliente que o operador está vendo.\n- No cadastro de pessoas pela PWA, é obrigatório escolher pelo menos um tipo.\n\nPasso a passo das tarefas do dia a dia: Cadastros na PWA e Ocorrências e comunicados.",
+   "tipo": "secao",
+   "titulo": "Menu",
+   "trecho": "Grupo — Itens\n**Operação** — Visão do turno, Dashboard, Caixa de entrada, Livro de turnos, Central de alarmes, Incidentes\n**Monitorar** — Câmeras ao vivo, Eventos de câmera, LPR, Mapa ao vivo, Dispositivos RTLS, Planta baixa, Logs de acesso\n**Atender** — Pessoas, Aprovar visitantes, Hospedagens Airbnb, Terminal de visitantes, Entregas, Interfonia, Chat operacional, Estacionamento, Veículos, Áreas comuns, Eventos, Comunicados\n**Controle de acesso** — Guarita, Bravas, Grupos de acesso, Horários, Dispositivos\n**Administrar** — Indicadores de turno, Equipe de plantão, Administração da guarita\n\n- **Trocar site** (barra de status): muda o site/cliente que o operador está vendo.…"
+  },
+  {
+   "id": "/operacao/pwa-cadastros",
+   "link": "/operacao/pwa-cadastros",
+   "pagina": "Cadastros na PWA",
+   "texto": "Tarefas de portaria feitas pela PWA: cadastrar pessoas, liberar visitantes, registrar entregas e veículos. As capturas usam dados fictícios do **Residencial Aurora**.",
+   "tipo": "secao",
+   "titulo": "Cadastros na PWA",
+   "trecho": "Tarefas de portaria feitas pela PWA: cadastrar pessoas, liberar visitantes, registrar entregas e veículos. As capturas usam dados fictícios do **Residencial Aurora**."
+  },
+  {
+   "id": "/operacao/pwa-cadastros#cadastrar-uma-pessoa",
+   "link": "/operacao/pwa-cadastros#cadastrar-uma-pessoa",
+   "pagina": "Cadastros na PWA",
+   "texto": "**Atender → Pessoas**, ou o botão **Cadastrar** da barra inferior.\n\n1. **Nome completo**, **Email** (opcional), **Telefone** e **Data de nascimento**.\n2. **Tags de tipo**: escolha pelo menos um tipo (Morador, Visitante, Terceirizado).\n3. Tire a **Foto** pela câmera do aparelho, com o rosto de frente e boa luz.\n4. Escolha os grupos de acesso e salve.\n\nO cadastro completo (cartões, PIN, vários sites) continua no painel: Pessoas e credenciais.",
+   "tipo": "secao",
+   "titulo": "Cadastrar uma pessoa",
+   "trecho": "**Atender → Pessoas**, ou o botão **Cadastrar** da barra inferior.\n\n1. **Nome completo**, **Email** (opcional), **Telefone** e **Data de nascimento**.\n2. **Tags de tipo**: escolha pelo menos um tipo (Morador, Visitante, Terceirizado).\n3. Tire a **Foto** pela câmera do aparelho, com o rosto de frente e boa luz.\n4. Escolha os grupos de acesso e salve.\n\nO cadastro completo (cartões, PIN, vários sites) continua no painel: Pessoas e credenciais."
+  },
+  {
+   "id": "/operacao/pwa-cadastros#liberar-um-visitante",
+   "link": "/operacao/pwa-cadastros#liberar-um-visitante",
+   "pagina": "Cadastros na PWA",
+   "texto": "**Atender → Aprovar visitantes**, quadro **Novo acesso temporário**.\n\n1. **Tipo**: Visitante ou Terceirizado.\n2. **Nome**, **CPF/CNPJ**, **Telefone** e, se quiser, a **Foto**.\n3. **Responsável**: o morador que recebe a visita.\n4. **Perfil**: o grupo de acesso do visitante (ex.: Visitantes, com a Portaria social). É obrigatório, a menos que o módulo tenha um perfil padrão configurado.\n5. **Início de validade** e **Fim de validade**: o acesso expira sozinho no fim.\n6. **Criar e sincronizar**.\n\nAs abas no topo separam **Visitantes recorrentes**, **Visitantes ativos**, **Terceirizados** e **Aprovações** pendentes.\n\nDica: Perfil padrão de visitantes\nPara o porteiro não escolher o grupo toda vez, defina o perfil base em **Sites → (site) → Configurações → Módulos → Visitantes** (Módulos do site).",
+   "tipo": "secao",
+   "titulo": "Liberar um visitante",
+   "trecho": "**Atender → Aprovar visitantes**, quadro **Novo acesso temporário**.\n\n1. **Tipo**: Visitante ou Terceirizado.\n2. **Nome**, **CPF/CNPJ**, **Telefone** e, se quiser, a **Foto**.\n3. **Responsável**: o morador que recebe a visita.\n4. **Perfil**: o grupo de acesso do visitante (ex.: Visitantes, com a Portaria social). É obrigatório, a menos que o módulo tenha um perfil padrão configurado.\n5. **Início de validade** e **Fim de validade**: o acesso expira sozinho no fim.\n6. **Criar e sincronizar**.\n\nAs abas no topo separam **Visitantes recorrentes**, **Visitantes ativos**, **Terceirizados** e **Aprovações** pendentes.\n\nDica: Perfil padrão de visitantes…"
+  },
+  {
+   "id": "/operacao/pwa-cadastros#registrar-um-veiculo",
+   "link": "/operacao/pwa-cadastros#registrar-um-veiculo",
+   "pagina": "Cadastros na PWA",
+   "texto": "**Atender → Veículos → Novo veículo**. Passo a passo em Veículos e estacionamento.",
+   "tipo": "secao",
+   "titulo": "Registrar um veículo",
+   "trecho": "**Atender → Veículos → Novo veículo**. Passo a passo em Veículos e estacionamento."
+  },
+  {
+   "id": "/operacao/pwa-cadastros#registrar-uma-entrega",
+   "link": "/operacao/pwa-cadastros#registrar-uma-entrega",
+   "pagina": "Cadastros na PWA",
+   "texto": "**Atender → Entregas**, quadro **Nova Encomenda**.\n\n1. **Destino**: **Morador** (busca pela pessoa) ou **Apartamento** (todos os moradores da unidade veem a entrega no app).\n2. Escolha o bloco e o apartamento.\n3. **Descrição da encomenda** (ex.: Caixa média dos Correios), **Recebida em** e uma observação opcional.\n4. **Registrar encomenda**.\n\nNa **Fila operacional**, conclua a entrega informando quem retirou. As regras do módulo (comprovantes, notificações, retirada) ficam no painel em **Administração de ambiente → Entregas**.",
+   "tipo": "secao",
+   "titulo": "Registrar uma entrega",
+   "trecho": "**Atender → Entregas**, quadro **Nova Encomenda**.\n\n1. **Destino**: **Morador** (busca pela pessoa) ou **Apartamento** (todos os moradores da unidade veem a entrega no app).\n2. Escolha o bloco e o apartamento.\n3. **Descrição da encomenda** (ex.: Caixa média dos Correios), **Recebida em** e uma observação opcional.\n4. **Registrar encomenda**.\n\nNa **Fila operacional**, conclua a entrega informando quem retirou. As regras do módulo (comprovantes, notificações, retirada) ficam no painel em **Administração de ambiente → Entregas**."
+  },
+  {
+   "id": "/operacao/pwa-cadastros#terminal-de-visitantes",
+   "link": "/operacao/pwa-cadastros#terminal-de-visitantes",
+   "pagina": "Cadastros na PWA",
+   "texto": "**Atender → Terminal de visitantes** abre o autocadastro: num tablet na portaria, o próprio visitante preenche nome, CPF, telefone, e-mail, empresa e o **Responsável pela visita**.",
+   "tipo": "secao",
+   "titulo": "Terminal de visitantes",
+   "trecho": "**Atender → Terminal de visitantes** abre o autocadastro: num tablet na portaria, o próprio visitante preenche nome, CPF, telefone, e-mail, empresa e o **Responsável pela visita**."
+  },
+  {
+   "id": "/operacao/pwa-ocorrencias",
+   "link": "/operacao/pwa-ocorrencias",
+   "pagina": "Ocorrências e comunicados",
+   "texto": "Rotina do operador na PWA: abrir e acompanhar incidentes, publicar comunicados para os moradores e registrar o turno. Os módulos **Incidentes** e **Comunicados** precisam estar ligados no site (Módulos do site).",
+   "tipo": "secao",
+   "titulo": "Ocorrências e comunicados",
+   "trecho": "Rotina do operador na PWA: abrir e acompanhar incidentes, publicar comunicados para os moradores e registrar o turno. Os módulos **Incidentes** e **Comunicados** precisam estar ligados no site (Módulos do site)."
+  },
+  {
+   "id": "/operacao/pwa-ocorrencias#abrir-um-incidente",
+   "link": "/operacao/pwa-ocorrencias#abrir-um-incidente",
+   "pagina": "Ocorrências e comunicados",
+   "texto": "**Operação → Incidentes → Novo incidente**.\n\n1. **Tipo de registro**: **Solicitação de morador** ou **Ocorrência interna**.\n2. **Motivo** (os motivos vêm da configuração do site, ex.: Segurança, Manutenção, Convivência).\n3. **Solicitante**: o morador que pediu, quando for solicitação.\n4. **Título** e **Descrição** objetivos: o quê, onde e desde quando.\n5. **Evidência inicial** (opcional): selecione um arquivo ou tire uma foto.\n6. **Criar incidente**.\n\nOs filtros separam **Aberto**, **Em andamento**, **Acionado**, **Paralisado**, **Fechado** e **Meus**. No computador, a fila de triagem fica ao lado da conversa do incidente.\n\nOs motivos, os tópicos e quem recebe incidentes pela PWA são configurados no painel em **Operação e monitoramento → Incidentes** (Alarmes, eventos e incidentes).",
+   "tipo": "secao",
+   "titulo": "Abrir um incidente",
+   "trecho": "**Operação → Incidentes → Novo incidente**.\n\n1. **Tipo de registro**: **Solicitação de morador** ou **Ocorrência interna**.\n2. **Motivo** (os motivos vêm da configuração do site, ex.: Segurança, Manutenção, Convivência).\n3. **Solicitante**: o morador que pediu, quando for solicitação.\n4. **Título** e **Descrição** objetivos: o quê, onde e desde quando.\n5. **Evidência inicial** (opcional): selecione um arquivo ou tire uma foto.\n6. **Criar incidente**.\n\nOs filtros separam **Aberto**, **Em andamento**, **Acionado**, **Paralisado**, **Fechado** e **Meus**. No computador, a fila de triagem fica ao lado da conversa do incidente.…"
+  },
+  {
+   "id": "/operacao/pwa-ocorrencias#livro-de-turnos",
+   "link": "/operacao/pwa-ocorrencias#livro-de-turnos",
+   "pagina": "Ocorrências e comunicados",
+   "texto": "**Operação → Livro de turnos** é o registro do posto. Os filtros separam registros **Manuais** e **Automáticas**, por período (**Hoje**, **24h**, **7 dias**) e por categoria.\n\nA **Central de alarmes** da PWA lista os alarmes acionáveis do site para o operador tratar. As equipes e os turnos vêm do painel: Equipes e turnos.",
+   "tipo": "secao",
+   "titulo": "Livro de turnos",
+   "trecho": "**Operação → Livro de turnos** é o registro do posto. Os filtros separam registros **Manuais** e **Automáticas**, por período (**Hoje**, **24h**, **7 dias**) e por categoria.\n\nA **Central de alarmes** da PWA lista os alarmes acionáveis do site para o operador tratar. As equipes e os turnos vêm do painel: Equipes e turnos."
+  },
+  {
+   "id": "/operacao/pwa-ocorrencias#publicar-um-comunicado",
+   "link": "/operacao/pwa-ocorrencias#publicar-um-comunicado",
+   "pagina": "Ocorrências e comunicados",
+   "texto": "**Atender → Comunicados → Adicionar comunicado**.\n\n1. **Título** curto (ex.: Manutenção do elevador da Torre A) e o tipo (Aviso, por exemplo).\n2. Validade: **+24h**, **+72h** ou **Sem expiracao**.\n3. **Fixar no topo** quando for importante.\n4. Texto do comunicado: ele aparece no app dos moradores.\n5. **Publicar comunicado**.",
+   "tipo": "secao",
+   "titulo": "Publicar um comunicado",
+   "trecho": "**Atender → Comunicados → Adicionar comunicado**.\n\n1. **Título** curto (ex.: Manutenção do elevador da Torre A) e o tipo (Aviso, por exemplo).\n2. Validade: **+24h**, **+72h** ou **Sem expiracao**.\n3. **Fixar no topo** quando for importante.\n4. Texto do comunicado: ele aparece no app dos moradores.\n5. **Publicar comunicado**."
+  },
+  {
+   "id": "/operacao/suite#primeiro-acesso-do-morador",
+   "link": "/operacao/suite#primeiro-acesso-do-morador",
+   "pagina": "App do morador (Access Suite)",
+   "texto": "1. Abrir app.{dominio}.\n2. Informar **e-mail** e **CPF completo** (11 dígitos).\n3. Criar uma senha (mínimo 6 caracteres, com letra e número).",
+   "tipo": "secao",
+   "titulo": "Primeiro acesso do morador",
+   "trecho": "1. Abrir app.{dominio}.\n2. Informar **e-mail** e **CPF completo** (11 dígitos).\n3. Criar uma senha (mínimo 6 caracteres, com letra e número)."
+  },
+  {
+   "id": "/referencia/faq#operacao",
+   "link": "/referencia/faq#operacao",
+   "pagina": "Problemas frequentes",
+   "texto": "**O porteiro não consegue entrar na PWA local.**\nUse https://IP-DA-CONTROLADORA:4042 (HTTPS). O operador precisa ter entrado uma vez com internet.\n\n**O morador não consegue o primeiro acesso no app.**\nConfira e-mail, CPF completo e se o acesso ao app foi liberado (**Liberar acesso** na pessoa) e se o Access Suite está ativo no site.",
+   "tipo": "secao",
+   "titulo": "Operação",
+   "trecho": "**O porteiro não consegue entrar na PWA local.**\nUse https://IP-DA-CONTROLADORA:4042 (HTTPS). O operador precisa ter entrado uma vez com internet.\n\n**O morador não consegue o primeiro acesso no app.**\nConfira e-mail, CPF completo e se o acesso ao app foi liberado (**Liberar acesso** na pessoa) e se o Access Suite está ativo no site."
+  },
+  {
+   "id": "glossario:access-suite",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "Access Suite: App dos moradores (app.{dominio}).",
+   "tipo": "glossario",
+   "titulo": "Access Suite",
+   "trecho": "Access Suite: App dos moradores (app.{dominio})."
+  },
+  {
+   "id": "glossario:adocao",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "Adoção: Momento em que a central aceita a controladora instalada; a partir daí ela fica **Ativa**.",
+   "tipo": "glossario",
+   "titulo": "Adoção",
+   "trecho": "Adoção: Momento em que a central aceita a controladora instalada; a partir daí ela fica **Ativa**."
+  },
+  {
+   "id": "glossario:ambiente-tenant",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "Ambiente / Tenant: A organização do cliente na plataforma. Dados isolados por tenant.",
+   "tipo": "glossario",
+   "titulo": "Ambiente / Tenant",
+   "trecho": "Ambiente / Tenant: A organização do cliente na plataforma. Dados isolados por tenant."
+  },
+  {
+   "id": "glossario:central",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "Central: A parte AccessOS na nuvem (API, banco, servidor de mídia).",
+   "tipo": "glossario",
+   "titulo": "Central",
+   "trecho": "Central: A parte AccessOS na nuvem (API, banco, servidor de mídia)."
+  },
+  {
+   "id": "glossario:controladora-controller",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "Controladora (controller): Agente local, em Docker, que fala com os equipamentos da rede do cliente.",
+   "tipo": "glossario",
+   "titulo": "Controladora (controller)",
+   "trecho": "Controladora (controller): Agente local, em Docker, que fala com os equipamentos da rede do cliente."
+  },
+  {
+   "id": "glossario:controladora-local-cloud",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "Controladora Local / Cloud: Local roda no cliente; Cloud roda na infraestrutura AccessOS.",
+   "tipo": "glossario",
+   "titulo": "Controladora Local / Cloud",
+   "trecho": "Controladora Local / Cloud: Local roda no cliente; Cloud roda na infraestrutura AccessOS."
+  },
+  {
+   "id": "glossario:dispositivo",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "Dispositivo: Leitor facial, catraca, câmera LPR, relé.",
+   "tipo": "glossario",
+   "titulo": "Dispositivo",
+   "trecho": "Dispositivo: Leitor facial, catraca, câmera LPR, relé."
+  },
+  {
+   "id": "glossario:dono-do-site",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "Dono do site: Convite do app com acesso somente leitura ao resumo do site.",
+   "tipo": "glossario",
+   "titulo": "Dono do site",
+   "trecho": "Dono do site: Convite do app com acesso somente leitura ao resumo do site."
+  },
+  {
+   "id": "glossario:grupo-de-acesso-perfil-de-acesso",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "Grupo de acesso / Perfil de acesso: Conjunto de permissões (Local + Horário) dado às pessoas.",
+   "tipo": "glossario",
+   "titulo": "Grupo de acesso / Perfil de acesso",
+   "trecho": "Grupo de acesso / Perfil de acesso: Conjunto de permissões (Local + Horário) dado às pessoas."
+  },
+  {
+   "id": "glossario:heartbeat",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "Heartbeat: Sinal periódico que a controladora envia à central.",
+   "tipo": "glossario",
+   "titulo": "Heartbeat",
+   "trecho": "Heartbeat: Sinal periódico que a controladora envia à central."
+  },
+  {
+   "id": "glossario:i-frame-quadro-chave",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "I-frame (quadro-chave): Quadro completo do vídeo; o player precisa dele para começar a exibir.",
+   "tipo": "glossario",
+   "titulo": "I-frame (quadro-chave)",
+   "trecho": "I-frame (quadro-chave): Quadro completo do vídeo; o player precisa dele para começar a exibir."
+  },
+  {
+   "id": "glossario:local-operacional",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "Local operacional: Nó da árvore de localizações que recebe dispositivos e permissões.",
+   "tipo": "glossario",
+   "titulo": "Local operacional",
+   "trecho": "Local operacional: Nó da árvore de localizações que recebe dispositivos e permissões."
+  },
+  {
+   "id": "glossario:lpr-anpr",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "LPR / ANPR: Leitura automática de placas.",
+   "tipo": "glossario",
+   "titulo": "LPR / ANPR",
+   "trecho": "LPR / ANPR: Leitura automática de placas."
+  },
+  {
+   "id": "glossario:mediamtx",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "MediaMTX: Servidor de mídia que recebe o vídeo da controladora e entrega aos operadores.",
+   "tipo": "glossario",
+   "titulo": "MediaMTX",
+   "trecho": "MediaMTX: Servidor de mídia que recebe o vídeo da controladora e entrega aos operadores."
+  },
+  {
+   "id": "glossario:monitor-control-id",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "Monitor (Control iD): Configuração da leitora Control iD que envia os eventos para a controladora.",
+   "tipo": "glossario",
+   "titulo": "Monitor (Control iD)",
+   "trecho": "Monitor (Control iD): Configuração da leitora Control iD que envia os eventos para a controladora."
+  },
+  {
+   "id": "glossario:opt-in",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "Opt-in: Recurso que vem desligado e precisa ser ligado explicitamente (ex.: relés).",
+   "tipo": "glossario",
+   "titulo": "Opt-in",
+   "trecho": "Opt-in: Recurso que vem desligado e precisa ser ligado explicitamente (ex.: relés)."
+  },
+  {
+   "id": "glossario:pasta-organizacional",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "Pasta organizacional: Nó da árvore que só organiza; não recebe dispositivo.",
+   "tipo": "glossario",
+   "titulo": "Pasta organizacional",
+   "trecho": "Pasta organizacional: Nó da árvore que só organiza; não recebe dispositivo."
+  },
+  {
+   "id": "glossario:perfil-de-video-1-2-3",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "Perfil de vídeo 1/2/3: 1 = principal, 2 = sub-stream (padrão do ao vivo), 3 = terciário.",
+   "tipo": "glossario",
+   "titulo": "Perfil de vídeo 1/2/3",
+   "trecho": "Perfil de vídeo 1/2/3: 1 = principal, 2 = sub-stream (padrão do ao vivo), 3 = terciário."
+  },
+  {
+   "id": "glossario:perfil-operacional",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "Perfil operacional: Permissões de um usuário do painel/PWA (o que ele vê e faz).",
+   "tipo": "glossario",
+   "titulo": "Perfil operacional",
+   "trecho": "Perfil operacional: Permissões de um usuário do painel/PWA (o que ele vê e faz)."
+  },
+  {
+   "id": "glossario:preflight",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "Preflight: Verificação final antes de colocar o site em operação.",
+   "tipo": "glossario",
+   "titulo": "Preflight",
+   "trecho": "Preflight: Verificação final antes de colocar o site em operação."
+  },
+  {
+   "id": "glossario:pwa",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "PWA: Aplicativo web instalável. A PWA operacional é a da portaria.",
+   "tipo": "glossario",
+   "titulo": "PWA",
+   "trecho": "PWA: Aplicativo web instalável. A PWA operacional é a da portaria."
+  },
+  {
+   "id": "glossario:pwa-local",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "PWA local: PWA servida pela controladora na LAN, para operar sem internet.",
+   "tipo": "glossario",
+   "titulo": "PWA local",
+   "trecho": "PWA local: PWA servida pela controladora na LAN, para operar sem internet."
+  },
+  {
+   "id": "glossario:rtls",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "RTLS: Localização em tempo real por beacons BLE e gateways.",
+   "tipo": "glossario",
+   "titulo": "RTLS",
+   "trecho": "RTLS: Localização em tempo real por beacons BLE e gateways."
+  },
+  {
+   "id": "glossario:rtsp",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "RTSP: Protocolo de vídeo das câmeras IP.",
+   "tipo": "glossario",
+   "titulo": "RTSP",
+   "trecho": "RTSP: Protocolo de vídeo das câmeras IP."
+  },
+  {
+   "id": "glossario:site",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "Site: Unidade física do cliente (condomínio, prédio, filial).",
+   "tipo": "glossario",
+   "titulo": "Site",
+   "trecho": "Site: Unidade física do cliente (condomínio, prédio, filial)."
+  },
+  {
+   "id": "glossario:site-ativo",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "Site ativo: Site selecionado no topo do painel, sobre o qual as telas trabalham.",
+   "tipo": "glossario",
+   "titulo": "Site ativo",
+   "trecho": "Site ativo: Site selecionado no topo do painel, sobre o qual as telas trabalham."
+  },
+  {
+   "id": "glossario:supervisor",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "Supervisor: Serviço na máquina da controladora que executa as atualizações remotas.",
+   "tipo": "glossario",
+   "titulo": "Supervisor",
+   "trecho": "Supervisor: Serviço na máquina da controladora que executa as atualizações remotas."
+  },
+  {
+   "id": "glossario:svc",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "SVC: Codificação escalável da Hikvision. Deixe **desligado**: reduz os quadros-chave e trava visualizadores.",
+   "tipo": "glossario",
+   "titulo": "SVC",
+   "trecho": "SVC: Codificação escalável da Hikvision. Deixe **desligado**: reduz os quadros-chave e trava visualizadores."
+  },
+  {
+   "id": "glossario:tipo-de-pessoa",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "Tipo de pessoa: Morador, Visitante, Terceirizado (e outros definidos por site).",
+   "tipo": "glossario",
+   "titulo": "Tipo de pessoa",
+   "trecho": "Tipo de pessoa: Morador, Visitante, Terceirizado (e outros definidos por site)."
+  },
+  {
+   "id": "glossario:visao-access-suite",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "Visão Access Suite: Pacote de telas/capacidades do app liberado para certos tipos de pessoa.",
+   "tipo": "glossario",
+   "titulo": "Visão Access Suite",
+   "trecho": "Visão Access Suite: Pacote de telas/capacidades do app liberado para certos tipos de pessoa."
+  },
+  {
+   "id": "glossario:zion-heimdall",
+   "link": "/referencia/glossario",
+   "pagina": "Glossário",
+   "texto": "Zion / Heimdall: Plataforma externa de analíticos que envia ocorrências ao AccessOS.",
+   "tipo": "glossario",
+   "titulo": "Zion / Heimdall",
+   "trecho": "Zion / Heimdall: Plataforma externa de analíticos que envia ocorrências ao AccessOS."
+  }
+ ],
+ "sinonimos": {
+  "anpr": "lpr",
+  "aviso": "comunicado",
+  "avisos": "comunicados",
+  "carro": "veiculo",
+  "carros": "veiculos",
+  "cftv": "camera",
+  "cracha": "beacon",
+  "crachas": "beacons",
+  "encomenda": "entrega",
+  "encomendas": "entregas",
+  "interfone": "interfonia",
+  "leitora": "leitor",
+  "leitoras": "leitores",
+  "moto": "veiculo",
+  "ocorrencia": "incidente",
+  "ocorrencias": "incidentes",
+  "pacote": "entrega",
+  "pacotes": "entregas",
+  "plantao": "turno",
+  "plantoes": "turnos",
+  "playback": "gravacao",
+  "troca": "mudanca",
+  "troco": "trocar",
+  "visita": "visitante",
+  "visitas": "visitantes"
+ },
+ "versao_formato": 1
+}

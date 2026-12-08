@@ -1,0 +1,66 @@
+{"pergunta": "onde fica a planta baixa", "esperados": ["tela:/porteiro/planta"]}
+{"pergunta": "nao to achando a planta baixa", "esperados": ["tela:/porteiro/planta"]}
+{"pergunta": "cade o mapa do andar", "esperados": ["tela:/porteiro/planta"]}
+{"pergunta": "como libero um visitante", "esperados": ["/operacao/pwa-cadastros#liberar-um-visitante", "tela:/porteiro/visitantes"]}
+{"pergunta": "liberar visitante pelo app da portaria", "esperados": ["/operacao/pwa-cadastros#liberar-um-visitante", "tela:/porteiro/visitantes"]}
+{"pergunta": "como aprovo visita", "esperados": ["/operacao/pwa-cadastros#liberar-um-visitante", "tela:/porteiro/visitantes"]}
+{"pergunta": "cadastrar terceirizado", "esperados": ["/operacao/pwa-cadastros#liberar-um-visitante", "tela:/porteiro/visitantes"]}
+{"pergunta": "como cadastro uma pessoa", "esperados": ["/operacao/pwa-cadastros#cadastrar-uma-pessoa", "tela:/porteiro/pessoas"]}
+{"pergunta": "cadastrar morador novo com foto", "esperados": ["/operacao/pwa-cadastros#cadastrar-uma-pessoa"]}
+{"pergunta": "tirar foto do rosto no cadastro", "esperados": ["/operacao/pwa-cadastros#cadastrar-uma-pessoa"]}
+{"pergunta": "como registro uma encomenda", "esperados": ["/operacao/pwa-cadastros#registrar-uma-entrega", "tela:/porteiro/entregas"]}
+{"pergunta": "chegou um pacote como eu lanço", "esperados": ["/operacao/pwa-cadastros#registrar-uma-entrega", "tela:/porteiro/entregas"]}
+{"pergunta": "concluir entrega quem retirou", "esperados": ["/operacao/pwa-cadastros#registrar-uma-entrega"]}
+{"pergunta": "cadastrar carro com tag", "esperados": ["/cliente/veiculos#cadastrar-um-veiculo-pwa", "tela:/porteiro/veiculos"]}
+{"pergunta": "como registro um veiculo", "esperados": ["/cliente/veiculos#cadastrar-um-veiculo-pwa", "/operacao/pwa-cadastros#registrar-um-veiculo", "tela:/porteiro/veiculos"]}
+{"pergunta": "terminal de autocadastro do visitante", "esperados": ["/operacao/pwa-cadastros#terminal-de-visitantes", "tela:/porteiro/terminal-visitantes"]}
+{"pergunta": "como abro um incidente", "esperados": ["/operacao/pwa-ocorrencias#abrir-um-incidente", "tela:/porteiro/incidentes"]}
+{"pergunta": "registrar ocorrencia", "esperados": ["/operacao/pwa-ocorrencias#abrir-um-incidente", "tela:/porteiro/incidentes"]}
+{"pergunta": "como publico um comunicado", "esperados": ["/operacao/pwa-ocorrencias#publicar-um-comunicado", "tela:/porteiro/comunicados"]}
+{"pergunta": "colocar aviso no mural", "esperados": ["/operacao/pwa-ocorrencias#publicar-um-comunicado", "tela:/porteiro/comunicados"]}
+{"pergunta": "anotar no livro de turnos", "esperados": ["/operacao/pwa-ocorrencias#livro-de-turnos", "tela:/porteiro/livro-de-turnos"]}
+{"pergunta": "passagem de turno", "esperados": ["/operacao/pwa-ocorrencias#livro-de-turnos", "tela:/porteiro/livro-de-turnos"]}
+{"pergunta": "onde vejo a equipe de plantao", "esperados": ["tela:/porteiro/turnos/equipe", "/monitoramento/turnos#na-pwa"]}
+{"pergunta": "como reconheço um alarme", "esperados": ["tela:/porteiro/alarmes", "/monitoramento/alarmes#central-de-alarmes"]}
+{"pergunta": "central de alarmes fila", "esperados": ["/monitoramento/alarmes#central-de-alarmes", "tela:/porteiro/alarmes"]}
+{"pergunta": "escalonar alarme vencido", "esperados": ["/monitoramento/alarmes#central-de-alarmes"]}
+{"pergunta": "onde fica a tela de cameras", "esperados": ["tela:/porteiro/video-monitoramento", "/cameras/ao-vivo#ver-ao-vivo-pwa-do-operador"]}
+{"pergunta": "como monto o mosaico de cameras", "esperados": ["/cameras/ao-vivo#ver-ao-vivo-pwa-do-operador"]}
+{"pergunta": "ver camera ao vivo", "esperados": ["/cameras/ao-vivo#ver-ao-vivo-pwa-do-operador", "tela:/porteiro/video-monitoramento"]}
+{"pergunta": "limite de live atingido", "esperados": ["/cameras/ao-vivo#o-que-cada-estado-significa"]}
+{"pergunta": "o que significa sem sinal na camera", "esperados": ["/cameras/ao-vivo#o-que-cada-estado-significa"]}
+{"pergunta": "imagem atrasada no quadro", "esperados": ["/cameras/ao-vivo#o-que-cada-estado-significa"]}
+{"pergunta": "ver gravacao de ontem da camera", "esperados": ["/cameras/ao-vivo#gravacoes-playback"]}
+{"pergunta": "playback dia anterior", "esperados": ["/cameras/ao-vivo#gravacoes-playback"]}
+{"pergunta": "exportar trecho do video", "esperados": ["/cameras/ao-vivo#gravacoes-playback"]}
+{"pergunta": "eventos de camera", "esperados": ["tela:/porteiro/video-monitoramento/eventos", "/cameras/ao-vivo#eventos-de-camera-e-placas"]}
+{"pergunta": "tipos de alarme do analitico", "esperados": ["/cameras/analiticos#tipos-de-alarme"]}
+{"pergunta": "o que é intrusão e cruzamento de linha", "esperados": ["/cameras/analiticos#tipos-de-alarme"]}
+{"pergunta": "ver leituras de placa na tela", "esperados": ["tela:/porteiro/analytics", "/cameras/ao-vivo#eventos-de-camera-e-placas"]}
+{"pergunta": "o que é LPR", "esperados": ["glossario:lpr-anpr"]}
+{"pergunta": "o que é RTLS", "esperados": ["glossario:rtls"]}
+{"pergunta": "o que significa site ativo", "esperados": ["glossario:site-ativo"]}
+{"pergunta": "o que é a controladora", "esperados": ["glossario:controladora-controller", "glossario:controladora-local-cloud"]}
+{"pergunta": "o que é tipo de pessoa", "esperados": ["glossario:tipo-de-pessoa"]}
+{"pergunta": "onde vejo o mapa com os crachas em tempo real", "esperados": ["tela:/porteiro/rastreamento"]}
+{"pergunta": "dispositivos rtls bateria do beacon", "esperados": ["tela:/porteiro/rtls"]}
+{"pergunta": "como troco de site", "esperados": ["/operacao/pwa#menu"]}
+{"pergunta": "trocar site", "esperados": ["/operacao/pwa#menu"]}
+{"pergunta": "quais sao os itens do menu", "esperados": ["/operacao/pwa#menu"]}
+{"pergunta": "caiu a internet a portaria continua funcionando", "esperados": ["/operacao/modo-local", "/operacao/modo-local#como-a-troca-acontece"]}
+{"pergunta": "como entrar na pwa local", "esperados": ["/operacao/modo-local#acessar-a-pwa-local", "/referencia/faq#operacao"]}
+{"pergunta": "modo local sem internet quanto tempo dura", "esperados": ["/operacao/modo-local#por-quanto-tempo-a-controladora-opera-sozinha"]}
+{"pergunta": "pendentes sync o que é", "esperados": ["/operacao/modo-local#como-a-troca-acontece"]}
+{"pergunta": "morador nao consegue entrar no app", "esperados": ["/referencia/faq#operacao", "/operacao/suite#primeiro-acesso-do-morador"]}
+{"pergunta": "primeiro acesso do morador", "esperados": ["/operacao/suite#primeiro-acesso-do-morador"]}
+{"pergunta": "qual o endereco da pwa operacional", "esperados": ["/comecar/aplicacoes", "/operacao/pwa"]}
+{"pergunta": "instalar o app no computador", "esperados": ["/operacao/pwa", "/operacao/modo-local#acessar-a-pwa-local"]}
+{"pergunta": "ver logs de acesso", "esperados": ["tela:/porteiro/historico", "/operacao/pwa#consultas-rapidas"]}
+{"pergunta": "onde vejo o estado das leitoras", "esperados": ["tela:/porteiro/dispositivos", "/operacao/pwa#consultas-rapidas"]}
+{"pergunta": "reservas das areas comuns", "esperados": ["tela:/porteiro/areas-comuns", "/cliente/areas-comuns#na-pwa"]}
+{"pergunta": "onde fica o estacionamento", "esperados": ["tela:/porteiro/estacionamento"]}
+{"pergunta": "interfone atender chamada", "esperados": ["tela:/porteiro/interfonia"]}
+{"pergunta": "abrir porta pelo botao", "esperados": ["/operacao/pwa#consultas-rapidas"]}
+{"pergunta": "visao do turno", "esperados": ["tela:/porteiro/meu-turno", "/monitoramento/turnos#na-pwa"]}
+{"pergunta": "mudar tema escuro", "esperados": []}
+{"pergunta": "mudar o idioma para ingles", "esperados": []}
