@@ -1803,7 +1803,13 @@ class Ctx:
         ini = datetime.fromisoformat(periodo["inicio"])
         fim = datetime.fromisoformat(periodo["fim"])
         if periodo.get("padrao_aplicado"):
-            return f"últimas 24 horas (de {dm(ini)} {hm(ini)} a {dm(fim)} {hm(fim)}), padrão usado porque a pergunta não indicou período"
+            horas = (fim - ini).total_seconds() / 3600
+            if abs(horas - 24) < 0.1:
+                return f"últimas 24 horas (de {dm(ini)} {hm(ini)} a {dm(fim)} {hm(fim)}), padrão usado porque a pergunta não indicou período"
+            # Padrão de outra duração (ex.: 31 dias, 7 dias): o texto diz a janela que o backend aplicou.
+            dias = max(1, round(horas / 24))
+            sentido = "próximos" if fim > self.agora + timedelta(minutes=1) else "últimos"
+            return f"{sentido} {dias} dias (de {dm(ini)} {hm(ini)} a {dm(fim)} {hm(fim)}), padrão usado porque a pergunta não indicou período"
         if ini.date() == fim.date():
             d = ini.date()
             if d == self.hoje.date():
@@ -10989,6 +10995,11 @@ def _hp_texto_secao(ctx: Ctx, res: dict, chave: str) -> str:
     if "erro" in sec:
         return f"- {rot}: não consegui consultar ({sec['erro']['mensagem'].rstrip('.')})."
     per = ctx.rotulo(sec["periodo"]) if sec["periodo"] else ""
+    if res["modo"] == "ultima" and sec["periodo"]:
+        # Último registro: a janela é a de busca do backend (31 dias nas câmeras), não um período pedido.
+        ini_u, fim_u = datetime.fromisoformat(sec["periodo"]["inicio"]), datetime.fromisoformat(sec["periodo"]["fim"])
+        dias_u = max(1, round((fim_u - ini_u).total_seconds() / 86400))
+        per = f"busca nos últimos {dias_u} dias (de {dm(ini_u)} a {dm(fim_u)})"
     fonte = f"Fonte: {sec['fonte']}" + (f", {per}" if per else "") + "."
     if sec["total"] == 0:
         if res["modo"] == "ultima" and chave == "acesso":
@@ -12385,8 +12396,7 @@ def res_encomendas(ctx: Ctx, a: dict, itens: list, *, total=None, contagem=None,
         per = ctx.periodo_res(a)
     elif sit in (None, "retirada"):
         per = {"inicio": iso(ctx.agora - timedelta(days=7)), "fim": iso(ctx.agora), "fuso": ctx.fuso_nome, "padrao_aplicado": True}
-        if sit is None:
-            avisos.append(AVISO_ENC_PADRAO)
+        avisos.append(AVISO_ENC_PADRAO)  # backend: sem situação e com "retirada" (design-operacao A.4)
     if contagem is None:
         contagem = Counter(i["situacao"] for i in itens)
         if total and total > len(itens):
@@ -13427,9 +13437,13 @@ def _disp_nome(ctx: Ctx, tipo: str, local: dict) -> str:
     return f"{pref} {local['nome']}"
 
 
-def _disp_termo_resposta(ctx: Ctx, termo: str, tipo_arg: str | None, local: dict | None = None, forcar: str | None = None):
-    """Chamada com termo (nome/local) e resposta: 50% online, 30% offline, 10% dois, 10% nenhum."""
-    tp = "CAMERA" if tipo_arg == "camera" else "LEITORA"
+def _disp_termo_resposta(ctx: Ctx, termo: str, tipo_arg: str | None, local: dict | None = None, forcar: str | None = None,
+                         equipamento: str | None = None):
+    """Chamada com termo (nome/local) e resposta: 50% online, 30% offline, 10% dois, 10% nenhum.
+
+    `equipamento` (CAMERA|LEITORA) é o que a pergunta citou; sem `tipo` na chamada, o resultado
+    continua sendo do equipamento perguntado (uma pergunta de câmera não recebe só uma leitora)."""
+    tp = equipamento or ("CAMERA" if tipo_arg == "camera" else "LEITORA")
     local = local or ctx.local()
     caso = forcar or ctx._pesado([(c, c) for c in ["online", "offline", "dois", "nenhum"]], [0.5, 0.3, 0.1, 0.1])
     a = {"termo": termo}
@@ -13468,7 +13482,7 @@ def disp_por_nome(ctx: Ctx):
     cam = ctx.chance(0.4)
     r = _u(ctx, "disp_nome_camera" if cam else "disp_nome_leitora", local=local_falado(ctx, loc))
     tipo = ("camera" if cam else "leitora") if ctx.chance(0.6) else None
-    _disp_termo_resposta(ctx, r["local"], tipo, loc)
+    _disp_termo_resposta(ctx, r["local"], tipo, loc, equipamento="CAMERA" if cam else "LEITORA")
 
 
 @cenario("simples", 1.0 * 0.75)
@@ -14328,7 +14342,9 @@ def rtls_planta_abrir(ctx: Ctx):
     if com_termo and res["total"] == 1:
         p = res["itens"][0]
         extra_txt = "" if p["vista"] else " Ela ainda não está em nenhuma vista da tela Planta baixa."
-        return ctx.assistant(f"Encontrei a planta {p['nome']}; o botão abaixo abre a tela Planta baixa.{extra_txt}\n{ctx.fonte(res)}")
+        # O botão só existe quando o resultado trouxe link_tela.
+        abre = "o botão abaixo abre a tela Planta baixa" if res.get("link_tela") else "ela fica na tela Planta baixa"
+        return ctx.assistant(f"Encontrei a planta {p['nome']}; {abre}.{extra_txt}\n{ctx.fonte(res)}")
     ctx.assistant(f"{plural(res['total'], 'planta cadastrada', 'plantas cadastradas')}:\n{_linhas_plantas(res)}\n{ctx.fonte(res)}")
 
 
