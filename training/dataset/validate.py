@@ -2,7 +2,10 @@
 """Valida arquivos JSONL de conversas contra o contrato em shared/.
 
 Para cada linha confere:
-- JSON válido com "messages" (e "tools", se presente, idêntico a shared/tools.json);
+- JSON válido com "messages"; "ferramentas", se presente, é uma lista de nomes do
+  contrato na ordem canônica, com resolver_entidade e consultar_ajuda, e contém
+  toda ferramenta chamada; "tools", se presente, é shared/tools.json filtrado por
+  "ferramentas" (ou inteiro, sem o campo);
 - papéis e ordem: system (opcional, só no início) -> user -> [assistant com
   tool_calls -> um tool por chamada, na mesma ordem]* -> assistant final, e
   assim por diante nos turnos seguintes; a conversa termina com assistant sem
@@ -15,7 +18,8 @@ Para cada linha confere:
 - nenhuma resposta traz bloco <think>;
 - cobertura de parâmetros: em conjuntos com 4.000+ linhas, cada parâmetro e
   cada valor de enum de tools.json (exceto padrões documentados), além de
-  truncado=true nas ferramentas de lista, situacao=BLOCKED e fora_do_turno=true,
+  truncado=true nas ferramentas de lista, situacao=BLOCKED, fora_do_turno=true e
+  os sinais da rodada 4 (SINAIS_R4, tipos de alerta RTLS, lista inteira/filtrada),
   precisa aparecer pelo menos COBERTURA_MINIMA vezes (--sem-cobertura desliga).
 
 Usa o pacote `jsonschema` (com FormatChecker) quando ele está instalado e
@@ -81,7 +85,11 @@ class Validacao:
     def erros_res(self, nome: str, res) -> list[str]:
         if not isinstance(res, dict):
             return ["resultado não é objeto JSON"]
-        sub = self.schema_res["$defs"]["erro"] if "erro" in res else self.schema_res["$defs"].get(f"resultado_{nome}")
+        if "erro" in res:
+            sub = self.schema_res["$defs"]["erro"]
+        else:
+            chave = f"resultado_{nome}_equipe" if nome == "resumo_turno" and res.get("modo") == "equipe" else f"resultado_{nome}"
+            sub = self.schema_res["$defs"].get(chave)
         if sub is None:
             return [f"sem schema de resultado para '{nome}'"]
         erros = [f"[mini] {e}" for e in self.mini_res.erros(res, sub)]
@@ -99,8 +107,23 @@ class Validacao:
         cont: Counter = Counter()
         if not isinstance(obj, dict) or not isinstance(obj.get("messages"), list) or not obj["messages"]:
             return ["linha sem 'messages' (lista não vazia)"], cont
-        if "tools" in obj and obj["tools"] != self.tools:
-            erros.append("'tools' da linha difere de shared/tools.json (contrato desatualizado?)")
+        nomes_contrato = [t["function"]["name"] for t in self.tools]
+        lista = obj.get("ferramentas")
+        if lista is None:
+            esperadas = self.tools
+        elif (not isinstance(lista, list) or len(set(lista)) != len(lista)
+              or any(n not in nomes_contrato for n in lista)):
+            erros.append("'ferramentas' deve ser lista sem repetição de nomes do contrato")
+            esperadas, lista = self.tools, None
+        else:
+            if lista != [n for n in nomes_contrato if n in set(lista)]:
+                erros.append("'ferramentas' fora da ordem canônica de shared/tools.json")
+            faltam = [n for n in SEMPRE_NA_LISTA if n not in lista]
+            if faltam:
+                erros.append(f"'ferramentas' sem {faltam} (sempre na lista)")
+            esperadas = [t for t in self.tools if t["function"]["name"] in set(lista)]
+        if "tools" in obj and obj["tools"] != esperadas:
+            erros.append("'tools' da linha difere de shared/tools.json filtrado por 'ferramentas' (contrato desatualizado?)")
         msgs = obj["messages"]
         pend: list[tuple[str, str]] = []  # (id, nome) aguardando mensagem tool
         anterior = None
@@ -152,6 +175,8 @@ class Validacao:
                             erros.append(f"{w}: id ausente ou repetido")
                         ids.add(cid)
                         cont[f"chamada:{nome}"] += 1
+                        if lista is not None and nome not in lista:
+                            erros.append(f"{w}: chama '{nome}', que não está em 'ferramentas'")
                         bruto = fn.get("arguments")
                         try:
                             args = json.loads(bruto) if isinstance(bruto, str) else bruto
@@ -197,10 +222,25 @@ COBERTURA_MINIMA = 10
 COBERTURA_A_PARTIR_DE = 4000
 # Ferramentas cujo resultado é lista (devem aparecer também com truncado=true).
 FERRAMENTAS_LISTA = ("buscar_passagens", "observacoes_lpr", "eventos_camera", "ocorrencias", "alarmes",
-                     "resumo_turno", "visitas_abertas", "consultar_pessoas")
+                     "resumo_turno", "visitas_abertas", "consultar_pessoas",
+                     # rodada 4 (status_dispositivos fica de fora: a lista truncada de 50 equipamentos
+                     # passa do comprimento treinado; historico_placa tem truncado por seção, abaixo)
+                     "agenda", "encomendas", "estacionamento", "comunicados", "rastreamento", "consultar_ajuda")
+# Sempre na lista 'ferramentas' de cada linha (PLANO_RODADA4 §2.4).
+SEMPRE_NA_LISTA = ("resolver_entidade", "consultar_ajuda")
+# Sinais da rodada 4 que o modelo precisa ver pelo menos COBERTURA_MINIMA vezes.
+SINAIS_R4 = (
+    "resultado:historico_placa.secao_truncada", "resultado:historico_placa.secao_erro",
+    "resultado:resumo_turno.modo=equipe",
+    "lista:inteira", "lista:filtrada", "lista:filtrada_sem_chamada",
+)
 # Parâmetros que podem ficar sem cobertura: só repetiriam o valor padrão documentado.
 PARAMETROS_SO_PADRAO = {("veiculo_por_placa", "incluir_alertas"), ("resumo_turno", "incluir_pendencias"),
                         ("eventos_camera", "dias"), ("ocorrencias", "janela_dias"), ("alarmes", "janela_dias")}
+
+
+TIPOS_ALERTA_RTLS = ("FORBIDDEN_AREA", "EXPECTED_AREA", "DWELL_TIME", "CAPACITY_THRESHOLD", "LOW_BATTERY",
+                     "GATEWAY_OFFLINE", "OUTRO")
 
 
 def cobertura_parametros(tools: list, linhas, minimo: int = 10) -> dict:
@@ -213,8 +253,16 @@ def cobertura_parametros(tools: list, linhas, minimo: int = 10) -> dict:
     """
     props = {t["function"]["name"]: t["function"]["parameters"].get("properties", {}) for t in tools}
     cont: Counter = Counter()
+    n_contrato = len(tools)
     for obj in linhas:
         nomes_por_id = {}
+        lista = obj.get("ferramentas")
+        if lista is None or len(lista) == n_contrato:
+            cont["lista:inteira"] += 1
+        else:
+            cont["lista:filtrada"] += 1
+            if not any(m.get("tool_calls") for m in obj.get("messages", [])):
+                cont["lista:filtrada_sem_chamada"] += 1
         for m in obj.get("messages", []):
             for tc in m.get("tool_calls") or []:
                 fn = tc.get("function") or {}
@@ -247,6 +295,18 @@ def cobertura_parametros(tools: list, linhas, minimo: int = 10) -> dict:
                     cont["resultado:resolver_entidade.situacao=BLOCKED"] += 1
                 if nome == "resumo_turno" and any(i.get("fora_do_turno") is True for i in res.get("itens") or []):
                     cont["resultado:resumo_turno.fora_do_turno=true"] += 1
+                if nome == "resumo_turno" and res.get("modo") == "equipe":
+                    cont["resultado:resumo_turno.modo=equipe"] += 1
+                if nome == "historico_placa":
+                    for sec in ("acesso", "cameras"):
+                        x = res.get(sec) or {}
+                        if "erro" in x:
+                            cont["resultado:historico_placa.secao_erro"] += 1
+                        elif x.get("truncado") is True:
+                            cont["resultado:historico_placa.secao_truncada"] += 1
+                if nome == "rastreamento" and res.get("modo") == "alertas":
+                    for i in res.get("itens") or []:
+                        cont[f"resultado:rastreamento.alerta.tipo={i.get('tipo')}"] += 1
     esperados = []
     for nome, ps in props.items():
         for k, spec in ps.items():
@@ -257,6 +317,8 @@ def cobertura_parametros(tools: list, linhas, minimo: int = 10) -> dict:
                     esperados.append(f"{nome}.{k}={v}")
     esperados += [f"resultado:{n}.truncado=true" for n in FERRAMENTAS_LISTA]
     esperados += ["resultado:resolver_entidade.situacao=BLOCKED", "resultado:resumo_turno.fora_do_turno=true"]
+    esperados += list(SINAIS_R4)
+    esperados += [f"resultado:rastreamento.alerta.tipo={t}" for t in TIPOS_ALERTA_RTLS]
     abaixo = {e: cont.get(e, 0) for e in esperados if cont.get(e, 0) < minimo}
     return {"minimo": minimo, "contagens": dict(sorted(cont.items())), "abaixo_do_minimo": abaixo}
 
