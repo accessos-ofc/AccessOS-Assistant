@@ -186,6 +186,150 @@ class TesteMundo(unittest.TestCase):
         for texto, esperado in casos.items():
             self.assertEqual(_casa_tipo_pessoa(texto, tipos), esperado, texto)
 
+    def test_visitas_pendentes_juntam_cadastro_e_aprovacao(self):
+        # Item 0.1 da rodada 4 (backend): PENDING = PENDING + PENDING_APPROVAL, projetados como PENDING.
+        m = mundo_padrao()
+        self.assertEqual(m.convites[4].status, "PENDING_APPROVAL")
+        r = executar("visitas_abertas", {"status": "PENDING"}, validar_saida=True)
+        self.assertEqual([(i["convite_id"], i["status"]) for i in r["itens"]], [(4, "PENDING"), (5, "PENDING")])
+        ativos = executar("visitas_abertas", {})
+        self.assertTrue(all(i["status"] == "ACTIVE" for i in ativos["itens"]))
+        self.assertNotIn(4, [i["convite_id"] for i in ativos["itens"]])
+
+
+# LINK_PATTERN do PWA, como em assistant-tool-links.spec.ts do backend.
+PADRAO_LINK = re.compile(r"^/porteiro/[A-Za-z0-9/_-]{1,120}(?:\?[A-Za-z0-9_=&:.+%-]{1,200})?$")
+
+
+class TesteLinks(unittest.TestCase):
+    """link_tela do mock = assistant-tool-links.ts do backend (item 0.8 da rodada 4)."""
+
+    def test_porte_confere_com_spec_do_backend(self):
+        from datetime import datetime, timezone
+
+        from mock_backend import links as L
+        utc = lambda s: datetime.fromisoformat(s.replace("Z", "+00:00"))
+        self.assertEqual(L.link_historico(inicio=utc("2026-11-30T15:05:00.000Z"), fim=utc("2026-12-07T15:05:00.000Z"),
+                                          placa="TIK0A77"),
+                         "/porteiro/historico?from=2026-11-30T15:05:00.000Z&to=2026-12-07T15:05:00.000Z"
+                         "&placa=TIK0A77&acessos=1")
+        self.assertEqual(L.link_tela(L.HISTORICO, {"acessos": True, "nome": "Maria Souza", "q": "Maria", "placa": " ",
+                                                   "pessoa": 301, "resultado": None, "local": False}),
+                         "/porteiro/historico?pessoa=301&acessos=1")
+        self.assertEqual(L.link_tela(L.PESSOAS, {"termo": "Maria", "status": "ACTIVE"}), "/porteiro/pessoas?status=ACTIVE")
+        self.assertEqual(L.link_tela(L.HISTORICO, {"placa": "ABC 1D2*", "pessoa": 7}), "/porteiro/historico?pessoa=7")
+        self.assertEqual(L.link_tela(L.HISTORICO, {"pessoa": -1, "local": 2.5}), "/porteiro/historico")
+        longo = "A" * 120
+        link = L.link_tela(L.LIVRO, {"aba": "livro", "periodo": longo, "tipo": longo, "categoria": "RONDA"})
+        self.assertEqual(link, f"/porteiro/livro-de-turnos?aba=livro&periodo={longo}")
+        self.assertEqual(L.link_historico(inicio=utc("2026-01-01T00:00:00Z"), fim=utc("2026-12-01T00:00:00Z"),
+                                          pessoa_id=3, placa="ABC1D23"), "/porteiro/historico")
+        self.assertEqual(L.link_historico(inicio=utc("2026-12-01T00:00:00Z"), pessoa_id=3), "/porteiro/historico")
+        self.assertEqual(L.link_historico(placa="ABC1D23"), "/porteiro/historico?placa=ABC1D23&acessos=1")
+        self.assertEqual(L.link_historico(placa="Bloco A 101", apenas_acessos=False), "/porteiro/historico")
+        self.assertEqual(L.link_historico(inicio=utc("2026-12-01T03:00:00Z"), fim=utc("2026-12-03T15:00:00Z"),
+                                          placa="abc-1d23", pessoa_id=301, local_id=9, dispositivo_id=4, concedido=True,
+                                          tipo_sujeito="VEHICLE"),
+                         "/porteiro/historico?from=2026-12-01T03:00:00.000Z&to=2026-12-03T15:00:00.000Z&placa=ABC1D23"
+                         "&pessoa=301&local=9&dispositivo=4&resultado=liberado&sujeito=VEHICLE&acessos=1")
+        fim = utc("2026-12-03T15:00:00Z")
+        self.assertEqual(L.link_video_eventos(inicio=utc("2026-12-01T03:00:00Z"), fim=fim, dias=7, camera_id=21,
+                                              tipo="lpr", placa="tik0a77", velocidade_min=60, velocidade_max=120),
+                         "/porteiro/video-monitoramento/eventos?from=2026-12-01T03:00:00.000Z"
+                         "&to=2026-12-03T15:00:00.000Z&camera=21&tipo=lpr&placa=TIK0A77&vel_min=60&vel_max=120")
+        self.assertEqual(L.link_video_eventos(inicio=utc("2026-10-01T03:00:00Z"), fim=fim, camera_id=21),
+                         "/porteiro/video-monitoramento/eventos")
+        self.assertEqual(L.link_video_eventos(dias=2), "/porteiro/video-monitoramento/eventos")
+        self.assertEqual(L.link_video_eventos(dias=30), "/porteiro/video-monitoramento/eventos?dias=30")
+        self.assertEqual(L.link_video_eventos(velocidade_min=90, velocidade_max=30), "/porteiro/video-monitoramento/eventos")
+        self.assertEqual(L.link_incidentes(incidente_unico=91, status="OPEN"), "/porteiro/incidentes?incident=91&status=OPEN")
+        self.assertEqual(L.link_incidentes(), "/porteiro/incidentes")
+        self.assertEqual(L.link_alarmes(minha_fila=False, severidade="HIGH"), "/porteiro/alarmes")
+        self.assertEqual(L.link_alarmes(minha_fila=True, status="RESOLVED", severidade="HIGH"),
+                         "/porteiro/alarmes?visao=historico")
+        self.assertEqual(L.link_alarmes(minha_fila=True, alarme_unico="não é uuid"), "/porteiro/alarmes")
+        agora, dia = utc("2026-12-03T15:00:00Z"), utc("2026-12-03T03:00:00Z")
+        self.assertEqual(L.link_livro(inicio=utc("2026-12-02T15:00:00Z"), fim=agora, agora=agora,
+                                      inicio_do_dia_local=dia, categoria="PENDENCIA"),
+                         "/porteiro/livro-de-turnos?aba=livro&periodo=24h")
+        self.assertEqual(L.link_livro(inicio=utc("2026-12-03T09:00:00Z"), fim=agora, agora=agora, inicio_do_dia_local=dia),
+                         "/porteiro/livro-de-turnos?aba=livro")
+        self.assertEqual(L.link_visitantes(), "/porteiro/visitantes?aba=ativos")
+        self.assertEqual(L.link_veiculos("abc-1d23"), "/porteiro/veiculos?q=ABC1D23")
+        self.assertEqual(L.link_veiculos("Maria"), "/porteiro/veiculos")
+        self.assertEqual(L.iso_utc(datetime(2026, 12, 3, 12, 0, 0, 123456, tzinfo=timezone.utc)),
+                         "2026-12-03T12:00:00.123Z")
+
+    def test_links_das_ferramentas(self):
+        de, ate = "from=2026-11-25T18:40:00.000Z", "to=2026-11-26T18:40:00.000Z"
+        casos = [
+            ("buscar_passagens", {}, f"/porteiro/historico?{de}&{ate}&acessos=1"),
+            ("contar_passagens", {"placa": "abc-1d23", "concedido": False},
+             f"/porteiro/historico?{de}&{ate}&placa=ABC1D23&resultado=negado&acessos=1"),
+            ("ultima_passagem", {"placa": "ZZZ9Z99"}, "/porteiro/historico?placa=ZZZ9Z99&acessos=1"),
+            ("ultima_passagem", {"placa": "MXL5H33", "apenas_concedidas": True},
+             "/porteiro/historico?from=2026-11-25T20:45:00.000Z&to=2026-11-26T18:40:00.000Z&placa=MXL5H33"
+             "&resultado=liberado&acessos=1"),
+            ("observacoes_lpr", {"origem": "HEIMDALL_RADAR", "velocidade_min_kmh": 60},
+             f"/porteiro/video-monitoramento/eventos?{de}&{ate}&tipo=radar&vel_min=60"),
+            ("observacoes_lpr", {"apenas_cadastrados": True, "placa": "MXL5H33"},
+             f"/porteiro/video-monitoramento/eventos?{de}&{ate}&tipo=intelligence&placa=MXL5H33"),
+            ("contar_observacoes_lpr", {}, f"/porteiro/video-monitoramento/eventos?{de}&{ate}"),
+            ("veiculo_por_placa", {"placa": "mxl-5h33"}, "/porteiro/veiculos?q=MXL5H33"),
+            ("eventos_camera", {"modo": "resumo"}, "/porteiro/video-monitoramento/eventos?dias=7"),
+            ("eventos_camera", {"modo": "resumo", "dias": 31}, "/porteiro/video-monitoramento/eventos"),
+            ("eventos_camera", {"status_triagem": "FALSE_ALARM", "tipo": "loitering"},
+             f"/porteiro/video-monitoramento/eventos?{de}&{ate}&tipo=loitering&falso_alarme=1"),
+            ("ocorrencias", {"modo": "metricas"}, "/porteiro/incidentes"),
+            ("ocorrencias", {"status": "OPEN"}, "/porteiro/incidentes?status=OPEN"),
+            ("alarmes", {"modo": "metricas"}, "/porteiro/alarmes"),
+            ("alarmes", {"status": "OPEN"}, "/porteiro/alarmes"),
+            ("resumo_turno", {}, "/porteiro/livro-de-turnos?aba=livro"),
+            ("resumo_turno", {"inicio": "2026-11-26T00:00:00-03:00"}, "/porteiro/livro-de-turnos?aba=livro&periodo=today"),
+            ("resumo_turno", {"inicio": "2026-11-19T15:40:00-03:00", "categoria": "RONDA"},
+             "/porteiro/livro-de-turnos?aba=livro&periodo=7d&categoria=RONDA"),
+            ("visitas_abertas", {"status": "PENDING"}, "/porteiro/visitantes?aba=pendentes"),
+            ("visitas_abertas", {"tipo": "SERVICE_PROVIDER"}, "/porteiro/visitantes?aba=terceirizados"),
+            ("visitas_abertas", {}, "/porteiro/visitantes?aba=ativos"),
+            ("resolver_entidade", {"tipo": "local", "termo": "Entrada"}, None),
+        ]
+        for nome, args, esperado in casos:
+            r = executar(nome, args, validar_saida=True)
+            if "erro" in r:
+                continue
+            self.assertIn("link_tela", r, nome)  # como o backend: sempre presente, null quando não há tela
+            self.assertEqual(r["link_tela"], esperado, (nome, args))
+        # Ocorrência ou alarme único: o link abre o item (alarme só na fila do próprio operador).
+        r = executar("alarmes", {"minha_fila": True, "status": "OPEN", "severidade": "CRITICAL"})
+        self.assertEqual(r["total"], 1)
+        self.assertEqual(r["link_tela"],
+                         f"/porteiro/alarmes?alarme={r['itens'][0]['id']}&visao=ativos&severidade=CRITICAL")
+        pessoa = next(p.id for p in mundo_padrao().pessoas.values() if p.site_id == 1)
+        r = executar("ultima_passagem", {"pessoa_id": pessoa})
+        self.assertIsNone(r["link_tela"])
+
+    def test_links_das_questoes_seguem_o_padrao_do_pwa(self):
+        vistos = set()
+        for q in QUESTOES:
+            chamadas = list(q.get("chamadas_referencia", [])) + [c for h in q["historico"] for c in h.get("chamadas", [])]
+            for c in chamadas:
+                r = executar(c["nome"], c["argumentos"], q.get("usuario"), q.get("agora"))
+                link = r.get("link_tela")
+                if not link:
+                    continue
+                vistos.add(link.split("?")[0])
+                self.assertRegex(link, PADRAO_LINK, (q["id"], c["nome"]))
+                query = link.partition("?")[2]
+                self.assertLessEqual(len(query), 200)
+                self.assertNotIn("+", query)
+                for v in c["argumentos"].values():
+                    if isinstance(v, str) and " " in v.strip():
+                        self.assertNotIn(v, link, q["id"])  # nome ou texto livre nunca vai para o link
+        for rota in ("/porteiro/historico", "/porteiro/video-monitoramento/eventos", "/porteiro/visitantes",
+                     "/porteiro/livro-de-turnos", "/porteiro/incidentes", "/porteiro/alarmes", "/porteiro/pessoas",
+                     "/porteiro/veiculos"):
+            self.assertIn(rota, vistos)
+
 
 class TesteQuestoes(unittest.TestCase):
     def test_quantidade_e_ids(self):

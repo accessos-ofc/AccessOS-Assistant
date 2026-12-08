@@ -9,7 +9,9 @@ Comportamento espelha o contrato (shared/README.md):
 - aplica os padrões de período (últimas 24 h; 12 h no livro sem turno aberto);
 - devolve o envelope `{ferramenta, fonte, site, periodo, total, itens, truncado}`
   com no máximo 50 itens e `total` real, no formato de
-  shared/tool_results.schema.json (conferido em `validar_saida=True`).
+  shared/tool_results.schema.json (conferido em `validar_saida=True`);
+- monta `link_tela` com as rotas reais do PWA, como o backend (links.py é o porte de
+  assistant-tool-links.ts), e devolve null quando não há tela que reproduza a resposta.
 """
 
 from __future__ import annotations
@@ -21,8 +23,7 @@ from bisect import bisect_left, bisect_right
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
-from urllib.parse import urlencode
-
+from . import links as L
 from .esquema import Validador
 from .mundo import (FUSO, FUSO_NOME, MOTIVOS, TIPOS_CAMERA_PT, Evento, Mundo, Usuario,
                     mundo_padrao)
@@ -32,6 +33,8 @@ CAMINHO_TOOLS = RAIZ_REPO / "shared" / "tools.json"
 CAMINHO_SCHEMA_RESULTADOS = RAIZ_REPO / "shared" / "tool_results.schema.json"
 
 PERIODO_MAXIMO = timedelta(days=92)
+# Convites que o filtro PENDING devolve (projetados como PENDING): aguardando cadastro ou aprovação.
+STATUS_PENDENTES = ("PENDING", "PENDING_APPROVAL")
 LIMITE_MAXIMO = 50
 
 
@@ -250,8 +253,8 @@ class Backend:
         out.update(extra)
         out["itens"] = itens
         out["truncado"] = total > len(itens)
-        if link:
-            out["link_tela"] = link
+        # Como o backend: toda resposta de sucesso traz link_tela (null quando não há tela que reproduza).
+        out["link_tela"] = link
         if avisos:
             out["avisos"] = avisos[:5]
         return out
@@ -315,6 +318,16 @@ class Backend:
         }
 
     # ------------------------------------------------ passagens (filtro comum)
+    @staticmethod
+    def _link_passagens(args: dict, inicio: Optional[datetime], fim: Optional[datetime]) -> str:
+        """linkHistorico sobre consultaDePassagens: janela inteira (sem cortar em agora), sempre acessos=1;
+        `unidade` e `motivo` não têm filtro na tela e ficam fora."""
+        inteiro = lambda k: args[k] if isinstance(args.get(k), int) and args[k] else None
+        return L.link_historico(inicio=inicio, fim=fim, placa=args.get("placa"), pessoa_id=inteiro("pessoa_id"),
+                                local_id=inteiro("local_id"), dispositivo_id=inteiro("dispositivo_id"),
+                                concedido=args.get("concedido") if isinstance(args.get("concedido"), bool) else None,
+                                tipo_sujeito=args.get("tipo_sujeito") or None)
+
     def _filtra_eventos(self, args: dict, ctx: "_Contexto", i: datetime, f: datetime) -> List[Evento]:
         sid = ctx.site.id
         self._checa_id(self.m.pessoas, args.get("pessoa_id"), sid, "Pessoa")
@@ -438,7 +451,7 @@ class Backend:
         evs = self._filtra_eventos(args, ctx, i, f)
         lim = args.get("limite", 20)
         itens = [self._passagem(e) for e in reversed(evs[-lim:])]
-        link = "/logs-acesso?" + urlencode({"from": per["inicio"], "to": per["fim"]})
+        link = self._link_passagens(args, i, f)
         return self._envelope("buscar_passagens", "Logs de acesso", ctx, per, itens, len(evs), link,
                               resumo=self._resumo(evs))
 
@@ -468,7 +481,7 @@ class Backend:
                 itens = sorted(grupos.values(), key=lambda g: (-g["total"], g["rotulo"]))
         total_itens = len(itens)
         out = self._envelope("contar_passagens", "Logs de acesso", ctx, per, itens[:LIMITE_MAXIMO], len(evs),
-                             "/logs-acesso?" + urlencode({"from": per["inicio"], "to": per["fim"]}),
+                             self._link_passagens(args, i, f),
                              resumo=self._resumo(evs), agrupado_por=grupo)
         out["truncado"] = total_itens > LIMITE_MAXIMO
         return out
@@ -502,6 +515,8 @@ class Backend:
             elif ultimo:
                 itens.append(self._item_ultima(ultimo, ctx, pessoa_id=pessoa.id))
             fonte = "Presença"
+            # Como o backend: por pessoa não há tela que reproduza a resposta (Presença).
+            link = None
         else:
             placa = normalizar_placa(args["placa"])
             ultimo = None
@@ -511,7 +526,14 @@ class Backend:
             if ultimo:
                 itens.append(self._item_ultima(ultimo, ctx, placa=placa))
             fonte = "Logs de acesso"
-        return self._envelope("ultima_passagem", fonte, ctx, None, itens, len(itens))
+            # Como o backend: do minuto da última passagem até agora (no máximo 92 dias, a janela da tela);
+            # sem passagem, só a placa.
+            ini_link = fim_link = None
+            if ultimo:
+                ini_link = ultimo.t.replace(second=0, microsecond=0)
+                fim_link = min(ctx.agora, ini_link + timedelta(days=L.JANELA_MAXIMA_DIAS["historico"]))
+            link = L.link_historico(inicio=ini_link, fim=fim_link, placa=placa, concedido=True if so_ok else None)
+        return self._envelope("ultima_passagem", fonte, ctx, None, itens, len(itens), link)
 
     def _item_ultima(self, e: Evento, ctx, pessoa_id=None, placa=None):
         return {
@@ -525,6 +547,7 @@ class Backend:
 
     def _observacoes_lpr(self, args, ctx):
         i, f, per = self._periodo(args, ctx)
+        link = L.link_observacoes_lpr(args, i, f)  # janela inteira, antes de cortar em agora
         sid = ctx.site.id
         self._checa_id(self.m.cameras, args.get("camera_id"), sid, "Câmera")
         placa = normalizar_placa(args.get("placa"))
@@ -558,13 +581,14 @@ class Backend:
         if ("velocidade_min_kmh" in args or "velocidade_max_kmh" in args) and args.get("origem") not in (None, "HEIMDALL_RADAR"):
             avisos = ["Velocidade só existe em leituras de radar (HEIMDALL_RADAR)."]
         return self._envelope("observacoes_lpr", "Analytics LPR", ctx, per, itens, len(obs),
-                              "/analytics-lpr?" + urlencode({"from": per["inicio"], "to": per["fim"]}), avisos)
+                              link, avisos)
 
     def _contar_observacoes_lpr(self, args, ctx):
         """Mesma semântica do backend real (CameraAnalyticsService.summarizeVehicleReadings)."""
         i, f, per = self._periodo(args, ctx)
         if f - i > timedelta(days=31):
             raise ErroFerramenta("PARAMETRO_INVALIDO", "Para contar leituras de placa, consulte no máximo 31 dias.")
+        link = L.link_observacoes_lpr(args, i, f)
         sid = ctx.site.id
         self._checa_id(self.m.cameras, args.get("camera_id"), sid, "Câmera")
         placa = normalizar_placa(args.get("placa"))
@@ -646,7 +670,7 @@ class Backend:
         if agrupar and grupos_total > len(itens):
             avisos = [f"Há {grupos_total} grupos; listados os {len(itens)} primeiros."]
         out = self._envelope("contar_observacoes_lpr", "Analytics LPR", ctx, per, itens, m["total"],
-                             "/porteiro/video-monitoramento/eventos", avisos,
+                             link, avisos,
                              resumo=resumo, maior_velocidade=maior, agrupado_por=agrupar,
                              ordenado_por=ordenar, grupos_total=grupos_total)
         out["truncado"] = bool(agrupar) and grupos_total > len(itens)
@@ -671,7 +695,7 @@ class Backend:
                                     "local_nome": self.m.locais[e.local_id].nome})
             alertas.sort(key=lambda a: a["ocorrido_em"], reverse=True)
         return self._envelope("veiculo_por_placa", "Estacionamento", ctx, per, itens, len(itens),
-                              placa=placa, situacao_cadastro=situacao,
+                              L.link_veiculos(placa), placa=placa, situacao_cadastro=situacao,
                               lista_bloqueio=placa in self.m.lista_bloqueio.get(sid, []), alertas=alertas[:30])
 
     def _eventos_camera(self, args, ctx):
@@ -700,9 +724,12 @@ class Backend:
                 tot[x.tipo] = tot.get(x.tipo, 0) + 1
                 n += 1
             itens = [{"dia": d, "total": sum(v.values()), "por_tipo": dict(sorted(v.items()))} for d, v in por_dia.items()]
-            return self._envelope("eventos_camera", "Analíticos de câmera", ctx, per, itens, n, None, avisos,
+            link = L.link_video_eventos(dias=dias, camera_id=args.get("camera_id"))
+            return self._envelope("eventos_camera", "Analíticos de câmera", ctx, per, itens, n, link, avisos,
                                   modo="resumo", resumo={"janela_dias": dias, "por_tipo": dict(sorted(tot.items()))})
         i, f, per = self._periodo(args, ctx)
+        link = L.link_video_eventos(inicio=i, fim=f, camera_id=args.get("camera_id"), tipo=args.get("tipo"),
+                                    falso_alarme=args.get("status_triagem") == "FALSE_ALARM")
         if "dias" in args:
             avisos.append("'dias' só vale no modo resumo.")
         f = min(f, ctx.agora)
@@ -726,7 +753,7 @@ class Backend:
                           "local": self._local_ref(cam.local_id), "status_triagem": x.triagem, "origem": x.origem,
                           "vinculado_a_ocorrencia": x.vinculado})
         return self._envelope("eventos_camera", "Analíticos de câmera", ctx, per, itens, len(evs),
-                              "/camera-analytics?" + urlencode({"from": per["inicio"], "to": per["fim"]}), avisos,
+                              link, avisos,
                               modo="lista", resumo=None)
 
     def _ocorrencias(self, args, ctx):
@@ -749,7 +776,7 @@ class Backend:
                    "por_status": dict(sorted(por_status.items()))}
             avisos = ["status, minhas, inicio e fim são ignorados no modo metricas."] if any(
                 k in args for k in ("status", "minhas", "inicio", "fim")) else None
-            return self._envelope("ocorrencias", "Ocorrências", ctx, per, [], len(criadas), None, avisos,
+            return self._envelope("ocorrencias", "Ocorrências", ctx, per, [], len(criadas), L.INCIDENTES, avisos,
                                   modo="metricas", metricas=met)
         per = None
         if "inicio" in args or "fim" in args:
@@ -780,7 +807,9 @@ class Backend:
                           "encerrada_em": fmt(o.encerrada),
                           "tempo_resolucao_min": int((o.encerrada - o.criada).total_seconds() // 60) if o.encerrada else None,
                           "solicitante": self._pessoa_ref(o.solicitante_id)})
-        return self._envelope("ocorrencias", "Ocorrências", ctx, per, itens, len(todas), "/incidents",
+        link = L.link_incidentes(status=args.get("status"), minhas=args.get("minhas") is True,
+                                 incidente_unico=itens[0]["id"] if len(todas) == 1 and itens else None)
+        return self._envelope("ocorrencias", "Ocorrências", ctx, per, itens, len(todas), link,
                               modo="lista", metricas=None)
 
     def _alarmes(self, args, ctx):
@@ -813,7 +842,7 @@ class Backend:
             }
             avisos = ["status, severidade, origem, minha_fila, inicio e fim são ignorados no modo metricas."] if any(
                 k in args for k in ("status", "severidade", "origem", "minha_fila", "inicio", "fim")) else None
-            return self._envelope("alarmes", "Central de alarmes", ctx, per, [], len(jan), None, avisos,
+            return self._envelope("alarmes", "Central de alarmes", ctx, per, [], len(jan), L.ALARMES, avisos,
                                   modo="metricas", metricas=met)
         i, f, per = self._periodo(args, ctx)
         sel = [a for a in todos if i <= a.ultima <= f]
@@ -831,7 +860,10 @@ class Backend:
                   "resolvido_em": fmt(a.resolvido), "escalado": a.escalado, "prazo_sla_em": fmt(a.prazo_sla)}
                  for a in sel[:lim]]
         return self._envelope("alarmes", "Central de alarmes", ctx, per, itens, len(sel),
-                              "/alarm-center?" + urlencode({"from": per["inicio"], "to": per["fim"]}),
+                              L.link_alarmes(minha_fila=args.get("minha_fila") is True,
+                                             status=args.get("status"), severidade=args.get("severidade"),
+                                             alarme_unico=itens[0]["id"] if len(sel) == 1 and len(itens) == 1
+                                             else None),
                               modo="lista", metricas=None)
 
     def _resumo_turno(self, args, ctx):
@@ -842,6 +874,9 @@ class Backend:
             i, f, per = self._periodo(args, ctx, inicio_padrao=turno.iniciado)
         else:
             i, f, per = self._periodo(args, ctx, horas_padrao=12)
+        agora_local = ctx.agora.astimezone(FUSO)
+        link = L.link_livro(inicio=i, fim=f, agora=ctx.agora, categoria=args.get("categoria"),
+                            inicio_do_dia_local=agora_local.replace(hour=0, minute=0, second=0, microsecond=0))
         f = min(f, ctx.agora)
         ents = [x for x in self.m.livro if x.site_id == sid and i <= x.t <= f
                 and ("categoria" not in args or x.categoria == args["categoria"])]
@@ -863,12 +898,14 @@ class Backend:
             tr = {"id": turno.id, "status": turno.status, "em_pausa": turno.em_pausa, "operador_nome": turno.operador_nome,
                   "iniciado_em": fmt(turno.iniciado), "previsto_fim_em": fmt(turno.previsto_fim),
                   "pendencias_no_inicio": turno.pendencias_no_inicio}
-        return self._envelope("resumo_turno", "Livro do posto e Turnos", ctx, per, itens, len(ents), "/shift-book",
+        return self._envelope("resumo_turno", "Livro do posto e Turnos", ctx, per, itens, len(ents), link,
                               turno=tr, pendencias=pend[:50])
 
     def _visitas_abertas(self, args, ctx):
         sid = ctx.site.id
-        status = args.get("status", "ACTIVE")
+        # Como o backend (item 0.1 da rodada 4): PENDING do contrato = "aguardando cadastro ou aprovação",
+        # então a consulta junta PENDING e PENDING_APPROVAL e a projeção devolve os dois como PENDING.
+        status = "PENDING" if args.get("status") == "PENDING" else "ACTIVE"
         tt = tokens(args["termo"]) if args.get("termo") else None
         sel = []
         for c in self.m.convites.values():
@@ -877,7 +914,7 @@ class Backend:
             if status == "ACTIVE":
                 if not (c.status == "ACTIVE" and c.data_visita <= ctx.agora <= c.valido_ate):
                     continue
-            elif c.status != status:
+            elif c.status not in STATUS_PENDENTES:
                 continue
             if "tipo" in args and c.tipo != args["tipo"]:
                 continue
@@ -902,11 +939,12 @@ class Backend:
                     ult = {"ocorrido_em": fmt(e.t), "concedido": e.decisao == "GRANTED",
                            "motivo_descricao": MOTIVOS.get(e.motivo, e.motivo), "local": self._local_ref(e.local_id)}
             itens.append({"convite_id": c.id, "convidado_nome": c.convidado_nome, "tipo": c.tipo,
-                          "status": "ACTIVE" if status == "ACTIVE" else c.status,
+                          "status": status,
                           "anfitriao": self._pessoa_ref(c.anfitriao_id), "unidade": self._unidade_ref(c.unidade_id),
                           "data_visita": fmt(c.data_visita), "valido_ate": fmt(c.valido_ate),
                           "janela_diaria": c.janela, "ultimo_acesso": ult})
-        return self._envelope("visitas_abertas", "Visitantes", ctx, None, itens, len(sel), "/visitors")
+        return self._envelope("visitas_abertas", "Visitantes", ctx, None, itens, len(sel),
+                              L.link_visitantes(status=status, tipo=args.get("tipo")))
 
     def _consultar_pessoas(self, args, ctx):
         sid = ctx.site.id
@@ -948,9 +986,8 @@ class Backend:
                   "situacao": p.situacao, "site_id": p.site_id} for p in sel[:lim]]
         # Como linkPessoas do backend: a tela só filtra `status` pela URL. Com termo (nome), tipo ou unidade o
         # total da tela não bateria com a resposta, então o link sai sem query. O termo nunca vai para a URL.
-        link = "/porteiro/pessoas"
-        if tt is None and tipos is None and "unidade_id" not in args and "situacao" in args:
-            link += "?" + urlencode({"status": args["situacao"]})
+        link = L.link_pessoas(situacao=args.get("situacao"), por_termo=tt is not None, por_tipo=tipos is not None,
+                              por_unidade="unidade_id" in args)
         return self._envelope("consultar_pessoas", "Cadastro", ctx, None, itens, len(sel), link)
 
 

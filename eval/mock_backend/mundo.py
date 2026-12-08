@@ -1201,7 +1201,9 @@ class Mundo:
           T("2026-11-26 14:00"), T("2026-11-26 22:00"), None)
         c(3, 1, "Wellington Sá", "SERVICE_PROVIDER", "ACTIVE", None, None,
           T("2026-11-23 08:00"), T("2026-11-30 18:00"), "08:00-17:00", pessoa_id=self.wellington.id)
-        c(4, 1, "Diogo Benevides", "VISITOR", "PENDING", self.alcides.id, self.unidade("Bloco C - 301").id,
+        # Status do banco: PENDING (aguardando o cadastro do convidado) e PENDING_APPROVAL (aguardando a
+        # aprovação do anfitrião). O filtro PENDING do contrato devolve os dois, projetados como PENDING.
+        c(4, 1, "Diogo Benevides", "VISITOR", "PENDING_APPROVAL", self.alcides.id, self.unidade("Bloco C - 301").id,
           T("2026-11-27 10:00"), T("2026-11-27 20:00"), None)
         c(5, 1, "Sandoval Brites", "SERVICE_PROVIDER", "PENDING", self.teodoro.id, self.unidade("Bloco C - 101").id,
           T("2026-11-28 09:00"), T("2026-11-28 17:00"), None)
