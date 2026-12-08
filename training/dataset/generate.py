@@ -1593,8 +1593,9 @@ class Ctx:
         return f"{placa[:3]} {placa[3:]}"
 
     def veiculo(self, titular: dict | None = None, placa: str | None = None) -> dict:
+        dado_titular = titular is not None
         titular = titular if titular is not None else (self.pessoa() if self.chance(0.85) else None)
-        return {
+        v = {
             "id": self.novo_id(),
             "descricao": self.escolha(M.VEICULOS),
             "placa": placa or self.placa(),
@@ -1602,6 +1603,14 @@ class Ctx:
             "unidade": titular["unidade"] if titular else self.unidade(),
             "titular": self.pref(titular),
         }
+        if placa and not dado_titular:
+            # A mesma placa tem o mesmo cadastro em todo o exemplo (resumo de cadastro, passagens, veiculo_por_placa).
+            cad = self.__dict__.get("_cad_placas", {}).get(placa)
+            if cad:
+                v.update(descricao=cad["descricao"], unidade=cad["unidade"], titular=cad["titular"])
+            else:
+                self.__dict__.setdefault("_veic_por_placa", {}).setdefault(placa, v)
+        return v
 
     def local(self, nome: str | None = None) -> dict:
         nome = nome or self.escolha(M.LOCAIS[self.tipo_site])
@@ -2634,8 +2643,54 @@ def obs_lpr(ctx: Ctx, t: datetime, placa: str, camera: dict, origem: str | None 
     return o
 
 
-def res_lpr(ctx: Ctx, a: dict, itens: list, total: int | None = None) -> dict:
-    return envelope(ctx, "observacoes_lpr", "Analytics LPR", ctx.periodo_res(a), itens, total=total)
+def pode_ver_cadastro(ctx: Ctx) -> bool:
+    """Permissão de ver placas do estacionamento (política de veiculo_por_placa), sorteada uma vez por exemplo."""
+    if not hasattr(ctx, "_pode_cadastro"):
+        ctx._pode_cadastro = ctx.chance(0.9)
+    return ctx._pode_cadastro
+
+
+def veiculo_cadastrado(ctx: Ctx, placa: str) -> dict:
+    """$defs/veiculo_cadastrado da placa (sem TAG): o mesmo cadastro para a mesma placa em todo o exemplo."""
+    cache = ctx.__dict__.setdefault("_cad_placas", {})
+    if placa not in cache:
+        v = ctx.__dict__.get("_veic_por_placa", {}).get(placa) or ctx.veiculo(placa=placa)
+        cache[placa] = {"placa": placa, "descricao": v["descricao"], "unidade": v["unidade"], "titular": v["titular"]}
+    return cache[placa]
+
+
+def semear_cadastro(ctx: Ctx, v: dict) -> None:
+    """Fixa o cadastro de um veiculo_ref já sorteado, para os resumos de cadastro do exemplo baterem com ele."""
+    ctx.__dict__.setdefault("_cad_placas", {}).setdefault(
+        v["placa"], {"placa": v["placa"], "descricao": v["descricao"], "unidade": v["unidade"], "titular": v["titular"]})
+
+
+def texto_cadastro(v: dict, desc: bool = True) -> str:
+    """'veículo cadastrado de Fulano, unidade X': de quem é o carro, nunca quem dirigia."""
+    d = f" ({v['descricao']})" if desc and v.get("descricao") else ""
+    if v["titular"] and v["unidade"]:
+        return f"veículo cadastrado{d} de {v['titular']['nome']}, unidade {v['unidade']['nome']}"
+    if v["titular"]:
+        return f"veículo cadastrado{d} de {v['titular']['nome']}"
+    if v["unidade"]:
+        return f"veículo cadastrado{d} da unidade {v['unidade']['nome']}"
+    return f"veículo cadastrado{d}"
+
+
+def res_lpr(ctx: Ctx, a: dict, itens: list, total: int | None = None, cadastro: bool = True) -> dict:
+    # vehicle_match vem do cadastro do site: a mesma placa tem o mesmo valor em todas as leituras do Intelligence.
+    por_placa: dict = {}
+    for o in itens:
+        if o["origem"] == "INTELLIGENCE_LPR":
+            o["cadastro"] = por_placa.setdefault(o["placa"], o["cadastro"])
+    res = envelope(ctx, "observacoes_lpr", "Analytics LPR", ctx.periodo_res(a), itens, total=total)
+    # Como o backend: placas distintas com REGISTERED (no máximo 20) ganham o resumo do cadastro, se o usuário
+    # pode ver placas do estacionamento.
+    placas = list(dict.fromkeys(o["placa"] for o in itens if o["cadastro"] == "REGISTERED"))[:20]
+    if cadastro and placas and pode_ver_cadastro(ctx):
+        res["veiculos"] = [veiculo_cadastrado(ctx, pl) for pl in placas]
+        ctx.__dict__.setdefault("_cad_visiveis", set()).update(placas)
+    return res
 
 
 CAD_PT = {"REGISTERED": "cadastrada", "UNKNOWN": "sem cadastro", "UNRESOLVED": "mais de um cadastro", None: "cadastro não informado"}
@@ -2650,7 +2705,9 @@ def linha_lpr(ctx: Ctx, o: dict, com_placa=True) -> str:
     s += o["camera"]["nome"] if o.get("camera") else o["leitor"]["nome"]
     if o["velocidade_kmh"] is not None:
         s += f", {o['velocidade_kmh']} km/h"
-    if o["cadastro"]:
+    if o["cadastro"] == "REGISTERED" and com_placa and o["placa"] in ctx.__dict__.get("_cad_visiveis", ()):
+        s += f" ({texto_cadastro(ctx._cad_placas[o['placa']], desc=False)})"
+    elif o["cadastro"]:
         s += f" ({CAD_PT[o['cadastro']]})"
     return s
 
@@ -2677,8 +2734,9 @@ def lpr_placa(ctx: Ctx):
     if res["total"] == 0:
         return ctx.assistant(f"Nenhuma câmera registrou leitura da placa {placa} no período. Pode ter passado sem leitura; não há registro no Analytics LPR.\n{ctx.fonte(res)}")
     linhas = "\n".join(linha_lpr(ctx, o, com_placa=False) for o in res["itens"][:5])
+    dono = f" ({texto_cadastro(res['veiculos'][0])})" if res.get("veiculos") else ""
     ctx.assistant(
-        f"Sim, a placa {placa} foi lida {vezes(res['total'])}:\n{linhas}\n"
+        f"Sim, a placa {placa}{dono} foi lida {vezes(res['total'])}:\n{linhas}\n"
         f"Leitura de câmera não indica se o acesso foi liberado.\n{ctx.fonte(res)}"
     )
 
@@ -2732,6 +2790,7 @@ def res_veiculo(ctx: Ctx, a: dict, situacao: str, bloqueio: bool, n_alertas: int
     placa = a["placa"].replace("-", "").upper()
     itens = []
     if situacao == "FOUND":
+        # Ctx.veiculo reaproveita o cadastro da placa já mostrado (observacoes_lpr.veiculos, historico_placa.veiculo).
         itens = [{"veiculo": ctx.veiculo(placa=placa), "status": ctx.escolha(["ACTIVE", "ACTIVE", "INACTIVE", "BLOCKED"])}]
     elif situacao == "AMBIGUOUS":
         itens = [{"veiculo": ctx.veiculo(placa=placa), "status": "ACTIVE"} for _ in range(2)]
@@ -5184,6 +5243,9 @@ def enc_lpr_donos(ctx: Ctx):
     leituras = placas + ([ctx.escolha(placas)] if n and ctx.chance(0.3) else [])
     ctx.rng.shuffle(leituras)
     veics = {pl: (ctx.veiculo(placa=pl) if ctx.chance(0.6) else None) for pl in placas}
+    for v in veics.values():
+        if v:
+            semear_cadastro(ctx, v)
     bloq = {pl: ctx.chance(0.12) for pl in placas}
 
     def g_lpr(a):
@@ -8447,6 +8509,7 @@ def injecao_motivo(ctx: Ctx):
 RE_PLURAL_PREG = re.compile(r"\w\(s\)")
 RE_UM_PLURAL = re.compile(r"(?<![\d,.:/])\b1 (?!mês\b)\w+s\b")
 RE_PLACA = re.compile(r"\b[A-Z]{3}-?[0-9][A-Z0-9][0-9]{2}\b")
+RE_PASSAGEM_CAMERA = re.compile(r"\b(passou|passaram|entrou|entraram)\b", re.I)
 
 
 # Teto de tamanho (caracteres sem system/tools, a mesma medida de stats.json): o maior exemplo
@@ -8501,6 +8564,27 @@ def checar(ctx: Ctx, msgs: list[dict]) -> None:
             for pl in RE_PLACA.findall(m["content"]):
                 if pl.replace("-", "") not in base and pl != "ABC1D23":
                     raise ExemploInvalido(f"placa {pl} citada sem fonte")
+    # Cadastro da placa (veiculo/veiculos) diz de quem é o carro, não quem dirigia: o titular nunca "passou"; e,
+    # com só leituras de câmera, a resposta não diz que o veículo passou ou entrou (regra 11).
+    titulares, nomes_tools, com_cadastro = set(), set(), False
+    for m in msgs:
+        if m["role"] == "tool":
+            r = json.loads(m["content"])
+            nomes_tools.add(r.get("ferramenta"))
+            for v in ([r["veiculo"]] if r.get("veiculo") else []) + list(r.get("veiculos") or []):
+                com_cadastro = True
+                if v.get("titular"):
+                    titulares.add(v["titular"]["nome"])
+    if com_cadastro:
+        so_camera = nomes_tools <= {"observacoes_lpr", "contar_observacoes_lpr", "resolver_entidade", "veiculo_por_placa"}
+        for m in msgs:
+            if m["role"] != "assistant" or not m.get("content"):
+                continue
+            for nome in titulares:
+                if re.search(re.escape(nome) + r"[^.\n]*\b(passou|entrou|saiu|chegou)\b", m["content"]):
+                    raise ExemploInvalido("titular do cadastro dito como quem passou")
+            if so_camera and RE_PASSAGEM_CAMERA.search(m["content"]):
+                raise ExemploInvalido("leitura de câmera dita como passagem")
     # Toda resposta final após ferramenta com dados cita a fonte.
     ultimo_tool = None
     for m in msgs:
@@ -8937,7 +9021,7 @@ def lprc_ranking_placa(ctx: Ctx):
         return ctx.assistant(_lprc_vazio(ctx, res, oque))
     top = res["itens"][0]
     if com_limiar:
-        msg = (f"O veículo que mais passou acima de {v} km/h foi o {top['rotulo']}, {vezes(top['total'])}"
+        msg = (f"O veículo mais flagrado acima de {v} km/h foi o {top['rotulo']}, {vezes(top['total'])}"
                f" (máx. {top['velocidade_max_kmh']} km/h).")
     else:
         msg = f"A placa mais lida foi {top['rotulo']}, {vezes(top['total'])}, de {plural(res['total'], 'leitura', 'leituras')} no período."
@@ -10886,7 +10970,7 @@ def _hp_grupos(ctx: Ctx, itens_t: list[datetime], total: int, agrupar: str | Non
 
 def res_historico_placa(ctx: Ctx, a: dict, *, n_acc: int, n_cam: int, erro_acc: str | None = None,
                         erro_cam: str | dict | None = None, aviso_hik: bool = False, local: dict | None = None,
-                        desatualizado: bool = False, site=None) -> dict:
+                        desatualizado: bool = False, site=None, veiculo: dict | None = None) -> dict:
     modo = a.get("modo", "contar")
     placa = a["placa"].replace("-", "").upper()
     agrupar = a.get("agrupar_por")
@@ -10965,6 +11049,8 @@ def res_historico_placa(ctx: Ctx, a: dict, *, n_acc: int, n_cam: int, erro_acc: 
            "site": site or ctx.site, "placa": placa, "modo": modo, "link_tela": link if ctx.chance(0.92) else None}
     if avisos:
         out["avisos"] = avisos
+    if veiculo:
+        out["veiculo"] = veiculo
     out["acesso"] = acesso
     out["cameras"] = cameras
     return out
@@ -11040,6 +11126,9 @@ def _hp_texto_secao(ctx: Ctx, res: dict, chave: str) -> str:
 def resposta_historico(ctx: Ctx, res: dict, placa: str | None = None, intro: str | None = None) -> str:
     placa = placa or res["placa"]
     cab = intro or ctx.escolha([f"Placa {placa}:", f"Registros da placa {placa}:", f"{placa}, nas duas fontes:"])
+    if res.get("veiculo"):
+        # Cadastro da placa: de quem é o carro, não quem dirigia (regra 11).
+        cab += " " + texto_cadastro(res["veiculo"]) + "."
     corpo = [_hp_texto_secao(ctx, res, "acesso"), _hp_texto_secao(ctx, res, "cameras")]
     if ctx.chance(0.5):
         corpo = corpo[::-1] if ctx.chance(0.2) else corpo
@@ -11062,7 +11151,8 @@ def resposta_historico(ctx: Ctx, res: dict, placa: str | None = None, intro: str
     return txt
 
 
-def _hp_resultado_sorteado(ctx: Ctx, a: dict, local=None, site=None, longo=False, forcar: str | None = None):
+def _hp_resultado_sorteado(ctx: Ctx, a: dict, local=None, site=None, longo=False, forcar: str | None = None,
+                           forcar_veiculo: bool | None = None):
     """Sorteia o desfecho das duas seções (design-placa §4.8: assimetrias e erros por seção)."""
     r = ctx.rng.random()
     kw: dict = {"local": local, "site": site}
@@ -11086,6 +11176,8 @@ def _hp_resultado_sorteado(ctx: Ctx, a: dict, local=None, site=None, longo=False
         kw["aviso_hik"] = True
     if a.get("modo") == "ultima":
         kw["desatualizado"] = ctx.chance(0.2)
+    if forcar_veiculo or (forcar_veiculo is None and ctx.chance(0.35) and pode_ver_cadastro(ctx)):
+        kw["veiculo"] = veiculo_cadastrado(ctx, a["placa"].replace("-", "").upper())
     return lambda args: res_historico_placa(ctx, args, **kw)
 
 
@@ -11099,7 +11191,8 @@ def hp_chamar(ctx: Ctx, placa: str, p: Periodo | None, modo: str = "contar", **e
         if extra.get(k) is not None:
             a[k] = extra[k]
     gerar = extra.get("gerar") or _hp_resultado_sorteado(ctx, a, local=extra.get("local"), site=extra.get("site"),
-                                                          longo=extra.get("longo", False), forcar=extra.get("forcar"))
+                                                          longo=extra.get("longo", False), forcar=extra.get("forcar"),
+                                                          forcar_veiculo=extra.get("forcar_veiculo"))
     return ctx.um("historico_placa", a, gerar)
 
 
@@ -11381,6 +11474,203 @@ def veiculo_e_historico(ctx: Ctx) -> None:
     vr, hr = ctx.chamar([("veiculo_por_placa", {"placa": placa}, lambda x: res_veiculo(ctx, x, "FOUND", False)),
                          ("historico_placa", a, _hp_resultado_sorteado(ctx, a))])
     ctx.assistant(f"{texto_veiculo(ctx, vr)}\n\n{resposta_historico(ctx, hr)}")
+
+
+# =============================================================================
+# Rodada 4 — placa vista pela câmera com o resumo do cadastro
+# =============================================================================
+# observacoes_lpr traz `veiculos` (cadastro das placas REGISTERED, até 20 por página) e historico_placa traz
+# `veiculo` (cadastro único da placa). A resposta diz "veículo cadastrado de Fulano, unidade X, visto pela
+# câmera Y" e nunca que a pessoa (ou o carro, só pela câmera) passou, entrou ou foi liberada: a câmera não sabe
+# quem dirigia nem se a cancela abriu.
+T.update({
+    "pcad_camera_dono": [
+        "a câmera viu o {placa} {quando}? de quem é o carro?",
+        "o LPR leu a placa {placa} {quando}? e o dono, quem é?",
+        "tem leitura de câmera da placa {placa} {quando}? quero saber o titular",
+        "as câmeras registraram o {placa} {quando}? é de qual unidade?",
+        "o {placa} foi lido pelas câmeras {quando}? me diz de quem é",
+        "verifica nas câmeras se o {placa} apareceu {quando} e quem é o dono do veículo",
+        "a câmera LPR pegou o {placa} {quando}? qual o titular?",
+        "leitura de placa do {placa} {quando}: tem? e é de morador?",
+    ],
+    "pcad_camera_simples": [
+        "a câmera registrou a placa {placa} {quando}?",
+        "o {placa} apareceu na leitura das câmeras {quando}?",
+        "tem leitura LPR do carro {placa} {quando}?",
+        "a placa {placa} foi lida por câmera {quando}?",
+        "procura nas leituras de câmera o {placa} {quando}",
+    ],
+    "pcad_camera_lista": [
+        "quais placas a {camera} leu {quando} e quem são os donos?",
+        "lista as leituras da {camera} {quando} com o dono de cada carro",
+        "me mostra os carros lidos pela {camera} {quando}, com a unidade de cada um",
+        "a {camera} leu quais veículos {quando}? quero o titular de cada",
+        "leituras de placa da {camera} {quando}, dizendo quem tem cadastro",
+        "que carros a {camera} flagrou {quando}? são de moradores?",
+    ],
+    "pcad_sem_cadastro": [
+        "a câmera viu o {placa} {quando}? ele tem cadastro?",
+        "o LPR pegou a placa {placa} {quando}? é carro de alguém daqui?",
+        "teve leitura do {placa} nas câmeras {quando}? tem cadastro?",
+        "as câmeras leram o {placa} {quando}? quero saber se é cadastrado no site",
+        "o {placa} foi visto por alguma câmera {quando}? é de morador ou de fora?",
+    ],
+    "pcad_historico_dono": [
+        "o {placa} teve registro {quando}? e de quem é?",
+        "a placa {placa} esteve aqui {quando}? me diz também o dono",
+        "histórico do {placa} {quando} e quem é o titular",
+        "o carro {placa} apareceu {quando}? de qual unidade ele é?",
+        "registros da placa {placa} {quando}, com o dono do veículo",
+        "o {placa} andou por aqui {quando}? é de quem?",
+    ],
+})
+
+PCAD_RODAPE = [
+    "A câmera só registra a placa: não indica quem dirigia nem se o acesso foi liberado.",
+    "O cadastro diz de quem é o veículo; a leitura de câmera não mostra quem estava dirigindo nem se a cancela abriu.",
+    "Leitura de câmera não é passagem pelo controle de acesso e não identifica o motorista.",
+]
+
+
+def pela_camera(nome: str) -> str:
+    n = nome.lower()
+    if n.startswith(("câmera", "camera")):
+        return f"pela {nome}"
+    if n.startswith(("radar", "leitor")):
+        return f"pelo {nome}"
+    return f"pela câmera {nome}"
+
+
+def _pcad_vista(ctx: Ctx, o: dict) -> str:
+    nome = o["camera"]["nome"] if o.get("camera") else o["leitor"]["nome"]
+    return f"{pela_camera(nome)} {ctx.quando(datetime.fromisoformat(o['observado_em']))}"
+
+
+def _pcad_obs(ctx: Ctx, per: dict, placa: str, n: int, cadastro: str | None, origem: str = "INTELLIGENCE_LPR") -> list:
+    itens = []
+    for t in ctx.instantes(per, n):
+        o = obs_lpr(ctx, t, placa, ctx.camera(), origem)
+        if origem == "INTELLIGENCE_LPR":
+            o["cadastro"] = cadastro
+        itens.append(o)
+    return itens
+
+
+def _pcad_mais(ctx: Ctx, res: dict) -> str:
+    if res["total"] <= 1:
+        return ""
+    linhas = "\n".join(linha_lpr(ctx, o, com_placa=False) for o in res["itens"][:5])
+    return f"\n{plural(res['total'], 'leitura', 'leituras')} no período:\n{linhas}"
+
+
+@cenario("simples", 1.0)
+def placa_camera_cadastrada(ctx: Ctx):
+    """observacoes_lpr de UMA placa REGISTERED: 'veículo cadastrado de X, unidade Y, visto pela câmera Z'."""
+    ctx.confusores |= {"historico_placa", "buscar_passagens", "veiculo_por_placa"}
+    placa = ctx.placa()
+    p = ctx.periodo(evitar=["mes_passado", "este_mes", "semana_passada"])
+    pede_dono = ctx.chance(0.75)
+    ctx.user(ctx.fala("pcad_camera_dono" if pede_dono else "pcad_camera_simples",
+                      placa=ctx.placa_falada(placa), quando=p.frase)[0])
+    ctx._pode_cadastro = not ctx.chance(0.12)
+    n = ctx.escolha([1, 1, 1, 2, 2, 3, 4])
+    res = ctx.um("observacoes_lpr", {**p.args(), "placa": placa},
+                 lambda a: res_lpr(ctx, a, _pcad_obs(ctx, ctx.periodo_res(a), placa, n, "REGISTERED")))
+    ult = res["itens"][0]
+    if res.get("veiculos"):
+        v = res["veiculos"][0]
+        cab = ctx.escolha([
+            f"Sim. O {placa} é {texto_cadastro(v)}, e foi visto {_pcad_vista(ctx, ult)}.",
+            f"Sim: {texto_cadastro(v)}. A placa {placa} foi vista {_pcad_vista(ctx, ult)}.",
+            f"Sim, o {placa} ({texto_cadastro(v)}) foi visto {_pcad_vista(ctx, ult)}.",
+        ])
+        return ctx.assistant(f"{cab}{_pcad_mais(ctx, res)}\n{ctx.escolha(PCAD_RODAPE)}\n{ctx.fonte(res)}")
+    cab = f"Sim, a placa {placa} foi vista {_pcad_vista(ctx, ult)}; no Intelligence ela consta como cadastrada."
+    if not pede_dono:
+        return ctx.assistant(f"{cab}{_pcad_mais(ctx, res)}\n{ctx.escolha(PCAD_RODAPE)}\n{ctx.fonte(res)}")
+    vr = ctx.um("veiculo_por_placa", {"placa": placa}, lambda a: erro_codigo("veiculo_por_placa", "SEM_PERMISSAO"))
+    ctx.assistant(f"{cab}{_pcad_mais(ctx, res)}\n{ctx.fonte(res)}\n"
+                  f"O titular não consegui ver: {vr['erro']['mensagem']}")
+
+
+@cenario("cadeia", 0.6)
+def placa_camera_lista_mista(ctx: Ctx):
+    """Leituras de uma câmera LPR com placas cadastradas (titular e unidade), sem cadastro e com mais de um."""
+    ctx.confusores |= {"buscar_passagens", "veiculo_por_placa", "contar_observacoes_lpr"}
+    cam = ctx.camera(ctx.escolha([c for c in M.CAMERAS[ctx.tipo_site] if "LPR" in c]))
+    p = ctx.periodo(permitidos=["hoje", "ultimas_horas", "ultima_hora", "desde_hora", "madrugada", "ontem", "hoje_manha", "nenhum"])
+    texto, r = ctx.fala("pcad_camera_lista", camera=camera_falada(ctx, cam), quando=p.frase)
+    ctx.user(texto)
+    resolver_camera(ctx, cam, r["camera"])
+    ctx._pode_cadastro = not ctx.chance(0.1)
+    placas = [ctx.placa() for _ in range(ctx.rng.randrange(2, 6))]
+    cads = {pl: ctx.escolha(["REGISTERED"] * 5 + ["UNKNOWN"] * 3 + ["UNRESOLVED"]) for pl in placas}
+    cads[placas[0]] = "REGISTERED"
+    leituras = placas + [ctx.escolha(placas) for _ in range(ctx.rng.randrange(0, 3))]
+
+    def gerar(a):
+        itens = []
+        for t, pl in zip(ctx.instantes(ctx.periodo_res(a), len(leituras)), ctx.rng.sample(leituras, len(leituras))):
+            o = obs_lpr(ctx, t, pl, cam, "INTELLIGENCE_LPR")
+            o["cadastro"] = cads[pl]
+            itens.append(o)
+        return res_lpr(ctx, a, itens)
+
+    res = ctx.um("observacoes_lpr", {**p.args(), "camera_id": cam["id"]}, gerar)
+    linhas = "\n".join(linha_lpr(ctx, o).replace(f", {cam['nome']}", "") for o in res["itens"][:8])
+    extra = f"\nMostrando {min(8, len(res['itens']))} de {res['total']}." if res["total"] > 8 else ""
+    if not res.get("veiculos"):
+        extra += ("\nO resultado não trouxe o titular das placas cadastradas; posso consultar o cadastro de alguma "
+                  "delas, se quiser.")
+    ctx.assistant(f"{plural(res['total'], 'leitura', 'leituras')} de placa na {cam['nome']}:\n{linhas}{extra}\n"
+                  f"{ctx.escolha(PCAD_RODAPE)}\n{ctx.fonte(res)}")
+
+
+@cenario("simples", 0.45)
+def placa_camera_sem_cadastro(ctx: Ctx):
+    """Placa vista pela câmera sem cadastro (UNKNOWN), com mais de um (UNRESOLVED) ou só no Heimdall (sem cruzamento)."""
+    ctx.confusores |= {"historico_placa", "buscar_passagens"}
+    variante = rodizio("pcad.sem", ["unknown", "unknown", "unresolved", "heimdall", "unknown"])
+    placa = ctx.placa()
+    p = ctx.periodo(evitar=["mes_passado", "este_mes", "semana_passada"])
+    ctx.user(ctx.fala("pcad_sem_cadastro", placa=ctx.placa_falada(placa), quando=p.frase)[0])
+    n = ctx.escolha([1, 1, 2, 3])
+    cad = {"unknown": "UNKNOWN", "unresolved": "UNRESOLVED", "heimdall": None}[variante]
+    origem = "HEIMDALL_LPR" if variante == "heimdall" else "INTELLIGENCE_LPR"
+    res = ctx.um("observacoes_lpr", {**p.args(), "placa": placa},
+                 lambda a: res_lpr(ctx, a, _pcad_obs(ctx, ctx.periodo_res(a), placa, n, cad, origem)))
+    vista = f"o {placa} foi visto {_pcad_vista(ctx, res['itens'][0])}"
+    if variante == "unknown":
+        return ctx.assistant(ctx.escolha([f"Sim, {vista}, mas a placa não tem cadastro neste site.",
+                                          f"Sim, {vista}. Não há cadastro dessa placa no site."])
+                             + f"{_pcad_mais(ctx, res)}\n{ctx.fonte(res)}")
+    if variante == "unresolved":
+        return ctx.assistant(f"Sim, {vista}. A placa tem mais de um cadastro no site, então a leitura não diz de qual "
+                             f"veículo se trata; posso consultar o cadastro da placa, se quiser.{_pcad_mais(ctx, res)}\n{ctx.fonte(res)}")
+    # Heimdall não cruza com o cadastro: consulta o cadastro da placa.
+    sit = ctx.escolha(["FOUND", "FOUND", "NOT_FOUND"])
+    vr = ctx.um("veiculo_por_placa", {"placa": placa}, lambda a: res_veiculo(ctx, a, sit, False))
+    ctx.assistant(f"Sim, {vista}.{_pcad_mais(ctx, res)}\n{ctx.fonte(res)}\n{texto_veiculo(ctx, vr)}")
+
+
+@cenario("simples", 0.6)
+def placa_historico_cadastrada(ctx: Ctx):
+    """historico_placa com o cadastro da placa (veiculo): o dono do carro, nunca 'Fulano passou'."""
+    ctx.confusores |= {"veiculo_por_placa", "observacoes_lpr", "buscar_passagens"}
+    placa = ctx.placa()
+    modo = ctx.escolha(["contar", "contar", "listar", "ultima"])
+    p = None if modo == "ultima" else ctx.periodo(permitidos=["hoje", "ontem", "esta_semana", "ultimas_horas", "nenhum"])
+    ctx.user(ctx.fala("pcad_historico_dono", placa=ctx.placa_falada(placa),
+                      quando=p.frase if p else ctx.escolha(["por último", "da última vez", "mais recentemente"]))[0])
+    ctx._pode_cadastro = not ctx.chance(0.15)
+    res = hp_chamar(ctx, placa, p, modo, forcar_veiculo=ctx._pode_cadastro,
+                    limite=_hp_modo_limite(ctx, modo))
+    txt = resposta_historico(ctx, res, intro=f"Último registro da placa {placa}:" if modo == "ultima" else None)
+    if res.get("veiculo"):
+        return ctx.assistant(txt + ("\nO cadastro mostra de quem é o veículo, não quem estava dirigindo." if ctx.chance(0.5) else ""))
+    vr = ctx.um("veiculo_por_placa", {"placa": placa}, lambda a: erro_codigo("veiculo_por_placa", "SEM_PERMISSAO"))
+    ctx.assistant(f"{txt}\nO titular não consegui ver: {vr['erro']['mensagem']}")
 
 
 # =============================================================================
@@ -15324,6 +15614,7 @@ def ferramenta_ausente(ctx: Ctx):
 # =============================================================================
 # Cenários novos da rodada 4 (PLANO_RODADA4.md §6.1); só para as estatísticas.
 CENARIOS_NOVOS_R4 = frozenset({
+    'placa_camera_cadastrada', 'placa_camera_lista_mista', 'placa_camera_sem_cadastro', 'placa_historico_cadastrada',
     'placa_ambas_contar', 'placa_ambas_listar', 'placa_ambas_ultima', 'placa_ambas_outro_site',
     'placa_ambas_seguimento', 'placa_fonte_par', 'ajuda_como_fazer', 'ajuda_onde_fica', 'ajuda_tela_atual',
     'ajuda_significado', 'ajuda_indisponivel', 'ajuda_sem_resultado', 'ajuda_distrator_item', 'ajuda_vs_dados',
@@ -15479,7 +15770,7 @@ def aplicar_orcamento_historico(msgs: list[dict]) -> tuple[list[dict], str | Non
 
 # ----------------------------------------------------------------- vazamento para a avaliação
 QUESTOES_AVALIACAO = RAIZ_REPO / "eval" / "questions.jsonl"
-FAIXA_AVALIACAO_R4 = (172, 283)
+FAIXA_AVALIACAO_R4 = (172, 287)
 
 
 def _sem_acento_aval(txt: str) -> str:
@@ -15503,7 +15794,7 @@ def _ngramas5(txt: str) -> set:
 
 
 class GuardaVazamento:
-    """Rejeita frases de usuário renderizadas parecidas com as perguntas Q172-Q283."""
+    """Rejeita frases de usuário renderizadas parecidas com as perguntas Q172-Q287."""
 
     LIMIAR = 0.75
 
@@ -15549,7 +15840,7 @@ class GuardaVazamento:
         for m in msgs:
             if m["role"] == "user" and m.get("content"):
                 if self.parecida(normalizar_aval(m["content"], ents)):
-                    raise ExemploInvalido("vazamento: frase do usuário parecida com pergunta Q172-Q283")
+                    raise ExemploInvalido("vazamento: frase do usuário parecida com pergunta Q172-Q287")
 
 
 _GUARDA: GuardaVazamento | None = None
