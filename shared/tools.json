@@ -741,7 +741,7 @@
     "type": "function",
     "function": {
       "name": "resumo_turno",
-      "description": "Resume o turno do posto. modo='livro' (padrão): turno aberto do usuário atual (início, previsão de término, pendências), entradas do livro do posto (manuais e automáticas: acesso, alarme, câmera, entrega, incidente) e pendências em aberto. modo='equipe': quem está de turno no posto agora (operadores, início e término previsto) ou, com inicio/fim, quem esteve de turno no período. Fonte: Livro do posto e Turnos. USE para 'o que aconteceu no meu turno' (livro), 'quem está de plantão agora?' (equipe). NÃO USE para listar eventos de acesso, alarmes ou ocorrências com filtros detalhados (use as ferramentas específicas).",
+      "description": "Resume o turno do posto. modo='livro' (padrão): turno aberto do usuário atual (início, previsão de término, pendências), entradas do livro do posto (manuais e automáticas: acesso, alarme, câmera, entrega, incidente) e pendências em aberto. modo='equipe': quem está de turno no posto agora (operadores, início e término previsto) ou, com inicio/fim, quem esteve de turno no período. Fonte: Livro do posto e Turnos. USE para 'resumo do plantão' (livro), 'quem está de plantão agora?' (equipe). NÃO USE para listar eventos de acesso, alarmes ou ocorrências com filtros detalhados (use as ferramentas específicas).",
       "parameters": {
         "type": "object",
         "properties": {

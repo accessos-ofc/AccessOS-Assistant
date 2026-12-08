@@ -72,10 +72,11 @@ Arquivos novos no backend (`src/module/assistant/`, registrado em `src/app.modul
   `shared/tool_results.schema.json` em `src/module/assistant/contract/` com os SHA-256 em
   constantes. Um teste do backend recalcula os hashes. No `hello`, o agente manda os hashes dos
   arquivos que ele carregou; se divergirem, o `hello` é recusado com `CONTRATO_DIVERGENTE`.
-  Valores na data deste documento:
-  `tools.json` = `ded251a03279a1796b21330e57ea2089b4247c7610ef9731bb7044557332caca`,
-  `tool_results.schema.json` = `2eb0112f79273eef786e576889839961ddc4fee050913475ca0108b24fd90a87`,
-  `system_prompt.md` = `602bc9037f74f7be3bc818963a3e0444d46a89b07b752739b12bd9f5d5eb0959`
+  Valores na data deste documento (contrato v4, rodada 4; a cópia do backend e as constantes de
+  `contract/assistant-contract.ts` mudam junto quando a fase 2 for publicada):
+  `tools.json` = `25ce7185e5a5aad0a100b28592a7d702455102814a349d1211f779392ea58d02`,
+  `tool_results.schema.json` = `626215fc8f34c603781bb9bd421106bb2fe79840c27ec4b21e00372b93b889d5`,
+  `system_prompt.md` = `8fe341ef2b6df798602b2c825f63f8db262ec07236d1472fb3e0754e2a79be47`
   (este último só é registrado na auditoria; o backend não usa o prompt).
 - O token autentica o serviço e não dá acesso a dados (`docs/ARQUITETURA.md`, Segurança).
   mTLS na frente do backend pode ser somado quando a infraestrutura permitir.
