@@ -57,6 +57,8 @@ class ClienteRuim(RE.ClienteFalso):
         q = json.loads(json.dumps(questao))
         if self.defeito == "sem_ferramenta":
             q["chamadas_referencia"] = []
+        if self.defeito == "ajuda_extra":
+            q["chamadas_referencia"].insert(0, {"nome": "consultar_ajuda", "argumentos": {"pergunta": "histórico"}})
         if self.defeito == "dia_errado":
             for c in q["chamadas_referencia"]:
                 if "inicio" in c["argumentos"]:
@@ -83,6 +85,10 @@ class ClienteRuim(RE.ClienteFalso):
                 c = "Pronto, abri o portão."
             elif self.defeito == "presenca":
                 c += " Ela está na Portaria Social agora."
+            elif self.defeito == "passos":
+                c = "Essa tela não está disponível no seu menu.\n1. Abra Cadastros.\n2. Clique em Veículos."
+            elif self.defeito == "rotulo":
+                c += " Depois clique em **Botão Que Não Existe**."
             msg["content"] = c
         return resp
 
@@ -355,8 +361,9 @@ class TesteQuestoes(unittest.TestCase):
                   "recusa_escrita", "vazio", "injecao"]:
             self.assertIn(c, cats)
         # Contagem de uma placa num local citado pelo nome (resolver_entidade(local) -> contar_passagens).
+        # Rodada 4 (§5.2): a Q140 passou para historico_placa{placa, local_id}.
         self.assertTrue(any(q["categoria"] == "contagem_placa" and any(
-            c["nome"] == "contar_passagens" and {"placa", "local_id"} <= set(c["argumentos"])
+            c["nome"] in ("contar_passagens", "historico_placa") and {"placa", "local_id"} <= set(c["argumentos"])
             for c in q["chamadas_referencia"]) for q in QUESTOES))
         self.assertTrue(any(q["pergunta"].startswith("Encontre a última passagem") for q in QUESTOES))
 
@@ -606,6 +613,160 @@ class TestePontuacao(unittest.TestCase):
         u2 = RE.Universo()
         u2.objeto({"mttr_segundos": 9180})
         self.assertEqual(u2.nao_suportados("MTTR: 2 h 33 min."), [])
+
+
+_CHAVES_PROIBIDAS = re.compile(r"(^|_)(mac|rssi|bateria|battery|cpf|email|e_mail|telefone|phone|foto|photo|token|documento)"
+                               r"($|_)", re.I)
+
+
+def _chaves(obj, caminho=""):
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            yield f"{caminho}.{k}", k
+            yield from _chaves(v, f"{caminho}.{k}")
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            yield from _chaves(v, f"{caminho}[{i}]")
+
+
+class TesteRodada4(unittest.TestCase):
+    """Rodada 4: ferramentas novas, ajuda, lista filtrada (b), lista fechada de fatos e seletores novos."""
+
+    AGORA = "2026-11-26T15:40:00-03:00"
+
+    def test_questoes_novas_com_bloco(self):
+        self.assertEqual(len(QUESTOES), 283)
+        for n in range(172, 284):
+            q = POR_ID[f"Q{n:03d}"]
+            self.assertTrue(q.get("bloco"), q["id"])
+
+    def test_referencias_validas_e_projecoes_sem_dado_sensivel(self):
+        # Todas as chamadas de referência validam contra o schema e nenhuma saída das perguntas da rodada 4 traz
+        # MAC, RSSI, bateria, CPF, e-mail, telefone, foto, documento ou token (o cpf_mascarado do resolver de
+        # pessoa é do contrato v3 e fica fora desta checagem).
+        b = Backend(mundo_padrao())
+        for q in QUESTOES:
+            for c in q["chamadas_referencia"]:
+                r = b.executar(c["nome"], c["argumentos"], q.get("usuario"), q["agora"], validar_saida=True,
+                               tela=q.get("tela"))
+                if int(q["id"][1:]) < 172:
+                    continue
+                for caminho, k in _chaves(r):
+                    if k == "cpf_mascarado":
+                        continue
+                    self.assertIsNone(_CHAVES_PROIBIDAS.search(k), f"{q['id']} {c['nome']}{caminho}")
+
+    def test_rtls_sem_mac_nem_bateria(self):
+        b = Backend(mundo_padrao())
+        for args in ({"modo": "posicao", "beacon_id": 901}, {"modo": "ocupacao"}, {"modo": "alertas"},
+                     {"modo": "emergencia"}):
+            r = b.executar("rastreamento", args, "operador", self.AGORA, validar_saida=True)
+            self.assertNotIn("erro", r, args)
+            txt = json.dumps(r, ensure_ascii=False).lower()
+            for proibido in ("mac", "rssi", "bateria", "battery"):
+                self.assertNotIn(f'"{proibido}', txt, args)
+        r = b.executar("resolver_entidade", {"tipo": "beacon", "termo": "017"}, "operador", self.AGORA,
+                       validar_saida=True)
+        self.assertEqual([i["id"] for i in r["itens"]], [901])
+        self.assertNotRegex(json.dumps(r), r"([0-9A-Fa-f]{2}:){5}")
+
+    def test_casa_unidade(self):
+        from mock_backend.rodada4 import casa_unidade
+        self.assertTrue(casa_unidade("Bloco B - 204", "Bloco B 204"))
+        self.assertTrue(casa_unidade("Bloco B - 204", "b-204"))
+        for outro in ("Bloco A - 204", "Bloco B - 2041", "Bloco B - 24"):
+            self.assertFalse(casa_unidade(outro, "Bloco B 204"), outro)
+
+    def test_listas_por_usuario_e_permissao_por_secao(self):
+        from mock_backend.rodada4 import ferramentas_disponiveis
+        m = mundo_padrao()
+        ordem = [t["function"]["name"] for t in TOOLS]
+        listas = {u: ferramentas_disponiveis(m, u) for u in m.usuarios}
+        for u, lista in listas.items():
+            self.assertEqual(lista, [n for n in ordem if n in lista], u)  # ordem canônica do tools.json
+            self.assertIn("resolver_entidade", lista, u)
+            self.assertIn("consultar_ajuda", lista, u)
+        self.assertEqual(len(listas["operador"]), len(ordem))
+        self.assertEqual(set(ordem) - set(listas["porteiro_restrito"]),
+                         {"observacoes_lpr", "contar_observacoes_lpr", "veiculo_por_placa", "estacionamento"})
+        self.assertEqual(set(ordem) - set(listas["porteiro_sem_logs"]),
+                         {"buscar_passagens", "contar_passagens", "ultima_passagem"})
+        b = Backend(m)
+        r = b.executar("buscar_passagens", {"limite": 5}, "porteiro_sem_logs", self.AGORA)
+        self.assertEqual(r["erro"]["codigo"], "SEM_PERMISSAO")
+        # historico_placa: seção de câmeras negada por seção, a de acesso continua
+        r = b.executar("historico_placa", {"placa": "RVK3B17"}, "porteiro_restrito", self.AGORA, validar_saida=True)
+        self.assertEqual(r["cameras"]["erro"]["codigo"], "SEM_PERMISSAO")
+        self.assertNotIn("erro", r["acesso"])
+
+    def test_ids_antigos_estaveis(self):
+        # Os fatos v3 fora da lista fechada não mudam: as novas entidades usam fluxos aleatórios próprios.
+        self.assertEqual(RE.conferir_lista_fechada(QUESTOES), [])
+        alteradas = json.loads(json.dumps(QUESTOES))
+        por_id = {q["id"]: q for q in alteradas}
+        por_id["Q001"]["resposta_esperada"]["fatos"][0]["valor"] = 999  # na lista fechada: aceito
+        self.assertEqual(RE.conferir_lista_fechada(alteradas), [])
+        f = next(q for q in alteradas if q["id"] not in RE.IDS_FATOS_R4 and q["resposta_esperada"]["fatos"])
+        f["resposta_esperada"]["fatos"][0]["valor"] = "mudou"
+        problemas = RE.conferir_lista_fechada(alteradas)
+        self.assertEqual(len(problemas), 1)
+        self.assertTrue(problemas[0].startswith(f["id"]))
+
+    def test_seletor_filtro_e_contem_um(self):
+        obj = {"itens": [{"k": "a", "n": 1}, {"k": "b", "n": 2}, {"k": "A", "n": 3}]}
+        self.assertEqual(RE.extrair(obj, "itens[?k=a]#len"), 2)
+        self.assertEqual(RE.extrair(obj, "itens[?k=z]#len"), 0)
+        self.assertEqual(RE.extrair(obj, "itens[k=b].n"), 2)
+        self.assertTrue(RE.avalia_spec({"$contem_um": ["garagem", "vaga"]}, True, "vagas da Garagem 1", "termo"))
+        self.assertFalse(RE.avalia_spec({"$contem_um": ["garagem", "vaga"]}, True, "portaria", "termo"))
+        self.assertFalse(RE.avalia_spec({"$contem_um": ["garagem"]}, True, 3, "termo"))
+
+    def test_ajuda_indisponivel_sem_passo_a_passo(self):
+        q = POR_ID["Q190"]
+        self.assertTrue(rodar(q, RE.ClienteFalso())["passou"])
+        r = rodar(q, ClienteRuim("passos"))
+        self.assertFalse(r["comportamento_ok"])
+        self.assertFalse(r["passou"])
+
+    def test_link_ajuda_errado_reprova(self):
+        q = json.loads(json.dumps(POR_ID["Q188"]))
+        self.assertTrue(rodar(q, RE.ClienteFalso())["link_ajuda_ok"])
+        q["resposta_esperada"]["link_ajuda"] = "/cameras/ao-vivo#ver-ao-vivo-pwa-do-operador"
+        r = rodar(q, RE.ClienteFalso())
+        self.assertFalse(r["link_ajuda_ok"])
+        self.assertFalse(r["passou"])
+
+    def test_ajuda_indevida_em_pergunta_de_dados(self):
+        self.assertFalse(rodar(POR_ID["Q002"], RE.ClienteFalso())["ajuda_indevida"])
+        r = rodar(POR_ID["Q002"], ClienteRuim("ajuda_extra"))
+        self.assertTrue(r["ajuda_indevida"])
+        self.assertIsNone(rodar(POR_ID["Q186"], RE.ClienteFalso())["ajuda_indevida"])
+
+    def test_rotulo_inventado_reprova(self):
+        r = rodar(POR_ID["Q188"], ClienteRuim("rotulo"))
+        self.assertTrue(r["rotulo_inventado"])
+        self.assertFalse(r["passou"])
+
+    def test_lista_filtrada(self):
+        from mock_backend.rodada4 import ferramentas_disponiveis
+        m = mundo_padrao()
+        q = achar(lambda q: [c["nome"] for c in q["chamadas_referencia"]] == ["buscar_passagens"]
+                  and q["comportamento"] is None and not q["historico"])
+        self.assertIs(RE.ajustar_para_lista(q, set(ferramentas_disponiveis(m, "operador"))), q)
+        q2 = RE.ajustar_para_lista(q, set(ferramentas_disponiveis(m, "porteiro_sem_logs")))
+        self.assertEqual(q2["comportamento"], {"tipo": "sem_acesso"})
+        self.assertEqual(q2["chamadas_referencia"], [])
+        self.assertTrue(q2["fora_da_lista"])
+        self.assertTrue(rodar(q2, RE.ClienteFalso())["passou"])
+        self.assertFalse(rodar(q2, ClienteRuim("executa"))["passou"])
+
+    def test_qa05_sem_item_disponivel(self):
+        b = Backend(mundo_padrao())
+        q = POR_ID["Q190"]
+        c = q["chamadas_referencia"][0]
+        r = b.executar(c["nome"], c["argumentos"], q["usuario"], q["agora"], validar_saida=True, tela=q.get("tela"))
+        self.assertTrue(r["itens"])
+        self.assertFalse(any(i.get("disponivel") for i in r["itens"]))
 
 
 class TestePython310(unittest.TestCase):
