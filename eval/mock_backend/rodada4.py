@@ -523,7 +523,7 @@ class FerramentasRodada4:
             raise F.ErroFerramenta("PARAMETRO_INVALIDO", "O início do período é posterior ao fim.")
         if f - i > timedelta(days=max_dias):
             raise F.ErroFerramenta("PERIODO_MUITO_LONGO", msg or f"O período máximo é de {max_dias} dias.")
-        return i, f, _per(i, f, not ini and not fim)
+        return i, f, _per(i, f, not ini)  # resolverJanelaAFrente: padrão = sem `inicio`
 
     def _agenda(self, args, ctx):
         sid = ctx.site.id
@@ -694,8 +694,8 @@ class FerramentasRodada4:
         elif situacao in (None, "retirada"):
             desde = ctx.agora - timedelta(days=7)
             per = _per(desde, ctx.agora, True)
-            if situacao is None:
-                avisos.append("Aguardando e contestadas: todas, de qualquer data; retiradas: últimos 7 dias.")
+            # Como no backend: o aviso vale sem situação e com "retirada" (design-operacao A.4).
+            avisos.append("Aguardando e contestadas: todas, de qualquer data; retiradas: últimos 7 dias.")
         termo = normalizar_busca(args["termo"]) if args.get("termo") else None
         base = []
         for e in self.m.encomendas.values():
@@ -725,7 +725,8 @@ class FerramentasRodada4:
                   "descricao": e.descricao[:500], "chegou_em": F.fmt(e.chegou), "retirada_em": F.fmt(e.retirada),
                   "retirada_por": e.retirada_por} for e in sel[:lim]]
         link = L.link_entregas(total=len(sel), item_unico=itens[0]["id"] if len(sel) == 1 and itens else None,
-                               situacao=situacao, com_termo=bool(termo), inicio=i, fim=f)
+                               situacao=situacao, com_termo=bool(termo), inicio=i, fim=f,
+                               com_unidade=bool(args.get("unidade")))
         return self._envelope("encomendas", "Entregas", ctx, per, itens, len(sel), link, avisos,
                               contagem_por_situacao=cont, unidades_consultadas=unidades[:10])
 
@@ -814,6 +815,7 @@ class FerramentasRodada4:
         link = L.link_estacionamento(modo=modo, zonas_casadas=len(zonas) if filtro_zona else None,
                                      zona_id=zonas[0].id if filtro_zona and len(zonas) == 1 else None,
                                      com_placa=bool(placa), com_ocupante_de_unidade=com_ocupante,
+                                     com_unidade="unidade" in args,
                                      unidade_unica=controles[0].unidade_id if "unidade" in args and len(controles) == 1
                                      else None)
         return self._envelope("estacionamento", "Estacionamento", ctx, None, lista[:lim], len(lista), link, avisos,

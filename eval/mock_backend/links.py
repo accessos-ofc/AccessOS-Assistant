@@ -366,11 +366,12 @@ STATUS_ENTREGA_DA_SITUACAO = {"aguardando": "ARRIVED", "contestada": "CONTESTED"
 
 
 def link_entregas(*, total: int, item_unico: Optional[int], situacao: Optional[str], com_termo: bool,
-                  inicio: Optional[datetime], fim: Optional[datetime]) -> str:
-    """linkEntregas (design-operacao A.6). O mock não tem a árvore do condomínio: `unidade` nunca vai."""
+                  inicio: Optional[datetime], fim: Optional[datetime], com_unidade: bool = False) -> str:
+    """linkEntregas (design-operacao A.6). O mock não tem a árvore do condomínio: o id do apartamento
+    nunca é achado, então unidade pedida dá a rota sem query, como no backend sem `unidadeId`."""
     if total == 1 and item_unico is not None:
         return link_tela(ENTREGAS, {"entrega": item_unico})
-    if com_termo:
+    if com_termo or com_unidade:
         return ENTREGAS
     janela = _janela(inicio, fim, JANELA_MAXIMA_DIAS["entregas"]) if inicio is not None else {}
     if situacao in STATUS_ENTREGA_DA_SITUACAO:
@@ -381,13 +382,13 @@ def link_entregas(*, total: int, item_unico: Optional[int], situacao: Optional[s
 
 
 def link_estacionamento(*, modo: str, zonas_casadas: Optional[int], zona_id: Optional[int], com_placa: bool,
-                        com_ocupante_de_unidade: bool, unidade_unica: Optional[int]) -> str:
+                        com_ocupante_de_unidade: bool, unidade_unica: Optional[int], com_unidade: bool = False) -> str:
     """Tabela B.6 do design-operacao."""
     if modo == "lotacao":
         return ESTACIONAMENTO
     if modo == "unidades":
         return link_tela(PAINEL, {"vagas": True, "unidade": unidade_unica})
-    if com_placa or com_ocupante_de_unidade:
+    if com_placa or com_unidade or com_ocupante_de_unidade:
         return ESTACIONAMENTO
     if zonas_casadas is None:
         return link_tela(ESTACIONAMENTO, {"estadias": "abertas"})
