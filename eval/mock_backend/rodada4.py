@@ -478,6 +478,10 @@ class FerramentasRodada4:
                "placa": placa, "modo": modo, "link_tela": link}
         if avisos:
             out["avisos"] = avisos[:5]
+        # Cadastro único da placa no site (mesma regra de veiculo_por_placa); vale para as duas seções.
+        veiculo = self._veiculos_cadastrados(ctx, [placa])
+        if veiculo:
+            out["veiculo"] = veiculo[0]
         out["acesso"] = acesso
         out["cameras"] = cameras
         return out

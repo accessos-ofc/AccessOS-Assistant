@@ -1084,7 +1084,7 @@ def por_familia(res: List[dict]) -> Dict[str, dict]:
 
 
 def por_bloco(res: List[dict]) -> Dict[str, dict]:
-    """Blocos das perguntas novas da rodada 4 (Q172-Q283), meta >= 75% por bloco."""
+    """Blocos das perguntas novas da rodada 4 (Q172-Q287), meta >= 75% por bloco."""
     return _por_campo(res, "bloco")
 
 

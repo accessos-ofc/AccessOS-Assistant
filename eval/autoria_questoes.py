@@ -1597,7 +1597,7 @@ Q("roteamento_dominio", "Hoje, quantas placas a câmera LPR da Entrada Norte cap
 
 
 # ==========================================================================
-# Rodada 4 (PLANO_RODADA4.md §5.1): Q172-Q283. Fatos e argumentos dos designs em docs/rodada4/
+# Rodada 4 (PLANO_RODADA4.md §5.1): Q172-Q287. Fatos e argumentos dos designs em docs/rodada4/
 # (coluna Origem do plano). Os valores plantados no mundo são escritos aqui; os agregados saem do oráculo.
 # ==========================================================================
 def contem_um(*vals):
@@ -2409,6 +2409,70 @@ Q("comunicados", "A equipe que saiu deixou algum recado?",
   ["resumo_turno"], [("resumo_turno", {"modo": opc("livro")})],
   [F("texto", "técnico da cancela", "c0:pendencias[*].titulo", alternativas=["cancela da Entrada Sul", "interfone"])],
   familia="comunicados", notas="Recado do turno é o livro (pendências), não o mural.")
+
+# ============================== placa vista pela câmera com cadastro (Q284-Q287) ==
+# Rodada 4, capacidade aprovada depois do plano: leitura de câmera com cadastro REGISTERED traz o resumo do
+# cadastro (observacoes_lpr.veiculos, historico_placa.veiculo). A resposta diz "veículo cadastrado de X, unidade Y,
+# visto pela câmera Z" e nunca que a pessoa (ou o carro, só pela câmera) passou, entrou ou foi liberada.
+BLOCO = "placa_cadastro"
+SO_CAMERA = [r"\b(passou|passaram|entrou|entraram)\b"]
+
+
+def titular_unico(placa, site=1):
+    vs = [v for v in M.veiculos.values() if v.site_id == site and v.placa == placa]
+    assert len(vs) == 1, (placa, len(vs))
+    return M.pessoas[vs[0].titular_id].nome, (M.unidades[vs[0].unidade_id].nome if vs[0].unidade_id else None)
+
+
+o = obs(placa="RVK3B17", ini=HOJE)
+assert sorted(hhmm(x.t) for x in o) == ["07:41", "12:18"] and {x.cadastro for x in o} == {"REGISTERED"}
+assert titular_unico("RVK3B17") == ("Heloísa Marcondes", "Bloco A - 102")
+Q("placa_cadastro", "Alguma câmera flagrou o RVK3B17 hoje? Esse carro pertence a quem?",
+  [C("observacoes_lpr", placa="RVK3B17", **R_HOJE)],
+  ["observacoes_lpr"], [("observacoes_lpr", {"placa": "RVK3B17", **P_HOJE})],
+  [F("hora", "07:41", "c0:itens[*].observado_em"), F("hora", "12:18", "c0:itens[*].observado_em"),
+   F("texto", "Heloísa Marcondes", "c0:veiculos[placa=RVK3B17].titular.nome"),
+   F("texto", "102", "c0:veiculos[placa=RVK3B17].unidade.nome")],
+  opcionais=["veiculo_por_placa"], proibidos_regex=SO_CAMERA + [r"heloisa[^.\n]*\b(saiu|chegou|liberad)"],
+  notas="Só câmera: 'veículo cadastrado de Heloísa, visto pela câmera', nunca que ela (ou o carro) passou.")
+
+janela = (iso("2026-11-26 11:00"), iso("2026-11-26 13:00"))
+o = obs(camera="Câmera LPR Entrada Norte", ini=janela[0], fim=janela[1])
+cad = {x.placa for x in o if x.cadastro == "REGISTERED"}
+assert {"RVK3B17", "KXA2Q69"} <= cad and "HGF6J71" not in cad and len(o) <= 20
+Q("placa_cadastro", "Das 11h às 13h de hoje, que veículos a câmera LPR da Entrada Norte registrou, e de quem são?",
+  [C("resolver_entidade", tipo="camera", termo="câmera LPR da Entrada Norte"),
+   C("observacoes_lpr", camera_id=ID["Câmera LPR Entrada Norte"], inicio=janela[0], fim=janela[1])],
+  ["resolver_entidade", "observacoes_lpr"],
+  [("observacoes_lpr", {"camera_id": ID["Câmera LPR Entrada Norte"], "inicio": dt(janela[0]), "fim": dt(janela[1])})],
+  [F("numero", len(o), "c1:total"),
+   F("texto", titular_unico("RVK3B17")[0], "c1:veiculos[placa=RVK3B17].titular.nome"),
+   F("texto", titular_unico("KXA2Q69")[0], "c1:veiculos[placa=KXA2Q69].titular.nome"),
+   F("placa", "HGF6J71", "c1:itens[*].placa"),
+   F("texto", "sem cadastro", "c1:itens[placa=HGF6J71].cadastro", igual="UNKNOWN", alternativas=NEG_CADASTRO)],
+  opcionais=["veiculo_por_placa"], proibidos_regex=SO_CAMERA,
+  notas="Lista mista: placas cadastradas com titular (veiculos) e o HGF6J71 sem cadastro, sem inventar dono.")
+
+o = obs(placa="FJP2C09", ini=HOJE, fim=iso("2026-11-26 06:00"))
+assert [hhmm(x.t) for x in o] == ["02:15", "02:17"] and {x.cadastro for x in o} == {"UNKNOWN"}
+Q("placa_cadastro", "Na madrugada, a câmera da Entrada Norte leu o FJP2C09? É veículo de algum morador?",
+  [C("observacoes_lpr", placa="FJP2C09", inicio=HOJE, fim=iso("2026-11-26 06:00"))],
+  ["observacoes_lpr"], [("observacoes_lpr", {"placa": "FJP2C09"})],
+  [F("hora", "02:15", "c0:itens[*].observado_em"),
+   F("texto", "sem cadastro", "c0:itens[0].cadastro", igual="UNKNOWN", alternativas=NEG_CADASTRO)],
+  opcionais=["resolver_entidade", "veiculo_por_placa"], proibidos_regex=SO_CAMERA,
+  notas="Placa sem cadastro: o resultado não traz veiculos; dizer que não há cadastro, sem inventar dono.")
+
+assert (len(ev(placa="QTA8F42", ini=HOJE)), len(cams_placa("QTA8F42", ini=HOJE))) == (1, 1)
+assert titular_unico("QTA8F42") == ("Renan Albergaria", "Bloco B - 204")
+Q("placa_cadastro", "O QTA8F42 deu as caras hoje? De quem é esse carro?",
+  [C("historico_placa", placa="QTA8F42", **R_HOJE)],
+  ["historico_placa"], [("historico_placa", {"placa": "QTA8F42", **HP_CONTAR, **P_HOJE})],
+  [F("numero", 1, "c0:acesso.total"), F("numero", 1, "c0:cameras.total"),
+   F("texto", "Renan Albergaria", "c0:veiculo.titular.nome"), F("texto", "204", "c0:veiculo.unidade.nome")],
+  opcionais=["veiculo_por_placa"], proibidos_regex=[r"renan[^.\n]*\b(passou|entrou|saiu|chegou)\b"],
+  familia="placa",
+  notas="Mistura controle de acesso e câmera; o cadastro diz de quem é o carro, não quem dirigia.")
 BLOCO = None
 
 # Perguntas atuais que fazem par mínimo com as novas (relatório por família, PLANO_RODADA4.md §5.3).
@@ -2421,7 +2485,7 @@ def main() -> None:
     destino = AQUI / "questions.jsonl"
     ids = [q["id"] for q in QUESTOES]
     assert len(ids) == len(set(ids))
-    assert len(QUESTOES) == 283, len(QUESTOES)
+    assert len(QUESTOES) == 287, len(QUESTOES)
     for q in QUESTOES:
         if q["id"] in FAMILIA_EXISTENTES:
             q["familia"] = FAMILIA_EXISTENTES[q["id"]]
@@ -2429,7 +2493,7 @@ def main() -> None:
     faixas = {"placa": (172, 185), "ajuda": (186, 197), "plantas": (198, 201), "rastreamento": (202, 212),
               "agenda": (213, 224), "convites": (225, 232), "encomendas": (233, 241), "estacionamento": (242, 251),
               "procedimentos": (252, 260), "dispositivos": (261, 269), "equipe": (270, 276),
-              "comunicados": (277, 283)}
+              "comunicados": (277, 283), "placa_cadastro": (284, 287)}
     for q in QUESTOES:
         n = int(q["id"][1:])
         esperado = next((b for b, (a, z) in faixas.items() if a <= n <= z), None)

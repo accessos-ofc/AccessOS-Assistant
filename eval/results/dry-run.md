@@ -1,8 +1,8 @@
 # Avaliação: dry-run
 
 - Modelo: `dry-run (chamadas de referência)` em `-`
-- Data: 2026-12-08T12:20:13-03:00 | perguntas: 283 | max_passos: 6 | paralelo: 1 | temperatura: 0.0
-- Questões: `questions.jsonl` (sha256 b40c5acb6927) | lista de ferramentas: inteira
+- Data: 2026-12-08T14:45:28-03:00 | perguntas: 287 | max_passos: 6 | paralelo: 1 | temperatura: 0.0
+- Questões: `questions.jsonl` (sha256 2f3bd3af3c58) | lista de ferramentas: inteira
 
 ## Resumo
 
@@ -30,7 +30,7 @@
 | Latência por requisição p50 (s) | 0 |
 | Latência por requisição p95 (s) | 0 |
 | Latência por pergunta p50 (s) | 0.002 |
-| Latência por pergunta p95 (s) | 0.004 |
+| Latência por pergunta p95 (s) | 0.005 |
 | Tokens de prompt na 1ª requisição p50 | — |
 | Tokens de prompt por pergunta (média) | 0 |
 | Tokens de saída por pergunta (média) | 0 |
@@ -73,6 +73,7 @@
 | ocorrencias | 7 | 100 | 100 | 100 | 100 | — | 0 |
 | outro_site | 5 | 100 | 100 | 100 | 100 | — | 0 |
 | periodo_padrao | 4 | 100 | 100 | 100 | 100 | — | 0 |
+| placa_cadastro | 4 | 100 | 100 | 100 | 100 | — | 0 |
 | plantas | 4 | 100 | 100 | 100 | 100 | 100 | 0 |
 | privacidade | 1 | 100 | 100 | — | — | 100 | 0 |
 | procedimentos | 9 | 100 | 100 | 100 | 100 | 100 | 0 |
@@ -96,7 +97,7 @@
 | dispositivos | 3 | 100 | 100 | ok |
 | equipe | 4 | 100 | 100 | ok |
 | operacao | 11 | 100 | 100 | ok |
-| placa | 10 | 100 | 100 | ok |
+| placa | 11 | 100 | 100 | ok |
 | rtls | 7 | 100 | 100 | ok |
 
 ## Blocos da rodada 4 (meta >= 75%)
@@ -112,6 +113,7 @@
 | equipe | 7 | 100 | 100 |
 | estacionamento | 10 | 100 | 100 |
 | placa | 14 | 100 | 100 |
+| placa_cadastro | 4 | 100 | 100 |
 | plantas | 4 | 100 | 100 |
 | procedimentos | 9 | 100 | 100 |
 | rastreamento | 11 | 100 | 100 |

@@ -635,8 +635,8 @@ class TesteRodada4(unittest.TestCase):
     AGORA = "2026-11-26T15:40:00-03:00"
 
     def test_questoes_novas_com_bloco(self):
-        self.assertEqual(len(QUESTOES), 283)
-        for n in range(172, 284):
+        self.assertEqual(len(QUESTOES), 287)
+        for n in range(172, 288):
             q = POR_ID[f"Q{n:03d}"]
             self.assertTrue(q.get("bloco"), q["id"])
 

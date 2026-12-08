@@ -307,6 +307,21 @@ class Backend(FerramentasRodada4):
         return {"id": v.id, "descricao": v.descricao, "placa": v.placa, "tag_mascarada": v.tag_mascarada,
                 "unidade": self._unidade_ref(v.unidade_id), "titular": self._pessoa_ref(v.titular_id)}
 
+    def _veiculos_cadastrados(self, ctx, placas) -> list:
+        """Resumo do cadastro ($defs/veiculo_cadastrado) das placas com exatamente um cadastro no site, como
+        veiculosCadastrados do backend: uma consulta só para todas as placas, sem TAG; [] sem permissão de ver
+        placas do estacionamento (política de veiculo_por_placa)."""
+        if self._recusa(ctx, "veiculo_por_placa"):
+            return []
+        out = []
+        for placa in placas:
+            vs = self._placas_site.get(ctx.site.id, {}).get(placa, [])
+            if len(vs) == 1:
+                v = vs[0]
+                out.append({"placa": v.placa, "descricao": v.descricao, "unidade": self._unidade_ref(v.unidade_id),
+                            "titular": self._pessoa_ref(v.titular_id)})
+        return out
+
     def _passagem(self, e: Evento) -> dict:
         return {
             "evento_id": e.id,
@@ -616,8 +631,13 @@ class Backend(FerramentasRodada4):
                           "velocidade_kmh": o.velocidade, "cadastro": o.cadastro, "status_triagem": o.triagem})
         if ("velocidade_min_kmh" in args or "velocidade_max_kmh" in args) and args.get("origem") not in (None, "HEIMDALL_RADAR"):
             avisos.append("Velocidade só existe em leituras de radar (HEIMDALL_RADAR).")
-        return self._envelope("observacoes_lpr", "Analytics LPR", ctx, per, itens, len(obs),
-                              link, avisos or None)
+        out = self._envelope("observacoes_lpr", "Analytics LPR", ctx, per, itens, len(obs), link, avisos or None)
+        # Placas distintas com cadastro REGISTERED, na ordem dos itens, no máximo 20 (uma consulta só).
+        registradas = list(dict.fromkeys(i["placa"] for i in itens if i["cadastro"] == "REGISTERED"))[:20]
+        veiculos = self._veiculos_cadastrados(ctx, registradas) if registradas else []
+        if veiculos:
+            out["veiculos"] = veiculos
+        return out
 
     def _contar_observacoes_lpr(self, args, ctx):
         """Mesma semântica do backend real (CameraAnalyticsService.summarizeVehicleReadings)."""

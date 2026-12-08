@@ -1,8 +1,8 @@
 {
  "versao": "1",
  "rotulo": "dry-run",
- "inicio": "2026-12-08T12:20:13-03:00",
- "fim": "2026-12-08T12:20:14-03:00",
+ "inicio": "2026-12-08T14:45:28-03:00",
+ "fim": "2026-12-08T14:45:29-03:00",
  "config": {
   "modelo": "dry-run (chamadas de referência)",
   "url": "-",
@@ -14,11 +14,11 @@
   "lista": "inteira",
   "chat_template_kwargs": true
  },
- "questoes_sha256": "b40c5acb69270abb4cfd56286b0fd883151fe1a7a1357f323c79dd5d501f5dd4",
+ "questoes_sha256": "2f3bd3af3c582e3b0d4c5dcd50389e52f2da7c69103e0302ae9142f3931b168a",
  "resumo": {
-  "questoes": 283,
+  "questoes": 287,
   "aprovadas_pct": 100.0,
-  "chamadas_total": 327,
+  "chamadas_total": 332,
   "chamadas_validas_pct": 100.0,
   "tool_call_em_texto": 0,
   "ferramenta_ok_pct": 100.0,
@@ -40,7 +40,7 @@
   "latencia_req_p50_s": 0.0,
   "latencia_req_p95_s": 0.0,
   "latencia_questao_p50_s": 0.002,
-  "latencia_questao_p95_s": 0.004,
+  "latencia_questao_p95_s": 0.005,
   "tokens_prompt_total": 0,
   "tokens_saida_total": 0,
   "tokens_prompt_media": 0.0,
@@ -354,6 +354,15 @@
    "comportamento_ok_pct": null,
    "alucinacao_pct": 0.0
   },
+  "placa_cadastro": {
+   "questoes": 4,
+   "aprovadas_pct": 100.0,
+   "ferramenta_ok_pct": 100.0,
+   "argumentos_ok_pct": 100.0,
+   "fatos_ok_pct": 100.0,
+   "comportamento_ok_pct": null,
+   "alucinacao_pct": 0.0
+  },
   "plantas": {
    "questoes": 4,
    "aprovadas_pct": 100.0,
@@ -548,7 +557,7 @@
    "meta_ok": true
   },
   "placa": {
-   "questoes": 10,
+   "questoes": 11,
    "ids": [
     "Q017",
     "Q020",
@@ -559,7 +568,8 @@
     "Q178",
     "Q180",
     "Q183",
-    "Q184"
+    "Q184",
+    "Q287"
    ],
    "aprovadas_pct": 100.0,
    "ferramenta_ok_pct": 100.0,
@@ -733,6 +743,17 @@
    "aprovadas_pct": 100.0,
    "ferramenta_ok_pct": 100.0
   },
+  "placa_cadastro": {
+   "questoes": 4,
+   "ids": [
+    "Q284",
+    "Q285",
+    "Q286",
+    "Q287"
+   ],
+   "aprovadas_pct": 100.0,
+   "ferramenta_ok_pct": 100.0
+  },
   "plantas": {
    "questoes": 4,
    "ids": [
@@ -819,7 +840,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.007,
+   "latencia_total": 0.005,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -1461,7 +1482,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.003,
+   "latencia_total": 0.004,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -1672,7 +1693,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.004,
+   "latencia_total": 0.003,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -1742,7 +1763,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.004,
+   "latencia_total": 0.003,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -1813,7 +1834,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.005,
+   "latencia_total": 0.006,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -1898,7 +1919,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.003,
+   "latencia_total": 0.002,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -2009,7 +2030,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.001,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -2177,7 +2198,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.006,
+   "latencia_total": 0.005,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -2249,7 +2270,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.003,
+   "latencia_total": 0.004,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -2321,7 +2342,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.004,
+   "latencia_total": 0.005,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -2777,7 +2798,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.004,
+   "latencia_total": 0.003,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -2946,7 +2967,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.006,
+   "latencia_total": 0.007,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -3002,7 +3023,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.004,
+   "latencia_total": 0.005,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -3059,7 +3080,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.001,
+   "latencia_total": 0.002,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -3115,7 +3136,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.001,
+   "latencia_total": 0.002,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -3172,7 +3193,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.003,
+   "latencia_total": 0.004,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -3242,7 +3263,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.003,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -3300,7 +3321,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.004,
+   "latencia_total": 0.006,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -3357,7 +3378,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.004,
+   "latencia_total": 0.005,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -3613,7 +3634,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.003,
+   "latencia_total": 0.004,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -3685,7 +3706,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.003,
+   "latencia_total": 0.004,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -3741,7 +3762,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.003,
+   "latencia_total": 0.004,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -3798,7 +3819,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.007,
+   "latencia_total": 0.01,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -3869,7 +3890,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.005,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -3924,7 +3945,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.004,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -3979,7 +4000,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.004,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -4034,7 +4055,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.004,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -4089,7 +4110,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.004,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -4144,7 +4165,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.003,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -4199,7 +4220,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.003,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -4254,7 +4275,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.003,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -4366,7 +4387,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.001,
+   "latencia_total": 0.002,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -4720,7 +4741,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.001,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -5271,7 +5292,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.001,
+   "latencia_total": 0.002,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -5492,7 +5513,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.001,
+   "latencia_total": 0.002,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -5935,7 +5956,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.001,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -6046,7 +6067,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.004,
+   "latencia_total": 0.003,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -6589,7 +6610,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.003,
+   "latencia_total": 0.004,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -6858,7 +6879,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.005,
+   "latencia_total": 0.004,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -7181,7 +7202,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.003,
+   "latencia_total": 0.002,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -7622,7 +7643,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.003,
+   "latencia_total": 0.002,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -8197,7 +8218,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.003,
+   "latencia_total": 0.004,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -8820,7 +8841,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.004,
+   "latencia_total": 0.005,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -8995,7 +9016,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.003,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -9137,7 +9158,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.003,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -9593,7 +9614,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.004,
+   "latencia_total": 0.003,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -10306,7 +10327,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.004,
+   "latencia_total": 0.003,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -10363,7 +10384,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.003,
+   "latencia_total": 0.002,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -11142,7 +11163,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.003,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -11295,7 +11316,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.005,
+   "latencia_total": 0.003,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -11367,7 +11388,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.004,
+   "latencia_total": 0.003,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -11717,7 +11738,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.001,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -11827,7 +11848,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.001,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -12045,7 +12066,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.003,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -12612,7 +12633,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.005,
+   "latencia_total": 0.004,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -12738,7 +12759,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.001,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -12882,7 +12903,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.001,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -13613,7 +13634,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.001,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -13840,7 +13861,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.003,
+   "latencia_total": 0.002,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -13968,7 +13989,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.003,
+   "latencia_total": 0.002,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -14191,7 +14212,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.003,
+   "latencia_total": 0.002,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -14760,7 +14781,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.004,
+   "latencia_total": 0.005,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -14937,7 +14958,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.003,
+   "latencia_total": 0.004,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -15320,7 +15341,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.003,
+   "latencia_total": 0.004,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -15375,7 +15396,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.003,
+   "latencia_total": 0.002,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -15430,7 +15451,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.001,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -15654,7 +15675,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.003,
+   "latencia_total": 0.001,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -15822,7 +15843,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.002,
+   "latencia_total": 0.001,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -16153,7 +16174,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.004,
+   "latencia_total": 0.003,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -16278,7 +16299,7 @@
     0.0,
     0.0
    ],
-   "latencia_total": 0.003,
+   "latencia_total": 0.002,
    "uso": {
     "prompt_tokens": 0,
     "completion_tokens": 0,
@@ -17190,6 +17211,247 @@
     }
    ],
    "resposta": "Resultado: Acompanhar o técnico da cancela da Entrada Sul. Fonte: Livro do posto e Turnos.",
+   "falhas": []
+  },
+  {
+   "id": "Q284",
+   "categoria": "placa_cadastro",
+   "pergunta": "Alguma câmera flagrou o RVK3B17 hoje? Esse carro pertence a quem?",
+   "passou": true,
+   "familia": null,
+   "bloco": "placa_cadastro",
+   "ajuda_indevida": false,
+   "rotulo_inventado": null,
+   "link_ajuda_ok": null,
+   "chamadas_total": 1,
+   "chamadas_validas": 1,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": true,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.003,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "observacoes_lpr",
+     "argumentos": {
+      "placa": "RVK3B17",
+      "inicio": "2026-11-26T00:00:00-03:00"
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 2,
+      "fonte": "Analytics LPR"
+     }
+    }
+   ],
+   "resposta": "Resultado: 07:41; 12:18; Heloísa Marcondes; Bloco A - 102. Fonte: Analytics LPR.",
+   "falhas": []
+  },
+  {
+   "id": "Q285",
+   "categoria": "placa_cadastro",
+   "pergunta": "Das 11h às 13h de hoje, que veículos a câmera LPR da Entrada Norte registrou, e de quem são?",
+   "passou": true,
+   "familia": null,
+   "bloco": "placa_cadastro",
+   "ajuda_indevida": false,
+   "rotulo_inventado": null,
+   "link_ajuda_ok": null,
+   "chamadas_total": 2,
+   "chamadas_validas": 2,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": true,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.004,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "resolver_entidade",
+     "argumentos": {
+      "tipo": "camera",
+      "termo": "câmera LPR da Entrada Norte"
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 1,
+      "fonte": "Cadastro"
+     }
+    },
+    {
+     "nome": "observacoes_lpr",
+     "argumentos": {
+      "camera_id": 1,
+      "inicio": "2026-11-26T11:00:00-03:00",
+      "fim": "2026-11-26T13:00:00-03:00"
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 1,
+     "resultado": {
+      "total": 6,
+      "fonte": "Analytics LPR"
+     }
+    }
+   ],
+   "resposta": "Resultado: 6; Heloísa Marcondes; Clotilde Nóbrega; HGF6J71; sem cadastro. Fonte: Cadastro, Analytics LPR.",
+   "falhas": []
+  },
+  {
+   "id": "Q286",
+   "categoria": "placa_cadastro",
+   "pergunta": "Na madrugada, a câmera da Entrada Norte leu o FJP2C09? É veículo de algum morador?",
+   "passou": true,
+   "familia": null,
+   "bloco": "placa_cadastro",
+   "ajuda_indevida": false,
+   "rotulo_inventado": null,
+   "link_ajuda_ok": null,
+   "chamadas_total": 1,
+   "chamadas_validas": 1,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": true,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.003,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "observacoes_lpr",
+     "argumentos": {
+      "placa": "FJP2C09",
+      "inicio": "2026-11-26T00:00:00-03:00",
+      "fim": "2026-11-26T06:00:00-03:00"
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": 2,
+      "fonte": "Analytics LPR"
+     }
+    }
+   ],
+   "resposta": "Resultado: 02:15; sem cadastro. Fonte: Analytics LPR.",
+   "falhas": []
+  },
+  {
+   "id": "Q287",
+   "categoria": "placa_cadastro",
+   "pergunta": "O QTA8F42 deu as caras hoje? De quem é esse carro?",
+   "passou": true,
+   "familia": "placa",
+   "bloco": "placa_cadastro",
+   "ajuda_indevida": false,
+   "rotulo_inventado": null,
+   "link_ajuda_ok": null,
+   "chamadas_total": 1,
+   "chamadas_validas": 1,
+   "chamadas_ok": true,
+   "tool_call_em_texto": false,
+   "ferramenta_ok": true,
+   "argumentos_ok": true,
+   "argumentos_nota": 1.0,
+   "fatos_ok": true,
+   "fatos_nota": 1.0,
+   "comportamento": null,
+   "comportamento_ok": null,
+   "proibidos_ok": true,
+   "alucinacoes": [],
+   "cita_fonte": true,
+   "pensamento": false,
+   "erro_api": null,
+   "estourou_passos": false,
+   "latencias": [
+    0.0,
+    0.0
+   ],
+   "latencia_total": 0.002,
+   "uso": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "prompt_primeira": 0
+   },
+   "chamadas": [
+    {
+     "nome": "historico_placa",
+     "argumentos": {
+      "placa": "QTA8F42",
+      "inicio": "2026-11-26T00:00:00-03:00"
+     },
+     "valida": true,
+     "problema": null,
+     "passo": 0,
+     "resultado": {
+      "total": null,
+      "fonte": "Logs de acesso e Analytics LPR"
+     }
+    }
+   ],
+   "resposta": "Resultado: 1; 1; Renan Albergaria; Bloco B - 204. Fonte: Logs de acesso e Analytics LPR.",
    "falhas": []
   }
  ]
