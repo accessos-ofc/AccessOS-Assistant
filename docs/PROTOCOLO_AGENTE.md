@@ -4,9 +4,15 @@
 > `src/module/assistant/` do AccessOS-backend e `src/features/assistant/` do AccessOS-pwa
 > implementa **exatamente** o que está aqui. O que não está aqui fica fora da rodada.
 >
-> Escopo desta rodada: **só texto**. Sem voz, sem `consultar_ajuda` (o modelo atual não foi
-> treinado nela) e sem bloco `<contexto_sessao>`. O PWA já envia o contexto de tela; o backend
-> valida e guarda no registro, mas **não** o injeta no prompt.
+> Escopo desta rodada: **só texto**. Sem voz e sem bloco `<contexto_sessao>`. O PWA já envia o
+> contexto de tela; o backend valida e guarda no registro, mas **não** o injeta no prompt.
+>
+> **Rodada 4 (contrato v4, [PLANO_RODADA4.md](PLANO_RODADA4.md)).** Entram: 22 ferramentas em
+> `shared/tools.json`; `consultar_ajuda`, executada no próprio agente e só relatada ao backend
+> (§3.9); a lista de ferramentas por pedido (§3.10); e as telas novas de `link_tela` (§4.3.1).
+> Os campos novos do protocolo só circulam quando o agente os declarou em `recursos` no `hello`
+> e o backend os confirmou no ack (§3.4), então os dois lados podem ser publicados em qualquer
+> ordem. Os detalhes de cada ferramenta (serviço, política, projeção) estão em `docs/rodada4/`.
 > Convenção: `repo/caminho:linha`. **(novo)** marca o que ainda não existe.
 > Base: [PLANO_V1_AJUDA_VOZ.md](PLANO_V1_AJUDA_VOZ.md) §2.0, §2.1, §4.4, §5.2 e §5.3;
 > contrato do modelo em [`shared/`](../shared/README.md).
@@ -223,6 +229,7 @@ A taxa é contada em memória, por janela deslizante, no aceite. Pergunta recusa
 | backend → agente | `assistant:pergunta` | sim (5 s) | pedido aceito |
 | backend → agente | `assistant:cancelar` | não | timeout, cancelamento ou dono caiu |
 | agente → backend | `assistant:tool:call` | sim | o modelo pediu ferramenta |
+| agente → backend | `assistant:tool:local` | sim | o agente executou uma ferramenta local (§3.9) |
 | backend → agente | `assistant:tool:result` | não | ferramenta terminou |
 | agente → backend | `assistant:resposta:delta` | não | streaming |
 | agente → backend | `assistant:resposta` | sim | fim do pedido |
@@ -246,6 +253,9 @@ type AssistantAsk = {
     query: Partial<Record<'incident'|'camera'|'tipo'|'from'|'to', string>>;
     selecionados: Array<{ tipo: 'pessoa'|'veiculo'|'camera'|'local'|'dispositivo'|'ocorrencia'|'alarme'|'turno';
                           id: string }>;  // id ^[A-Za-z0-9-]{1,64}$, no máximo 3
+    layout?: 'desktop' | 'celular';               // (rodada 4) shell montado
+    menu?: Array<{ rota: string; grupo: string | null; grupo_tipo: 'grupo' | 'mais' | 'barra';
+                   item: string }>;               // (rodada 4) menu visível no site ativo, até 60
   };
 };
 ```
@@ -261,6 +271,13 @@ type AssistantAsk = {
   `tipo`: `^[a-z_]{1,40}$`; `from`/`to`: ISO-8601 com até 40 caracteres). `pathname` inválido vira
   `null`, e itens a mais em `selecionados` são cortados. Erro em `tela` **não** recusa a pergunta.
   Os selecionados ficam marcados como não verificados: a v1 não resolve nem autoriza esses ids.
+- (rodada 4) `tela.layout` e `tela.menu` servem só à ajuda (§3.9): dizem em que caminho do menu
+  deste usuário fica cada tela. O backend saneia: `rota` precisa casar
+  `^/(porteiro|admin)/[a-z0-9/_-]{1,80}$` e estar em `ASSISTANT_KNOWN_SCREENS`; `item` fica preso
+  aos rótulos do código para aquela rota; `grupo` é um rótulo do código ou de template de site
+  (`^[\p{L}\p{N} ·&()/,.-]{1,80}$`u), senão `null`. Rótulo que não casa vira o rótulo padrão;
+  a entrada **nunca** é descartada (descartar faria a ajuda dizer que a tela não está no menu).
+  O menu não libera dado nenhum: as ferramentas de dados mantêm as políticas do servidor.
 - Ordem de checagem no aceite (a primeira que falha define a recusa): payload →
   `assertSocketCurrent` → tipo de conta e tenant → `ASSISTANT` ativo →
   site → agente pronto → pedido em andamento do usuário → taxa → capacidade.
@@ -306,6 +323,7 @@ type AssistantResposta = {
   texto: string;                 // 1..4000, texto puro (o PWA nunca renderiza como HTML)
   fontes: string[];              // valores do enum $defs/fonte, sem repetição, na ordem em que apareceram
   link_tela: string | null;      // caminho do PWA começando com /porteiro/, ou null
+  link_ajuda: string | null;     // (rodada 4) link da Wiki emitido pela ajuda (§3.9), ou null
 };
 type AssistantErro = { requestId: string; codigo: CodigoPwa; detalhe?: string; mensagem: string };
 ```
@@ -315,6 +333,10 @@ type AssistantErro = { requestId: string; codigo: CodigoPwa; detalhe?: string; m
   `modelo_ok: false` no último heartbeat.
 - `seq` começa em 1 e é contínuo. `descartar: true` (com `texto: ""`) manda o PWA apagar o texto
   parcial; ocorre quando o agente descobre que o passo era chamada de ferramenta (§3.7, item 4).
+- (rodada 4) `link_ajuda` vira o botão "Abrir na Wiki" (`target="_blank"`, `rel="noopener noreferrer"`),
+  ao lado do botão de `link_tela`. O PWA só aceita `https://` de um host da lista
+  `VITE_ASSISTANT_WIKI_HOSTS` (padrão: `wikia.acessos.cloud`, `wikia.accessos.com.br`) com caminho
+  `[a-z0-9/_-]{0,120}` e âncora opcional `#[a-z0-9_-]{1,80}`; fora disso, o botão some.
 - `assistant:resposta` substitui o texto acumulado dos deltas. Depois dela ou de `assistant:erro`,
   nada mais chega com aquele `requestId`.
 
@@ -336,13 +358,26 @@ type AgentHello = {
   contrato: { tools_sha256: string; results_sha256: string; prompt_sha256: string };
   modelo: string;                      // nome servido no vLLM, ex.: accessos-lora-v1
   max_concorrencia: number;            // 1..16
+  recursos?: string[];                 // (rodada 4) até 8, ^[a-z_]{1,32}$: "ferramentas" (§3.10), "ajuda" (§3.9)
+  ajuda?: { sha256: string; wikia_ref: string }; // (rodada 4) corpus da ajuda: ^[0-9a-f]{64}$ e ^[0-9a-f]{7,40}$
 };
 type AgentHelloAck =
-  | { ok: true; limites: { max_ferramentas: 6; timeout_ferramenta_ms: 15000; timeout_pedido_ms: 90000 } }
+  | { ok: true; limites: { max_ferramentas: 6; timeout_ferramenta_ms: 15000; timeout_pedido_ms: 90000 };
+      recursos?: string[];                         // (rodada 4) os recursos do hello que o backend aceitou
+      ajuda?: { base_url: string; dominio: string } } // (rodada 4) só com "ajuda" aceito
   | { ok: false; motivo: 'CONTRATO_DIVERGENTE' | 'PAYLOAD_INVALIDO' };
 ```
 
 Sem `hello` aceito em 10 s, o backend desconecta. Depois de `ok: false`, o backend desconecta.
+
+**Recursos (rodada 4).** Recurso desconhecido é ignorado e não recusa o `hello`. O ack devolve em
+`recursos` só os que o backend entende, e cada lado só usa os campos novos de um recurso que
+aparece **nos dois**: `ferramentas` habilita `assistant:pergunta.ferramentas` (§3.10); `ajuda`
+habilita `assistant:pergunta.ajuda`, `assistant:tool:local` e `link_ajuda` na resposta (§3.9).
+Sem o recurso, o backend não manda o campo (o validador estrito do agente recusaria um campo que
+não conhece) e o agente não manda `link_ajuda`. `ajuda.base_url` vem de `ASSISTANT_WIKI_BASE_URL`
+(só `https:`, sem caminho) e `ajuda.dominio` de `ASSISTANT_APPS_DOMINIO`; o agente usa as próprias
+variáveis de mesmo nome só quando o ack não as traz.
 
 **`assistant:agent:heartbeat`** (agente → backend, a cada 10 s):
 `{em_andamento: number, modelo_ok: boolean}`. `modelo_ok` vem de `GET {VLLM_BASE_URL}/models`
@@ -362,6 +397,12 @@ type AssistantPergunta = {
   usuario: { nome: string; papel: string };
   particao_cache: string | null; // HMAC opaco por tenant (§3.7); null sem ASSISTANT_CACHE_SALT_SECRET
   prazo_em: string;           // ISO-8601 UTC do fim do prazo de 90 s
+  ferramentas?: string[];     // (rodada 4) só com o recurso "ferramentas": nomes que o usuário pode usar neste site (§3.10)
+  ajuda?: {                   // (rodada 4) só com o recurso "ajuda" (§3.9)
+    rota: string | null;      // pathname da tela, com ids trocados por ':id' (normalizeAuditPathname)
+    layout: 'desktop' | 'celular' | null;
+    menu: Array<{ rota: string; grupo: string | null; grupo_tipo: 'grupo' | 'mais' | 'barra'; item: string }> | null;
+  };
 };
 type AssistantPerguntaAck = { aceito: true } | { aceito: false; motivo: 'OCUPADO' | 'PAYLOAD_INVALIDO' };
 ```
@@ -370,6 +411,10 @@ type AssistantPerguntaAck = { aceito: true } | { aceito: false; motivo: 'OCUPADO
   `site_contexts/site-contexts.service.ts:687-693`, para um rótulo). `site.nome` vem de `sites.name` do tenant.
 - `timezone` = `ASSISTANT_DEFAULT_TIMEZONE`. **Lacuna:** a tabela `sites` não tem fuso
   (`prisma/tenant/schema.prisma:311`); todos os sites usam o padrão até isso existir.
+- (rodada 4) `ferramentas` e `ajuda` são opcionais no validador do agente (`validar_pergunta`).
+  `ferramentas` inválida (não é lista, mais de 32 nomes, nome fora de `shared/tools.json`) vale
+  como ausente, ou seja, lista inteira; `ajuda` inválida também vale como ausente. Nenhum dos dois
+  casos recusa o pedido com `PAYLOAD_INVALIDO`.
 - Ack `aceito: false` ou sem ack: o pedido termina com `ASSISTENTE_INDISPONIVEL` (`OCUPADO` vira
   `LIMITE` com `detalhe: "capacidade"`).
 
@@ -391,7 +436,7 @@ o agente aborta a chamada HTTP ao vLLM e esquece o pedido. Eventos posteriores d
 type AssistantToolCall = {
   requestId: string;
   callId: string;      // id do tool_call devolvido pelo vLLM, ^[A-Za-z0-9_.:-]{1,64}$, único no pedido
-  nome: string;        // um dos nomes de shared/tools.json
+  nome: string;        // um dos nomes de shared/tools.json, exceto as ferramentas locais (§3.9)
   argumentos: string;  // exatamente function.arguments do modelo (string JSON), até 4.096 bytes
 };
 type AssistantToolCallAck =
@@ -407,6 +452,11 @@ type AssistantToolCallAck =
 - Chamadas paralelas do mesmo passo são permitidas. O backend executa cada uma assim que chega;
   o agente espera todos os `assistant:tool:result` do passo antes de chamar o vLLM de novo e os
   coloca no histórico na ordem dos `tool_calls` do modelo.
+- (rodada 4) Ferramenta local (`consultar_ajuda`) em `assistant:tool:call` não é executada: o
+  backend não tem política para ela e devolve `PARAMETRO_INVALIDO` ("Ferramenta local.") em
+  `assistant:tool:result`. O caminho certo é `assistant:tool:local` (§3.9).
+- (rodada 4) Ferramenta fora da lista `ferramentas` do pedido (§3.10) segue a cadeia normal:
+  o backend confere tudo de novo e devolve `SEM_PERMISSAO` ou `MODULO_DESABILITADO` quando é o caso.
 - Com `aceito: false` + `LIMITE_FERRAMENTAS`, o agente encerra com `assistant:erro`
   `{codigo:"LIMITE_FERRAMENTAS"}`.
 
@@ -416,15 +466,19 @@ que `seq` seja o próximo e o limite de 8.000 caracteres, e repassa ao dono com 
 **`assistant:resposta`** (com ack `{ok: boolean}`):
 
 ```ts
-type AgentResposta = { requestId: string; texto: string; fontes: string[]; link_tela: string | null };
+type AgentResposta = { requestId: string; texto: string; fontes: string[]; link_tela: string | null;
+                       link_ajuda?: string | null }; // (rodada 4) só com o recurso "ajuda", até 300 caracteres
 ```
 
 O backend valida antes de entregar:
 - `texto` com 1 a 4.000 caracteres, sem `<tool_call>` nem `<think>`;
 - `fontes` ⊆ `fontesEmitidas` (as `fonte` de resultados **sem erro** deste pedido); o excedente é
-  removido;
+  removido. (rodada 4) Em `historico_placa`, `fontesEmitidas` recebe a `fonte` do resultado e a de
+  cada seção sem erro (`Logs de acesso`, `Analytics LPR`), para o agente poder citar as seções
+  separadas; em `consultar_ajuda`, `Wiki do AccessOS`;
 - `link_tela` ∈ `linksEmitidos` (os `link_tela` que o próprio backend pôs nos resultados deste
-  pedido); se não estiver, vira `null`.
+  pedido); se não estiver, vira `null`;
+- (rodada 4) `link_ajuda` ∈ `linksAjudaEmitidos` (§3.9); se não estiver, vira `null`.
 
 Depois disso, entrega `assistant:resposta` ao dono, grava o turno no histórico e fecha a
 auditoria.
@@ -444,22 +498,26 @@ auditoria.
    É o formato do treino (`training/README.md`, "Convenções de data") e do eval
    (`eval/run_eval.py:138-149`).
 2. Chama `POST {VLLM_BASE_URL}/chat/completions` com `model`, `messages = [system] + mensagens`,
-   `tools` = `shared/tools.json`, `tool_choice: "auto"`, `temperature: 0`, `max_tokens: 1024`,
+   `tools` = as ferramentas de `shared/tools.json` nomeadas em `ferramentas` (§3.10), na ordem do
+   arquivo, ou o arquivo inteiro sem a lista, `tool_choice: "auto"`, `temperature: 0`, `max_tokens: 1024`,
    `chat_template_kwargs: {"enable_thinking": false}`, `stream: true` e, quando
    `particao_cache` não é nulo e a versão do vLLM aceita, `cache_salt: particao_cache`
    (PLANO §3.3.6). `particao_cache` = `HMAC-SHA256(ASSISTANT_CACHE_SALT_SECRET, tenantUuid)` em
    hex, 32 caracteres: não identifica o tenant para o agente.
 3. Se a resposta trouxer `tool_calls`, emite um `assistant:tool:call` por chamada, espera os
    resultados, acrescenta as mensagens `assistant` (com `tool_calls`, `content: ""`) e `tool` e
-   volta ao passo 2. No máximo 6 chamadas ao vLLM por pedido (`ASSISTANT_MAX_PASSOS`, mesmo
+   volta ao passo 2. (rodada 4) Chamada de ferramenta local não vira `assistant:tool:call`: o
+   agente a executa e a relata com `assistant:tool:local` (§3.9), mantendo a ordem do lote. No máximo 6 chamadas ao vLLM por pedido (`ASSISTANT_MAX_PASSOS`, mesmo
    padrão do eval, `run_eval.py:1019`); passou disso, `assistant:erro {codigo:"LIMITE_PASSOS"}`.
 4. **Streaming:** o agente só repassa deltas de conteúdo depois que o passo mostra ser de texto,
    ou seja, já veio o primeiro caractere não branco de `content` sem nenhum delta de `tool_calls`.
    Se mesmo assim surgir uma chamada de ferramenta, envia `{descartar:true, texto:""}` e segue
    o ciclo. Os deltas são agrupados em pedaços de cerca de 40 caracteres ou 100 ms.
 5. No fim, remove `<think>...</think>` residual e emite `assistant:resposta` com `fontes` (as
-   `fonte` dos resultados sem erro, na ordem) e `link_tela` (o último `link_tela` não nulo dos
-   resultados sem erro).
+   `fonte` dos resultados sem erro, na ordem; em `historico_placa`, as `fonte` das seções sem
+   erro) e `link_tela` (o último `link_tela` não nulo dos resultados sem erro de ferramentas de
+   dados; o `link_tela` de `consultar_ajuda` só vale quando nenhuma ferramenta de dados do pedido
+   deu um). (rodada 4) Com o recurso `ajuda`, também `link_ajuda` (§3.9).
 6. HTTP 400 de contexto longo no vLLM vira `CONTEXTO_LONGO`; erro de conexão ou 5xx, depois de
    uma nova tentativa, vira `MODELO_INDISPONIVEL`.
 7. O agente não loga pergunta, argumentos, resultados nem resposta: só os 8 primeiros caracteres
@@ -482,14 +540,107 @@ PWA                          backend                                    agente  
  │                          histórico += turno; auditoria
 ```
 
+### 3.9 Ferramentas locais (`consultar_ajuda`) (rodada 4)
+
+`consultar_ajuda` responde dúvidas de uso com a Wiki pública do AccessOS. O corpus
+(`shared/ajuda/{corpus,telas,MANIFESTO}.json`, gerado de `AccessOS-infra/wikia` só com as seções
+de operador) fica no agente, que executa a busca sem ir ao banco. Nenhum dado de tenant entra no
+resultado além do `site` do pedido. Desenho completo em `docs/rodada4/design-ajuda.md` §7-§8.
+
+**No agente.**
+- `FERRAMENTAS_LOCAIS = {"consultar_ajuda"}`. O executor percorre o lote de `tool_calls` **na
+  ordem** e o corta em trechos contínuos: um trecho remoto vai inteiro em `assistant:tool:call`;
+  cada chamada local roda na hora e é relatada com `assistant:tool:local` (com ack) antes de o
+  lote seguir. Assim o histórico do backend, que fica na ordem de chegada, repete a ordem do
+  modelo.
+- Os argumentos são validados contra `tools.json` como o backend faria; falha vira
+  `PARAMETRO_INVALIDO` com o texto do backend. Corpus ausente ou com hash diferente do
+  `MANIFESTO` vira `INDISPONIVEL`.
+- Disponibilidade das telas vem de `assistant:pergunta.ajuda.menu` (casamento por prefixo de
+  rota, como o menu do PWA): tela fora do menu do usuário sai com `disponivel: false` e sem passos.
+  Sem `menu`, tudo sai disponível.
+- Antes de devolver o resultado ao modelo, o agente passa o equivalente em Python de
+  `neutralizarMarcadores` em todas as strings: o modelo lê o resultado local antes de o backend
+  vê-lo.
+- Chamadas locais contam no limite de 6 por pedido. Sem backend (eval, CLI), o próprio executor
+  conta e devolve `LIMITE_FERRAMENTAS` na 7ª.
+- O log tem só nome da ferramenta, tempo e quantidade de itens; nunca `pergunta`.
+
+**Evento `assistant:tool:local`** (agente → backend, com ack):
+
+```ts
+type AssistantToolLocal = {
+  requestId: string; callId: string;   // mesmas regras de assistant:tool:call
+  nome: 'consultar_ajuda';             // um dos nomes de ASSISTANT_LOCAL_TOOLS
+  argumentos: string;                  // function.arguments cru do modelo, até 4.096 bytes
+  resultado: object;                   // até 16 KB, no formato de tool_results.schema.json
+  links_ajuda: string[];               // até 4 links da Wiki que o agente pode mandar em link_ajuda (não vão ao modelo)
+};
+type AssistantToolLocalAck =
+  | { aceito: true }
+  | { aceito: false; codigo: 'PEDIDO_DESCONHECIDO' | 'CALL_ID_REPETIDO' | 'LIMITE_FERRAMENTAS' | 'PAYLOAD_INVALIDO' };
+```
+
+O backend (`coordinator.handleToolLocal`), nesta ordem:
+1. pedido ativo e do socket deste agente; menos de 6 chamadas no pedido; `callId` inédito;
+2. `assertOwnerCurrent` e módulo `ASSISTANT` ativo, como em §4.1;
+3. `nome` em `ASSISTANT_LOCAL_TOOLS`, senão `PAYLOAD_INVALIDO`;
+4. `argumentos` válidos contra `tools.json`;
+5. `resultado` válido contra o schema e com `ferramenta: "consultar_ajuda"` (outra ferramenta →
+   `PAYLOAD_INVALIDO`); resultado fora do schema é trocado por `INDISPONIVEL` antes de gravar;
+6. `link_tela` mantido só se começa com `/porteiro/` **e** é uma `rota` de `tela.menu` do pedido
+   (sem menu: casa o `LINK_PATTERN` do PWA, sem query); senão vira `null`;
+7. cada `links_ajuda` precisa casar `^<base_url>/(?:[a-z0-9_-]+/)*[a-z0-9_-]*(#[a-z0-9_-]{1,80})?$`
+   e entra em `linksAjudaEmitidos`; `<base_url>/` é sempre aceito;
+8. grava pelo mesmo caminho de `completeToolCall` (histórico, `fontesEmitidas`, auditoria com
+   `local: true` e `ajuda_sha256`), sem emitir nada ao agente. `pergunta` é mascarada na auditoria
+   como os demais argumentos.
+
+Ack `aceito: false` é tratado pelo agente como um `tool:call` recusado (mesmos códigos).
+
+**Na resposta.** O agente escolhe `link_ajuda` entre os itens **disponíveis** das ajudas do
+pedido: o primeiro cujo `titulo` aparece no texto final; senão o primeiro item. Linha do
+Glossário → `<base_url>/referencia/glossario`; cartão de tela → a primeira seção mapeada (ou
+`/operacao/pwa#menu`); todas as ajudas com `total` 0 → `<base_url>/`; nenhuma ajuda no pedido →
+`null`. O backend só repassa um `link_ajuda` que esteja em `linksAjudaEmitidos`.
+
+### 3.10 Lista de ferramentas por pedido (rodada 4)
+
+Com o recurso `ferramentas`, o backend manda em cada `assistant:pergunta` a lista dos nomes que
+**este usuário pode usar no site ativo**, e o agente passa ao vLLM só os schemas dessas
+ferramentas.
+
+- **Cálculo (backend).** `AssistantToolCatalogService.ferramentasDisponiveis(owner, tenant, siteId)`
+  usa as mesmas checagens da execução (§4.1, passos 5-7) pela função `avaliar(ctx, politica)`,
+  que devolve `null | 'SEM_PERMISSAO' | 'MODULO_DESABILITADO'` sem lançar exceção. Uma ferramenta
+  entra quando a política dela passa. Nas compostas (`historico_placa`, `agenda`,
+  `status_dispositivos`) basta **uma** seção passar; nas que têm modo ou tipo com política própria
+  (`alarmes`, `eventos_camera`, `ocorrencias`, `resumo_turno`, `rastreamento`,
+  `resolver_entidade`) basta **algum** modo ou tipo passar. `consultar_ajuda` e `resolver_entidade`
+  entram sempre. Resultado em cache por 60 s por (usuário, site).
+- **Ordem.** A lista sai na ordem de `shared/tools.json`, e o agente também monta `tools` nessa
+  ordem, qualquer que seja a ordem recebida. Usuários com o mesmo perfil geram o mesmo prefixo, e o
+  prefix cache do vLLM acerta entre eles.
+- **Agente.** `validar_pergunta` aceita até 32 nomes, todos do contrato; lista ausente ou inválida
+  vale como lista inteira. Esse caminho é seguro: só custa tokens.
+- **Não é controle de acesso.** O backend continua conferindo cada `assistant:tool:call` (§4.1):
+  se o modelo chamar uma ferramenta fora da lista (citada numa regra do prompt, por exemplo), a
+  chamada passa pela cadeia normal e volta `SEM_PERMISSAO` ou `MODULO_DESABILITADO`, que a regra 9
+  do prompt já ensina a explicar. A lista também não é segredo: só reduz o prompt e os
+  confundidores do modelo. A regra 1 do prompt ensina a dizer que a consulta não está disponível
+  quando a ferramenta do assunto não veio.
+- **Treino e eval.** Cada exemplo de treino e cada pergunta do eval levam `ferramentas`, montada
+  pela mesma regra a partir do perfil do usuário simulado (`docs/PLANO_RODADA4.md` §2.4 e §6.2).
+  Medição do prefixo: `training/medir_prefixo.py`.
+
 ## 4. Ferramentas no backend
 
 ### 4.1 Cadeia comum (`assistant-tools.service.ts`)
 
 Para cada `assistant:tool:call`, nesta ordem:
 
-1. **Registro:** `requestId` válido e não terminal, `callId` inédito, menos de 6 chamadas. Se
-   falhar, recusa no ack.
+1. **Registro:** `requestId` válido e não terminal, `callId` inédito, menos de 6 chamadas
+   (contando as locais, §3.9). Se falhar, recusa no ack.
 2. **Sessão:** `assertSocketCurrent(owner)`. Se falhar, o pedido é abortado
    (`CONTEXTO_ALTERADO` ao PWA, `assistant:cancelar` ao agente) e o socket dono é desconectado.
 3. **Módulo do assistente:** `TenantModulesService.assertTenantHasModules(tenant, ['ASSISTANT'])`
@@ -508,7 +659,11 @@ Para cada `assistant:tool:call`, nesta ordem:
 8. **Período:** sem `inicio` e `fim`, últimas 24 h (12 h em `resumo_turno` sem turno aberto) com
    `padrao_aplicado: true`; só `inicio` → até agora; `inicio > fim` → `PARAMETRO_INVALIDO`
    ("O início do período é posterior ao fim."); janela maior que 92 dias → `PERIODO_MUITO_LONGO`.
-   Exceções de `shared/README.md` ("Convenções do retorno"). `limite` nunca passa de 50.
+   Exceções de `shared/README.md` ("Convenções do retorno") e das descrições de `tools.json`
+   (rodada 4: `agenda` de hoje até 30 dias à frente; `encomendas` abertas sem janela;
+   `visitas_abertas` sem datas não filtra data; `rastreamento` por modo; `estacionamento`,
+   `status_dispositivos`, `comunicados` e `plantas` são situação atual, com `periodo: null`).
+   `limite` nunca passa de 50.
 9. **Execução** do serviço com `actor = owner` e prazo de 15 s (`Promise.race`; a consulta ao
    banco pode seguir até terminar, mas o resultado é descartado).
 10. **Projeção** para `$defs/resultado_<nome>`: corte de itens, `truncado`, `total` real, datas
@@ -517,6 +672,14 @@ Para cada `assistant:tool:call`, nesta ordem:
     (sem valores) e devolve `INDISPONIVEL`.
 12. Guarda a chamada (nome, argumentos normalizados, contagens, tempo, código) no registro para
     o histórico e a auditoria, e emite `assistant:tool:result`.
+
+**Rodada 4.** Entre os passos 4 e 6, `normalizarArgumentos(nome, argumentos, informados)` infere
+o `modo` de `alarmes` (com `termo` ou `alarme_id`, `procedimento`) e de `estacionamento` (placa →
+`veiculos`, unidade → `unidades`, senão `lotacao`) e registra a inferência em `avisos`. As
+ferramentas compostas (`historico_placa`, `agenda`, `status_dispositivos`) avaliam cada seção com
+a política dela (`SECOES_DE_POLITICA`): seção recusada volta como erro **da seção** (ou `null` em
+`totais`/`contagem`, com aviso), e a chamada inteira só falha quando nenhuma seção passa. A
+auditoria grava `secoes: {nome: 'OK' | codigo | 'NAO_CONSULTADA'}`.
 
 Exceções dos serviços: `BadRequestException` → `PARAMETRO_INVALIDO`; `NotFoundException` →
 `ENTIDADE_NAO_ENCONTRADA`; `ForbiddenException` → `SEM_PERMISSAO`; o resto → `INDISPONIVEL`.
@@ -557,6 +720,15 @@ Caminhos relativos a `AccessOS-backend/src/module/`. "Escopo direto" =
 | `resumo_turno` | `ShiftAccessService.assertSiteAccess(tenant, actor, siteId, 'view')` `operator_shifts/shift-access.service.ts:69` + `OperatorShiftsService.getCurrent(..., {includePaused:true})` `operator-shifts.service.ts:72`; `ShiftBookService.list` `shift_book/shift-book.service.ts:133`; `ShiftPendingItemsService.list(..., status:'OPEN')` `shift-pending-items.service.ts:148` | `SHIFT_BOOK` | regras de turno do próprio serviço | `actor` = `{name, userId}`, como `getActor` (`shift-book.controller.ts:190-199`) |
 | `visitas_abertas` | `VisitorsService.listOperatorInvites(tenant, {siteId, kind, status}, owner.id)` `visitors/visitors.service.ts:920` (`operator-visitor-invites.controller.ts:76-143`) | `VISITORS` (com disponibilidade por site) | `people:view` **explícita** (`VISITOR_PERMISSION`, `:50-54`) | `termo` filtrado em memória |
 | `consultar_pessoas` | `PersonService.findSummariesPage(siteId, tenant, filtro)` (`GET person/list/page`, `person.controller.ts:107-141`, a mesma consulta da tela `/porteiro/pessoas`) com filtros novos opcionais em `PersonPageFilter` (§4.4 item 8) | — | `people:view` (como a rota) | `total` = total real de `list/page`; só pessoas com `site_id` = site do pedido e não excluídas, como a tela |
+
+Ferramentas e modos da rodada 4 (`historico_placa`, `agenda`, `encomendas`, `estacionamento`,
+`status_dispositivos`, `comunicados`, `plantas`, `rastreamento`, `alarmes` `procedimento`,
+`resumo_turno` `equipe`, `visitas_abertas` estendida e `resolver_entidade` `beacon`): serviço,
+política e projeção em `docs/rodada4/design-*.md` (seção "Backend" de cada uma, corrigida pela
+"Revisão") e lista de métodos novos em `docs/PLANO_RODADA4.md` §4.2. Todas só leem: cada método
+novo tem teste com o Prisma que falha em qualquer escrita
+(`src/module/assistant/testing/prisma-somente-leitura.ts`). `consultar_ajuda` não tem política:
+é local (§3.9).
 
 Mapeamento de parâmetros e valores padrão: tabela "Mapeamento de parâmetros" de
 [`shared/README.md`](../shared/README.md). O backend não aceita nada fora de `tools.json`.
@@ -613,6 +785,8 @@ Mapeamento de parâmetros e valores padrão: tabela "Mapeamento de parâmetros" 
   manual de `/porteiro/estacionamento`); `consultar_pessoas` → `/porteiro/pessoas`;
   `resolver_entidade` e os modos `metricas` de `alarmes`/`ocorrencias` → sem filtro ou `null`.
   Isso corrige `/logs-acesso` e afins do treino (`training/dataset/generate.py`, `LINK_TELA`).
+  (rodada 4) As telas das ferramentas novas estão na tabela de §4.3.1; `consultar_ajuda` só
+  devolve a rota de uma tela do menu, sem query (§3.9).
   O modelo não repete o link; trocar o valor não exige retreino. O link leva os filtros que
   a ferramenta aplicou, pelo contrato abaixo.
 
@@ -641,6 +815,13 @@ Regras para todas as telas:
   (`ASSISTANT_QUERY_ALLOWLIST`). `q`, `pessoa` e as demais chaves não entram nessa lista.
 - Um link com filtros descreve a consulta inteira: os outros filtros da tela voltam ao padrão
   (em incidentes, só `incident` mantém os filtros atuais).
+- (rodada 4) Exceções a "instantes com `toISOString()`": `/porteiro/eventos` e
+  `/porteiro/areas-comuns` filtram por **data local** (`de`/`ate` = `YYYY-MM-DD` no fuso do site),
+  emitidas só quando a janela cobre dias inteiros. Exceção a "rota sem query": em
+  `/porteiro/rtls`, a aba (`aba=alertas`) é mantida mesmo sem filtro, porque a rota pura abre outra
+  aba.
+- (rodada 4) Resultado com seções: **nunca** apontar para a tela de uma seção que voltou com
+  `erro` ou que não foi consultada (o usuário pode não ter a tela). Sem seção válida, `null`.
 - Se a tela não consegue reproduzir o recorte da resposta, o backend emite a rota sem query, em
   vez de um link que mostraria outro total. Vale também para a janela: acima de 92 dias
   (histórico) ou 31 dias (eventos de câmera) o link sai sem nenhum filtro, porque sem `from`/`to`
@@ -648,15 +829,30 @@ Regras para todas as telas:
 
 | Tela | Chaves que a tela lê | O que o backend emite |
 | --- | --- | --- |
-| `/porteiro/historico` | `from` + `to` (ISO `Z`, juntos, até 92 dias); `placa`; `pessoa` (id); `local` (id de local, nunca de câmera); `dispositivo` (id); `resultado` (`liberado`\|`negado`); `sujeito` (`PERSON`\|`VEHICLE`\|`UNKNOWN`); `acessos=1` | `linkHistorico` a partir de `consultaDePassagens` (`from`/`to`, `subject_search`, `person_id`, `location_id`, `device_id`, `granted`, `subject_type`, `access_only`). `motivo` e `unidade` não têm filtro na tela e ficam fora. Ex.: `/porteiro/historico?from=2026-11-30T15:05:00.000Z&to=2026-12-07T15:05:00.000Z&placa=ABC1D23&acessos=1` |
-| `/porteiro/video-monitoramento/eventos` | `from` + `to` (até 31 dias); `dias` (1\|7\|30, ignorado com `from`+`to`); `camera` (id de câmera); `tipo` (analítico, `facedetection`, `lpr`\|`radar`\|`intelligence`\|`heimdall_lpr`); `placa`; `vel_min`, `vel_max` (inteiros, `vel_min <= vel_max`); `falso_alarme=1` | `observacoes_lpr` (janela, `camera_id`, origem → `tipo`, `apenas_cadastrados` → `tipo=intelligence`, placa, velocidade) e `eventos_camera` (lista: janela, `camera_id`, `tipo`, `status_triagem=FALSE_ALARM`; resumo: `dias` e `camera`) |
-| `/porteiro/alarmes` | `alarme` (uuid); `visao` (`ativos`\|`historico`); `severidade` (só na aba Ativos) | a tela só mostra a fila do operador: filtros só quando a consulta foi `minha_fila=true` (status → `visao`, `alarme` com exatamente um item); senão, e no modo `metricas`, `/porteiro/alarmes` sem query |
+| `/porteiro/historico` | `from` + `to` (ISO `Z`, juntos, até 92 dias); `placa`; `pessoa` (id); `local` (id de local, nunca de câmera); `dispositivo` (id); `resultado` (`liberado`\|`negado`); `sujeito` (`PERSON`\|`VEHICLE`\|`UNKNOWN`); `acessos=1` | `linkHistorico` a partir de `consultaDePassagens` (`from`/`to`, `subject_search`, `person_id`, `location_id`, `device_id`, `granted`, `subject_type`, `access_only`). `motivo` e `unidade` não têm filtro na tela e ficam fora. Ex.: `/porteiro/historico?from=2026-11-30T15:05:00.000Z&to=2026-12-07T15:05:00.000Z&placa=ABC1D23&acessos=1`. (rodada 4) `historico_placa`: seção de acesso com `total > 0`, ou as duas seções com 0 e sem erro → o recorte da seção de acesso com `acessos=1` (modo `ultima`: `from` = minuto do último registro, `to` = agora; sem registro, só `placa` e `acessos=1`); acesso 0 e câmeras só com `HIKVISION_LPR`, sem leitura triada como falso positivo → o mesmo recorte **sem** `acessos` (com falso positivo, rota sem query). `observacoes_lpr`/`contar_observacoes_lpr` com `origem=HIKVISION_LPR` → `from`/`to`/`placa`/`local` sem `acessos`, ou rota sem query se a tela não reproduz |
+| `/porteiro/video-monitoramento/eventos` | `from` + `to` (até 31 dias); `dias` (1\|7\|30, ignorado com `from`+`to`); `camera` (id de câmera); `tipo` (analítico, `facedetection`, `lpr`\|`radar`\|`intelligence`\|`heimdall_lpr`); `placa`; `vel_min`, `vel_max` (inteiros, `vel_min <= vel_max`); `falso_alarme=1` | `observacoes_lpr` (janela, `camera_id`, origem → `tipo`, `apenas_cadastrados` → `tipo=intelligence`, placa, velocidade) e `eventos_camera` (lista: janela, `camera_id`, `tipo`, `status_triagem=FALSE_ALARM`; resumo: `dias` e `camera`). (rodada 4) `historico_placa` com acesso 0 e câmeras só Intelligence/Heimdall, sem `local_id` e janela até 31 dias → `from`/`to`/`placa` (modo `ultima`: `from` = última leitura); com leitores Hikvision misturados ou com `local_id` → rota sem query. `observacoes_lpr` sem `origem` cujo resultado tem leitura Hikvision → rota sem query (esta tela não mostra os leitores) |
+| `/porteiro/alarmes` | `alarme` (uuid); `visao` (`ativos`\|`historico`); `severidade` (só na aba Ativos) | a tela só mostra a fila do operador: filtros só quando a consulta foi `minha_fila=true` (status → `visao`, `alarme` com exatamente um item); senão, e nos modos `metricas` e `procedimento` (rodada 4), `/porteiro/alarmes` sem query |
 | `/porteiro/incidentes` | `incident` (id); `status`; `minhas=1` | `ocorrencias` `lista` (`incident` quando o total é 1); modo `metricas` sem query |
-| `/porteiro/livro-de-turnos` | `aba` (`livro`\|`pendencias`\|`turnos`); `periodo` (`today`\|`24h`\|`7d`); `tipo` (`MANUAL`\|`AUTO_EVENT`); `categoria` | `resumo_turno`: `aba=livro`, `periodo` quando a janela termina agora e equivale a hoje, 24 h ou 7 dias, e `categoria`; `tipo` nunca é emitido |
-| `/porteiro/visitantes` | `aba` (`ativos`\|`pendentes`\|`terceirizados`\|`recorrentes`) | `visitas_abertas`: `status=PENDING` → `pendentes`; `tipo=SERVICE_PROVIDER` → `terceirizados`; senão `ativos`. `recorrentes` nunca é emitido |
-| `/porteiro/estacionamento` | `estadias` (`abertas`\|`encerradas`; nunca placa) | nenhuma ferramenta aponta para esta tela hoje |
+| `/porteiro/livro-de-turnos` | `aba` (`livro`\|`pendencias`\|`turnos`); `periodo` (`today`\|`24h`\|`7d`); `tipo` (`MANUAL`\|`AUTO_EVENT`); `categoria` | `resumo_turno`: `aba=livro`, `periodo` quando a janela termina agora e equivale a hoje, 24 h ou 7 dias, e `categoria`; `tipo` nunca é emitido. (rodada 4) `resumo_turno` `modo='equipe'` → `?aba=turnos` (`linkTurnos()`); `/porteiro/turnos/equipe` nunca é emitido |
+| `/porteiro/visitantes` | `aba` (`ativos`\|`pendentes`\|`terceirizados`\|`recorrentes`) | `visitas_abertas` (rodada 4, só quando a aba reproduz a resposta): `ACTIVE` sem `tipo`, datas nem `termo` → `ativos`; `PENDING` sem `tipo`, datas nem `termo` → `pendentes` (a aba lista as duas pendências, `PENDING_APPROVAL` e `PENDING`); `TODOS` + `SERVICE_PROVIDER` sem datas nem `termo` → `terceirizados`; o resto (datas, `termo`, `TODOS` de visitantes, `ACTIVE` + `SERVICE_PROVIDER`) → rota sem query. `recorrentes` nunca é emitido. Fase 2b opcional: aba `convites` com `status`, `tipo`, `from`, `to`, `data`, `convite` |
+| `/porteiro/estacionamento` | `estadias` (`abertas`\|`encerradas`; nunca placa); (rodada 4) `zona` (id) | (rodada 4) `estacionamento`: `lotacao` → rota sem query; `veiculos` sem placa e sem zona, sem ocupante de unidade no resultado inteiro → `?estadias=abertas`; zona que casou exatamente uma zona → `?estadias=abertas&zona=<id>`; zona com duas ou mais, placa ou ocupantes de unidade → rota sem query |
+| `/porteiro/dashboard` | (rodada 4) `vagas=1`; `unidade` (id) | `estacionamento` `unidades` → `?vagas=1`, mais `unidade=<id>` quando exatamente uma unidade casou. `vagas=1` é navegação (abre o painel de vagas), não filtro |
+| `/porteiro/eventos` | (rodada 4) `de` + `ate` (data local `YYYY-MM-DD`, juntos, até 31 dias); `situacao` (`validos`\|`todos`); `evento` (id) | `agenda` quando `tipo=eventos` ou só a seção de eventos tem itens: `de`/`ate` se a janela cobre dias inteiros, `situacao`, `evento` com exatamente um evento; as duas seções com itens → rota da seção de maior total, sem query. Ex.: `/porteiro/eventos?de=2026-11-26&ate=2026-11-26&situacao=validos&evento=2` |
+| `/porteiro/areas-comuns` | (rodada 4) `aba=reservas`; `de` + `ate` (data local); `area` (id); `situacao` (`validos`\|`pendentes`\|`todos`) | `agenda` quando `tipo=reservas`, só a seção de reservas tem itens ou as duas consultadas estão vazias: `aba=reservas`, datas, `situacao` e `area` quando `termo` casou exatamente uma área (`termo` só de título → sem query). Ex.: `/porteiro/areas-comuns?aba=reservas&de=2026-11-28&ate=2026-11-28&area=1&situacao=validos` |
+| `/porteiro/entregas` | (rodada 4) `entrega` (id); `status` (`ARRIVED`\|`OPERATOR_DELIVERED`\|`RESIDENT_CONFIRMED`\|`CONTESTED`); `unidade` (id de apartamento); `from` + `to` (até 92 dias) | `encomendas`: exatamente 1 item → `?entrega=<id>`; `aguardando`/`contestada` sem `termo` → `status=ARRIVED`/`CONTESTED` (+ `unidade`, + `from`/`to` explícitos); `situacao` omitida com período explícito → `from`/`to` (+ `unidade`); `retirada`, situação omitida com a janela padrão mista ou `termo` com mais de 1 item → rota sem query. `unidade` só quando os rótulos casam um único apartamento do site e o usuário tem `condominiums:view`; senão a query inteira sai. Texto de `termo` nunca vai na URL |
+| `/porteiro/dispositivos` | (rodada 4) `aba` (`leitoras`\|`cameras`) | `status_dispositivos`: `leitora` (com `acs-devices:view`) → `aba=leitoras`; `camera` com `acs-devices:view` → `aba=cameras`, sem ela → `/porteiro/video-monitoramento`; `tipo` omitido → `aba=leitoras` (lista com leitoras ou vazia) ou `aba=cameras` (só câmeras); `controladora` → `null` |
+| `/porteiro/video-monitoramento` | (rodada 4) nenhuma | `status_dispositivos` de câmeras para quem não tem `acs-devices:view` |
+| `/porteiro/comunicados` | (rodada 4) nenhuma (P2: `comunicado`) | `comunicados`, sem query |
+| `/porteiro/planta` | (rodada 4) `viewport` (id) | `plantas`: `?viewport=<id>` quando todos os itens têm a mesma vista não nula; senão rota sem query (inclusive com total 0) |
+| `/porteiro/rastreamento` | (rodada 4) `modo` (`ao_vivo`\|`trajetoria`\|`calor`); `planta` (id); `beacon` (id); `pessoa` (id); `from` + `to` (até 31 dias) | `rastreamento` `posicao` → `?modo=ao_vivo&planta=<id>&beacon=<id>` (sem `planta` se o gateway não está na planta); `trajeto` → `?modo=trajetoria&beacon=<id>&from&to`, ou só `?modo=trajetoria` com mais de um beacon na janela ou beacon com mais de um vínculo nela; `ocupacao` → `?modo=ao_vivo&planta=<id>` quando o `local_id` está em exatamente uma planta, senão rota sem query. `ultima_passagem` de pessoa com `origem=RTLS` e política de `rastreamento` aprovada → `?modo=ao_vivo&pessoa=<id>`. `focus` (dos alarmes) nunca é emitido |
+| `/porteiro/rtls` | (rodada 4) `aba=alertas`; `status` (`OPEN`\|`ACKNOWLEDGED`\|`CLOSED`); `from` + `to` (até 31 dias) | `rastreamento` `alertas`: `OPEN` sem período → `?aba=alertas&status=OPEN`; `OPEN` com período → `?aba=alertas` (a tela ignora datas nos abertos); `ACKNOWLEDGED`/`CLOSED` → `?aba=alertas&status=…&from&to`. `emergencia` → `null` (o PWA não tem tela de chamada de emergência) |
 | `/porteiro/veiculos` | `q` (só placa normalizada) | `veiculo_por_placa` |
 | `/porteiro/pessoas` | `status` (`ACTIVE`\|`INACTIVE`) e nada mais | `consultar_pessoas`: `status` = `situacao` quando não há `termo`, `tipo_pessoa` nem `unidade_id`; com termo, tipo ou unidade, `/porteiro/pessoas` sem query (a tela ainda não filtra por eles pela URL, §4.4 item 8). `termo` **nunca** vai para o link. Ex.: `/porteiro/pessoas?status=ACTIVE` |
+
+(rodada 4) Cada rota nova ganha rótulo em `LINK_LABELS` do PWA
+(`AccessOS-pwa/src/features/assistant/assistant-links.ts`): Eventos, Áreas comuns, Entregas,
+Vagas (dashboard), Dispositivos, Vídeo monitoramento, Comunicados, Planta baixa, Mapa ao vivo e
+Dispositivos RTLS. Sem rótulo, o botão diz "Abrir tela".
 
 ### 4.4 Lacunas (trabalho novo no backend)
 
@@ -825,12 +1021,16 @@ Um registro por pedido, gravado ao chegar a um estado terminal, por
     tela: { pathname: string | null },   // segmentos numéricos e uuids trocados por ':id'
     ferramentas: Array<{ nome: string, argumentos: object | null, codigo: 'OK' | CodigoErro,
                          total: number | null, itens: number | null, truncado: boolean | null,
-                         latencia_ms: number, efeito_colateral?: string }>,
-    resposta: { chars: number, fontes: string[], link_tela: string | null } | null,
+                         latencia_ms: number, efeito_colateral?: string,
+                         local?: true,                     // (rodada 4) ferramenta executada no agente (§3.9)
+                         secoes?: Record<string, 'OK' | CodigoErro | 'NAO_CONSULTADA'> }>, // (rodada 4) compostas
+    ferramentas_oferecidas: number | null,   // (rodada 4) tamanho da lista de §3.10; null = lista inteira
+    resposta: { chars: number, fontes: string[], link_tela: string | null,
+                link_ajuda?: string | null } | null,
     estado: 'CONCLUIDO' | 'ERRO' | 'TEMPO_ESGOTADO' | 'CANCELADO',
     codigo_erro: string | null,
     latencias: { total_ms: number, primeiro_delta_ms: number | null },
-    agente: { versao: string, modelo: string, prompt_sha256: string },
+    agente: { versao: string, modelo: string, prompt_sha256: string, ajuda_sha256?: string },
   },
 }
 ```
@@ -864,7 +1064,9 @@ serviço (os `.env.example` recebem as chaves sem valor).
 | `ASSISTANT_RATE_USER_PER_MIN` / `_PER_HOUR` | `6` / `60` | §2.2 |
 | `ASSISTANT_RATE_TENANT_PER_MIN` | `60` | §2.2 |
 | `ASSISTANT_CONVERSATION_TTL_MS` | `1800000` | §2.3 |
-| `ASSISTANT_HISTORY_MAX_TURNS` / `_MAX_CHARS` | `3` / `16000` | §2.3 |
+| `ASSISTANT_HISTORY_MAX_TURNS` / `_MAX_CHARS` | `3` / `16000` | §2.3 (rodada 4: `_MAX_CHARS` cai para `10000`, para o histórico caber no comprimento treinado; `PLANO_RODADA4.md` §6) |
+| `ASSISTANT_WIKI_BASE_URL` | `https://wikia.acessos.cloud` | (rodada 4) base dos links da ajuda, só `https:` e sem caminho (§3.4, §3.9) |
+| `ASSISTANT_APPS_DOMINIO` | `acessos.cloud` | (rodada 4) domínio que substitui `{dominio}` nos trechos da Wiki |
 
 **Agente (`AccessOS-Assistant/agent/.env`, fora do git):**
 
@@ -877,6 +1079,7 @@ serviço (os `.env.example` recebem as chaves sem valor).
 | `VLLM_MODEL` | `accessos-lora-v1` | `LORA_NAME` de `deploy/.env.example:133` |
 | `ASSISTANT_SHARED_DIR` | `../shared` | de onde carregar `tools.json`, schema e prompt |
 | `ASSISTANT_MAX_CONCORRENCIA` | `4` | enviado no `hello` |
+| `ASSISTANT_WIKI_BASE_URL` / `ASSISTANT_APPS_DOMINIO` | `https://wikia.acessos.cloud` / `acessos.cloud` | (rodada 4) usados só quando o ack do `hello` não traz `ajuda` |
 | `ASSISTANT_MAX_PASSOS` / `ASSISTANT_MAX_TOKENS` / `ASSISTANT_TEMPERATURA` | `6` / `1024` / `0` | §3.7 |
 
 Cliente Socket.IO do agente: `python-socketio[asyncio_client]` 5.x,
@@ -942,7 +1145,7 @@ paridade de políticas (§4.1); orçamento do histórico; máscara da auditoria.
 
 ## 10. Fora desta rodada
 
-Voz (`assistant:voice:*`, PLANO §2.2 e §4), `consultar_ajuda`, bloco `<contexto_sessao>` e
+Voz (`assistant:voice:*`, PLANO §2.2 e §4), bloco `<contexto_sessao>` e
 pós-filtro (PLANO §3), resolução e autorização dos `selecionados`, `AssistantSelectionContext`,
 registro compartilhado entre instâncias, fuso por site, mapeamento persona → papel e APK.
 Quando o contrato do modelo mudar (PLANO §5.1), os hashes de §1.1 mudam juntos no backend e no

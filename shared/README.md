@@ -1,4 +1,4 @@
-# shared/ — contrato das ferramentas (versão 1)
+# shared/ — contrato das ferramentas (versão 4, rodada 4)
 
 Estes três arquivos são a **fonte única** do que o assistente pode consultar e
 de como ele se comporta. Agente, dataset de fine-tuning, avaliação e backend
@@ -29,7 +29,32 @@ novo. O modelo aprende exatamente estes nomes, descrições e campos.
 | `alarmes` | `GET alarm-center` (`ListAlarmsDto`) e `GET alarm-center/metrics` | `minha_fila=true` vira `audience=MY_QUEUE` |
 | `resumo_turno` | `GET operator-shifts/current`, `GET shift-book/entries`, `GET shift-book/pending-items?status=OPEN` | Sem turno aberto, período padrão é 12 h |
 | `visitas_abertas` | `GET operator/visitor-invites/active` (e `?status=PENDING`) | Ferramenta extra, justificada abaixo |
-| `consultar_pessoas` | `GET person/list/page` (`PersonService.findSummariesPage`), com filtros novos só de nome, tipo de pessoa e unidade | Ferramenta extra (rodada 3), justificada abaixo; acrescentada no fim da lista |
+| `consultar_pessoas` | `GET person/list/page` (`PersonService.findSummariesPage`), com filtros novos só de nome, tipo de pessoa e unidade | Ferramenta extra (rodada 3), justificada abaixo |
+
+### Rodada 4 (contrato v4)
+
+São 22 ferramentas, nesta ordem fixa em `tools.json` (a lista filtrada por
+usuário mantém a ordem; `docs/PROTOCOLO_AGENTE.md` §3.10). Detalhes de cada uma
+em `docs/rodada4/design-*.md`, com as correções da seção "Revisão", e o
+consolidado em `docs/PLANO_RODADA4.md` §2-§3.
+
+| Ferramenta | Situação | Leitura no backend | Observação |
+| --- | --- | --- | --- |
+| `resolver_entidade` | `tipo` ganha `beacon` | `RtlsAssistantReadService.findBeacons` | Tag ou crachá RTLS, nunca a TAG veicular; casa só rótulos de vínculos que não são pessoa |
+| `buscar_passagens`, `contar_passagens`, `ultima_passagem` | descrições | — | Placa sem fonte citada vai para `historico_placa`; `ultima_passagem` de pessoa com `origem=RTLS` ganha link do mapa ao vivo |
+| `historico_placa` | **nova** | `AccessEventsService` + `CameraAnalyticsService.listVehicleReadings` (com os leitores Hikvision) | Seções `acesso` e `cameras` separadas, sem total no topo; cada seção pode falhar sozinha |
+| `observacoes_lpr`, `contar_observacoes_lpr` | `origem` ganha `HIKVISION_LPR` | idem | `leitor` opcional nos itens de `observacoes_lpr` |
+| `alarmes` | `modo='procedimento'`, `termo`, `alarme_id` | `AlarmProceduresService.findForAssistant` (sem `ensureSchema`) | Passos só com casamento completo de título; sem procedimento, `procedimento: null` |
+| `resumo_turno` | `modo` `livro` (padrão) \| `equipe` | `OperatorShiftsService.listForSiteWindow`, `ShiftSchedulesService.listCovering` | Histórico e escala só para gestão de turnos; turno vencido tratado como encerrado em memória |
+| `visitas_abertas` | `status` `TODOS`, `inicio`/`fim`, `data_de` | `VisitorsService.listOperatorInvitesForAssistant` (sem `processValidityForTenant`) | Itens com `PENDING_APPROVAL`, `criado_em` e `origem`; status efetivo calculado na leitura |
+| `agenda` | **nova** | `EventsService.listForAssistant`, `CommonAreasService.listReservationsForAssistant` | Seções eventos e reservas em `totais`; só contagens de inscritos |
+| `encomendas` | **nova** | `DeliveriesService.listForAssistant` | Sem fotos, documento, observações nem motivo de contestação |
+| `estacionamento` | **nova** | `ParkingManualService` (estadias) + `ParkingOccupancyService.readUnitsSnapshot` | Situação atual (`periodo=null`, `consultado_em`) |
+| `status_dispositivos` | **nova** | `CameraDevicesService.getSiteControllerHealth`/`listCameraHealth`, `AcsDevicesService` | Seções leitora, câmera e controladora; sem IP, MAC, serial ou credenciais |
+| `comunicados` | **nova** | `BulletinService` | Só vigentes; texto cortado em 300 caracteres; sem imagem e anexo |
+| `plantas` | **nova** | `FloorPlansService.listForAssistant` (sem `listViewportsBySite`) | Política de `locations`, sem módulo |
+| `rastreamento` | **nova** | `RtlsAssistantReadService` | Modos `posicao`, `trajeto`, `alertas`, `emergencia`, `ocupacao`; sem MAC, RSSI, bateria, x/y nem mensagens livres; escopo direto estrito (`RTLS_SITE_SCOPE`) |
+| `consultar_ajuda` | **nova, local** | nenhuma: o agente busca no corpus da Wiki (`shared/ajuda/`) e relata com `assistant:tool:local` | Sem `site_id`; não está em `ASSISTANT_TOOL_POLICIES` |
 
 ### Por que `visitas_abertas`
 
@@ -86,7 +111,7 @@ Os parâmetros são em português para o modelo; o adaptador do backend traduz.
 | `concedido` | `granted` |
 | `motivo` | `reason` (comparação exata em maiúsculas) |
 | `tipo_sujeito` | `subject_type` |
-| `origem` (LPR) | `vehicle_kind`: `INTELLIGENCE_LPR`→`intelligence`, `HEIMDALL_LPR`→`heimdall_lpr`, `HEIMDALL_RADAR`→`radar` |
+| `origem` (LPR) | `vehicle_kind`: `INTELLIGENCE_LPR`→`intelligence`, `HEIMDALL_LPR`→`heimdall_lpr`, `HEIMDALL_RADAR`→`radar`; `HIKVISION_LPR` → só a parte dos leitores Hikvision de `access_events` (rodada 4) |
 | `velocidade_min_kmh` / `velocidade_max_kmh` | `min_speed_kmh` / `max_speed_kmh` |
 | `apenas_cadastrados` | `registered_only=true` |
 | `tipo` (câmera) / `status_triagem` / `dias` | `type` / `triage_status` / `days` |
@@ -95,6 +120,16 @@ Os parâmetros são em português para o modelo; o adaptador do backend traduz.
 | `categoria` (livro) | `category` |
 | `tipo` / `status` (visitas) | `kind` / `status` |
 | `termo` / `tipo_pessoa` / `unidade_id` / `situacao` (pessoas) | busca só por nome / ids de `person_type_definitions` / vínculo `structureLink` com a unidade / `status` |
+| `modo` / `termo` / `alarme_id` (alarmes, rodada 4) | `procedimento` → `AlarmProceduresService.findForAssistant` por `alarm.procedure_uuid`, `source_module` ou título |
+| `modo` (resumo_turno, rodada 4) | `livro` = comportamento anterior; `equipe` = turnos do posto (`operator_shifts`) e escalas |
+| `status=TODOS` / `data_de` (visitas, rodada 4) | sem filtro de status / `visit_date` cruza o período ou `created_at` no período |
+| `tipo` / `termo` / `situacao` (agenda) | seções eventos e reservas / nome da área comum, depois título / `validos`, `pendentes` (`PENDING_APPROVAL`), `todos` |
+| `situacao` / `unidade` / `termo` (encomendas) | `ARRIVED` / `OPERATOR_DELIVERED`+`RESIDENT_CONFIRMED` / `CONTESTED`; rótulo de unidade por `casaUnidade`; palavra da descrição |
+| `modo` / `zona` / `unidade` (estacionamento) | inferido quando falta; zona por nome; unidade por `casaUnidade` |
+| `tipo` / `termo` (status_dispositivos) | seções leitora, câmera, controladora; nome do equipamento ou do local |
+| `urgentes` (comunicados) | `tag = 'URGENTE'` |
+| `beacon_id` / `status` (rastreamento) | `rtls_beacons.id` / status do alerta RTLS |
+| `pergunta` / `tela_atual` (consultar_ajuda) | busca BM25 no corpus local / usa `assistant:pergunta.ajuda.rota` |
 | `limite` | `limit` (o adaptador nunca pede mais de 50) |
 | `site_id` | omitido pelo modelo → site ativo da sessão; o backend sempre reaplica o escopo de permissão (`permissionSiteId`) |
 
@@ -120,8 +155,24 @@ texto livre por fabricante; a descrição lista os códigos de
     sem nenhum dos dois, últimas 24 h;
   - `veiculo_por_placa`: o cadastro é atual; com `incluir_alertas` (padrão),
     `periodo` é a janela de 24 h dos alertas de bloqueio (`padrao_aplicado=true`);
-  - `visitas_abertas`, `ultima_passagem` e `consultar_pessoas`: sem período
-    (`periodo=null`).
+  - `ultima_passagem` e `consultar_pessoas`: sem período (`periodo=null`);
+  - (rodada 4) `visitas_abertas`: sem `inicio`/`fim`, `periodo=null` (sem
+    filtro de data); com datas, o período usado (máximo 31 dias);
+  - (rodada 4) `historico_placa`: sem envelope no topo; cada seção traz
+    `fonte`, `periodo` e `total` (no modo `ultima`, o acesso não tem período e
+    as câmeras olham 31 dias);
+  - (rodada 4) `agenda`: sem período, de hoje 00:00 até 30 dias à frente;
+  - (rodada 4) `encomendas`: sem período, aguardando e contestadas de qualquer
+    data e retiradas dos últimos 7 dias (`periodo` = 7 dias, com aviso);
+  - (rodada 4) `estacionamento`, `status_dispositivos`, `comunicados`,
+    `plantas` e `consultar_ajuda`: situação atual, `periodo=null` (as três
+    primeiras com `consultado_em`);
+  - (rodada 4) `rastreamento`: `posicao` e `ocupacao` sem período; `trajeto`
+    últimas 24 h (até 7 dias); `alertas` abertos sem período, reconhecidos e
+    encerrados últimas 24 h (até 31 dias); `emergencia` a chamada aberta ou a
+    última de 31 dias;
+  - (rodada 4) `resumo_turno` `modo='equipe'`: sem período, os turnos abertos
+    agora; com período, só para gestão de turnos (até 7 dias).
 - `link_tela` (opcional) é o caminho de uma tela `/porteiro/...` do PWA, com
   filtros na query quando a tela sabe lê-los (contrato por tela em
   `docs/PROTOCOLO_AGENTE.md` §4.3); o modelo não precisa repeti-lo.
