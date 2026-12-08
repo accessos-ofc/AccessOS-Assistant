@@ -25,6 +25,17 @@ VISITANTES = "/porteiro/visitantes"
 ESTACIONAMENTO = "/porteiro/estacionamento"
 PESSOAS = "/porteiro/pessoas"
 VEICULOS = "/porteiro/veiculos"
+# Rodada 4 (designs: eventos §2.5/§3.5, operacao A.6/B.6, equipe §2.6/§3.8/§4.7, rtls §3.5/§4.5).
+EVENTOS = "/porteiro/eventos"
+AREAS_COMUNS = "/porteiro/areas-comuns"
+ENTREGAS = "/porteiro/entregas"
+PAINEL = "/porteiro/dashboard"
+DISPOSITIVOS = "/porteiro/dispositivos"
+VIDEO_MONITORAMENTO = "/porteiro/video-monitoramento"
+COMUNICADOS = "/porteiro/comunicados"
+PLANTA = "/porteiro/planta"
+RASTREAMENTO = "/porteiro/rastreamento"
+RTLS = "/porteiro/rtls"
 
 CHAVES_DO_LINK: Dict[str, Tuple[str, ...]] = {
     HISTORICO: ("from", "to", "placa", "pessoa", "local", "dispositivo", "resultado", "sujeito", "acessos"),
@@ -33,17 +44,28 @@ CHAVES_DO_LINK: Dict[str, Tuple[str, ...]] = {
     INCIDENTES: ("incident", "status", "minhas"),
     LIVRO: ("aba", "periodo", "tipo", "categoria"),
     VISITANTES: ("aba",),
-    ESTACIONAMENTO: ("estadias",),
+    ESTACIONAMENTO: ("estadias", "zona"),
     PESSOAS: ("status",),
     VEICULOS: ("q",),
+    EVENTOS: ("de", "ate", "situacao", "evento"),
+    AREAS_COMUNS: ("aba", "de", "ate", "area", "situacao"),
+    ENTREGAS: ("entrega", "status", "unidade", "from", "to"),
+    PAINEL: ("vagas", "unidade"),
+    DISPOSITIVOS: ("aba",),
+    VIDEO_MONITORAMENTO: (),
+    COMUNICADOS: (),
+    PLANTA: ("viewport",),
+    RASTREAMENTO: ("modo", "planta", "beacon", "pessoa", "from", "to"),
+    RTLS: ("aba", "status", "from", "to"),
 }
 
 QUERY_DO_LINK = re.compile(r"^[A-Za-z0-9_=&:.+%-]{1,200}$")
 MAX_QUERY_DO_LINK = 200
-JANELA_MAXIMA_DIAS = {"historico": 92, "video_eventos": 31}
+JANELA_MAXIMA_DIAS = {"historico": 92, "video_eventos": 31, "rastreamento": 31, "entregas": 92}
 
 # Origem da leitura (contrato) -> tipo de veículo da tela de eventos (VEHICLE_KIND_DA_ORIGEM do backend).
-TIPO_DA_ORIGEM = {"INTELLIGENCE_LPR": "intelligence", "HEIMDALL_LPR": "heimdall_lpr", "HEIMDALL_RADAR": "radar"}
+TIPO_DA_ORIGEM = {"INTELLIGENCE_LPR": "intelligence", "HEIMDALL_LPR": "heimdall_lpr", "HEIMDALL_RADAR": "radar",
+                  "HIKVISION_LPR": None}
 
 _PLACA = re.compile(r"^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$")
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
@@ -177,8 +199,14 @@ def _inteiro(valor) -> Optional[int]:
     return valor if isinstance(valor, int) and not isinstance(valor, bool) else None
 
 
-def link_observacoes_lpr(args: Mapping, inicio: datetime, fim: datetime) -> str:
-    """linkObservacoesLpr: câmera em `camera`, origem vira o `tipo` da tela, velocidade em vel_min/vel_max."""
+def link_observacoes_lpr(args: Mapping, inicio: datetime, fim: datetime, com_leitores: bool = False) -> str:
+    """linkObservacoesLpr: câmera em `camera`, origem vira o `tipo` da tela, velocidade em vel_min/vel_max.
+    HIKVISION_LPR: a tela de câmeras não mostra os leitores, então Histórico sem query; resultado que mistura
+    leitores com câmeras: tela de eventos sem query (design-placa §4.5.4)."""
+    if args.get("origem") == "HIKVISION_LPR":
+        return HISTORICO
+    if com_leitores:
+        return VIDEO_EVENTOS
     tipo = TIPO_DA_ORIGEM.get(args.get("origem")) if isinstance(args.get("origem"), str) else None
     if tipo is None and args.get("apenas_cadastrados") is True:
         tipo = "intelligence"
@@ -249,3 +277,140 @@ def link_pessoas(*, situacao: Optional[str], por_termo: bool, por_tipo: bool, po
     if por_termo or por_tipo or por_unidade:
         return PESSOAS
     return link_tela(PESSOAS, {"status": situacao if situacao in ("ACTIVE", "INACTIVE") else None})
+
+
+# ------------------------------------------------------------------ rodada 4
+
+def link_historico_placa(*, placa: str, local_id: Optional[int], agora: datetime,
+                         acesso: Optional[dict], cameras: Optional[dict]) -> Optional[str]:
+    """linkHistoricoPlaca (design-placa §4.6). Seção None = seção com erro (regra 0: nunca linkar para ela).
+    Cada seção: {total, janela: (inicio, fim) | None, ultimo: datetime | None (só no modo ultima),
+    hikvision: int (só câmeras)}."""
+    if acesso is None and cameras is None:
+        return None
+    if acesso is not None and (acesso["total"] > 0 or cameras is None or cameras["total"] == 0):
+        if "ultimo" in acesso:
+            ult = acesso["ultimo"]
+            if ult is not None:
+                ini = ult.replace(second=0, microsecond=0)
+                janela = (ini, min(agora, ini + timedelta(days=JANELA_MAXIMA_DIAS["historico"])))
+            else:
+                janela = None
+        else:
+            janela = acesso["janela"]
+        return link_historico(inicio=janela[0] if janela else None, fim=janela[1] if janela else None,
+                              placa=placa, local_id=local_id)
+    if cameras is None:
+        return None
+    if cameras["hikvision"] > 0:
+        return HISTORICO if cameras["hikvision"] >= cameras["total"] else VIDEO_EVENTOS
+    if local_id:
+        return VIDEO_EVENTOS
+    janela = cameras["janela"]
+    if "ultimo" in cameras and cameras["ultimo"] is not None:
+        ini = cameras["ultimo"].replace(second=0, microsecond=0)
+        janela = (ini, min(agora, ini + timedelta(days=JANELA_MAXIMA_DIAS["video_eventos"])))
+    return link_video_eventos(inicio=janela[0] if janela else None, fim=janela[1] if janela else None, placa=placa)
+
+
+def _datas_locais(inicio: datetime, fim: datetime) -> Optional[Dict[str, str]]:
+    """de/ate (datas locais) só quando a janela cobre dias inteiros (00:00 até 23:59:59 ou 00:00 seguinte)."""
+    if inicio.hour or inicio.minute or inicio.second:
+        return None
+    if (fim.hour, fim.minute, fim.second) == (23, 59, 59):
+        ate = fim.date()
+    elif (fim.hour, fim.minute, fim.second) == (0, 0, 0) and fim > inicio:
+        ate = (fim - timedelta(days=1)).date()
+    else:
+        return None
+    return {"de": inicio.date().isoformat(), "ate": ate.isoformat()}
+
+
+def link_agenda(*, consultadas: Sequence[str], n_eventos: int, n_reservas: int, inicio: datetime, fim: datetime,
+                situacao: str, area_id: Optional[int], evento_unico: Optional[int],
+                termo_so_titulo: bool) -> Optional[str]:
+    """linkAgenda (design-eventos §2.5). `consultadas`: seções consultadas ('eventos', 'reservas')."""
+    if not consultadas:
+        return None
+    if "eventos" in consultadas and "reservas" in consultadas:
+        if n_eventos and n_reservas:
+            return EVENTOS if n_eventos > n_reservas else AREAS_COMUNS
+        secao = "eventos" if n_eventos else "reservas"
+    else:
+        secao = consultadas[0]
+    if termo_so_titulo:
+        return EVENTOS if secao == "eventos" else AREAS_COMUNS
+    datas = _datas_locais(inicio, fim)
+    if datas is None:
+        return EVENTOS if secao == "eventos" else AREAS_COMUNS
+    if secao == "eventos":
+        return link_tela(EVENTOS, {**datas, "situacao": situacao if situacao != "pendentes" else None,
+                                   "evento": evento_unico})
+    return link_tela(AREAS_COMUNS, {"aba": "reservas", **datas, "area": area_id, "situacao": situacao})
+
+
+def link_visitantes_r4(*, status: str, tipo: Optional[str], com_datas: bool, com_termo: bool) -> str:
+    """linkVisitantes (design-eventos §3.5): aba só quando a aba reproduz a lista."""
+    if com_datas or com_termo:
+        return VISITANTES
+    if status == "ACTIVE" and not tipo:
+        return link_tela(VISITANTES, {"aba": "ativos"})
+    if status == "PENDING" and not tipo:
+        return link_tela(VISITANTES, {"aba": "pendentes"})
+    if status == "TODOS" and tipo == "SERVICE_PROVIDER":
+        return link_tela(VISITANTES, {"aba": "terceirizados"})
+    return VISITANTES
+
+
+STATUS_ENTREGA_DA_SITUACAO = {"aguardando": "ARRIVED", "contestada": "CONTESTED"}
+
+
+def link_entregas(*, total: int, item_unico: Optional[int], situacao: Optional[str], com_termo: bool,
+                  inicio: Optional[datetime], fim: Optional[datetime]) -> str:
+    """linkEntregas (design-operacao A.6). O mock não tem a árvore do condomínio: `unidade` nunca vai."""
+    if total == 1 and item_unico is not None:
+        return link_tela(ENTREGAS, {"entrega": item_unico})
+    if com_termo:
+        return ENTREGAS
+    janela = _janela(inicio, fim, JANELA_MAXIMA_DIAS["entregas"]) if inicio is not None else {}
+    if situacao in STATUS_ENTREGA_DA_SITUACAO:
+        return link_tela(ENTREGAS, {"status": STATUS_ENTREGA_DA_SITUACAO[situacao], **(janela or {})})
+    if situacao is None and inicio is not None and janela:
+        return link_tela(ENTREGAS, janela)
+    return ENTREGAS
+
+
+def link_estacionamento(*, modo: str, zonas_casadas: Optional[int], zona_id: Optional[int], com_placa: bool,
+                        com_ocupante_de_unidade: bool, unidade_unica: Optional[int]) -> str:
+    """Tabela B.6 do design-operacao."""
+    if modo == "lotacao":
+        return ESTACIONAMENTO
+    if modo == "unidades":
+        return link_tela(PAINEL, {"vagas": True, "unidade": unidade_unica})
+    if com_placa or com_ocupante_de_unidade:
+        return ESTACIONAMENTO
+    if zonas_casadas is None:
+        return link_tela(ESTACIONAMENTO, {"estadias": "abertas"})
+    if zonas_casadas == 1:
+        return link_tela(ESTACIONAMENTO, {"estadias": "abertas", "zona": zona_id})
+    return ESTACIONAMENTO
+
+
+def link_planta(vista_id: Optional[int]) -> str:
+    return link_tela(PLANTA, {"viewport": vista_id})
+
+
+def link_rastreamento(**params) -> str:
+    return link_tela(RASTREAMENTO, params)
+
+
+def link_rtls_alertas(*, status: str, com_periodo: bool, inicio: Optional[datetime] = None,
+                      fim: Optional[datetime] = None) -> str:
+    if status == "OPEN":
+        return link_tela(RTLS, {"aba": "alertas", "status": None if com_periodo else "OPEN"})
+    janela = _janela(inicio, fim, JANELA_MAXIMA_DIAS["rastreamento"]) or {}
+    return link_tela(RTLS, {"aba": "alertas", "status": status, **janela})
+
+
+def link_turnos() -> str:
+    return link_tela(LIVRO, {"aba": "turnos"})

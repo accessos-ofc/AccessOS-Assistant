@@ -27,6 +27,7 @@ from . import links as L
 from .esquema import Validador
 from .mundo import (FUSO, FUSO_NOME, MOTIVOS, TIPOS_CAMERA_PT, Evento, Mundo, Usuario,
                     mundo_padrao)
+from .rodada4 import FerramentasRodada4, chave_da_politica, modo_alarmes, MSG_SEM_PERMISSAO_R4, MSG_MODULO_R4
 
 RAIZ_REPO = Path(__file__).resolve().parents[2]
 CAMINHO_TOOLS = RAIZ_REPO / "shared" / "tools.json"
@@ -142,7 +143,7 @@ def parse_dt(valor: str, campo: str) -> datetime:
 # Execução
 # --------------------------------------------------------------------------
 
-class Backend:
+class Backend(FerramentasRodada4):
     """Backend simulado. Use `executar` (função de módulo) para a instância padrão."""
 
     def __init__(self, mundo: Optional[Mundo] = None):
@@ -166,10 +167,12 @@ class Backend:
             "visitas_abertas": self._visitas_abertas,
             "consultar_pessoas": self._consultar_pessoas,
         }
+        self.despachos.update(self.despachos_rodada4())
 
     # ------------------------------------------------------------ público
     def executar(self, nome: str, argumentos: Union[dict, str, None], usuario: Union[str, dict, Usuario, None] = None,
-                 agora: Union[str, datetime, None] = None, validar_saida: bool = False) -> dict:
+                 agora: Union[str, datetime, None] = None, validar_saida: bool = False,
+                 tela: Optional[dict] = None) -> dict:
         try:
             if nome not in self.despachos:
                 raise ErroFerramenta("PARAMETRO_INVALIDO", f"Ferramenta desconhecida: {nome}.")
@@ -186,14 +189,20 @@ class Backend:
             u = self._usuario(usuario)
             ag = self.m.agora if agora is None else (parse_dt(agora, "agora") if isinstance(agora, str) else agora)
             ctx = _Contexto(self.m, u, ag)
+            ctx.tela = tela
             if nome != "resolver_entidade" or argumentos.get("tipo") != "site":
                 ctx.site = self._site_permitido(argumentos.get("site_id"), u)
-                if nome in u.sem_permissao:
-                    raise ErroFerramenta("SEM_PERMISSAO", _MSG_SEM_PERMISSAO.get(
-                        nome, "Você não tem permissão para esta consulta neste site."))
-                if nome in ctx.site.modulos_desabilitados:
-                    raise ErroFerramenta("MODULO_DESABILITADO", _MSG_MODULO.get(
-                        nome, "Este módulo não está habilitado neste site."))
+                # Como o backend (PLANO_RODADA4.md §5.1): a política da chamada é o nome e a chave de
+                # chaveDaPolitica; as seções (placa, agenda, dispositivos) são avaliadas dentro da ferramenta.
+                chave = chave_da_politica(nome, argumentos)
+                for k in (nome, chave):
+                    if k in u.sem_permissao:
+                        raise ErroFerramenta("SEM_PERMISSAO", _MSG_SEM_PERMISSAO.get(
+                            k, "Você não tem permissão para esta consulta neste site."))
+                for k in (nome, chave):
+                    if k in ctx.site.modulos_desabilitados:
+                        raise ErroFerramenta("MODULO_DESABILITADO", _MSG_MODULO.get(
+                            k, "Este módulo não está habilitado neste site."))
             else:
                 ctx.site = self.m.sites[u.site_ativo]
             resultado = self.despachos[nome](argumentos, ctx)
@@ -219,7 +228,8 @@ class Backend:
             base = self.m.usuarios.get(usuario.get("chave", "operador"), self.m.usuarios["operador"])
             return Usuario(usuario.get("id", base.id), usuario.get("nome", base.nome), usuario.get("papel", base.papel),
                            usuario.get("sites", base.sites), usuario.get("site_ativo", base.site_ativo),
-                           usuario.get("sem_permissao", base.sem_permissao))
+                           usuario.get("sem_permissao", base.sem_permissao),
+                           usuario.get("gestao_turnos", base.gestao_turnos))
         raise ErroFerramenta("SEM_PERMISSAO", "Usuário inválido.")
 
     def _site_permitido(self, site_id: Optional[int], u: Usuario):
@@ -339,7 +349,7 @@ class Backend:
         a, b = bisect_left(self._tempos, i), bisect_right(self._tempos, f)
         saida = []
         for e in self.m.eventos[a:b]:
-            if e.site_id != sid:
+            if e.site_id != sid or e.so_observacao:
                 continue
             if "pessoa_id" in args and e.pessoa_id != args["pessoa_id"]:
                 continue
@@ -431,6 +441,8 @@ class Backend:
                 for d in m.dispositivos.values():
                     if d.site_id == sid and casa_tokens(tt, tokens(d.nome + " " + m.locais[d.local_id].nome)):
                         cands.append((d.nome, item(d.id, d.nome, f"{m.locais[d.local_id].nome} · {d.tipo}", "ACTIVE", sid)))
+            elif tipo == "beacon":
+                cands += self._candidatos_beacon(tt, termo, ctx, item)
             elif tipo == "camera":
                 for c in m.cameras.values():
                     if c.site_id == sid and casa_tokens(tt, tokens(c.nome)):
@@ -492,7 +504,8 @@ class Backend:
             raise ErroFerramenta("PARAMETRO_INVALIDO", "Informe exatamente um entre pessoa_id e placa.")
         so_ok = args.get("apenas_concedidas", False)
         sid = ctx.site.id
-        evs_ok = lambda e: e.site_id == sid and e.t <= ctx.agora and (not so_ok or e.decisao == "GRANTED")
+        evs_ok = lambda e: (e.site_id == sid and e.t <= ctx.agora and not e.so_observacao
+                            and (not so_ok or e.decisao == "GRANTED"))
         itens = []
         if tem_p:
             pessoa = self._checa_id(self.m.pessoas, args["pessoa_id"], sid, "Pessoa")
@@ -515,8 +528,11 @@ class Backend:
             elif ultimo:
                 itens.append(self._item_ultima(ultimo, ctx, pessoa_id=pessoa.id))
             fonte = "Presença"
-            # Como o backend: por pessoa não há tela que reproduza a resposta (Presença).
+            # Como o backend: por pessoa só a posição RTLS tem tela (rtls §4.5), quando a política de
+            # rastreamento passa; senão null.
             link = None
+            if itens and itens[0]["origem"] == "RTLS" and self._permite(ctx, "rastreamento"):
+                link = L.link_rastreamento(modo="ao_vivo", pessoa=pessoa.id)
         else:
             placa = normalizar_placa(args["placa"])
             ultimo = None
@@ -547,14 +563,27 @@ class Backend:
 
     def _observacoes_lpr(self, args, ctx):
         i, f, per = self._periodo(args, ctx)
-        link = L.link_observacoes_lpr(args, i, f)  # janela inteira, antes de cortar em agora
         sid = ctx.site.id
         self._checa_id(self.m.cameras, args.get("camera_id"), sid, "Câmera")
         placa = normalizar_placa(args.get("placa"))
         cadastradas = self._placas_site.get(sid, {})
+        origem = args.get("origem")
+        if origem == "HIKVISION_LPR" and any(k in args for k in ("camera_id", "velocidade_min_kmh",
+                                                                 "velocidade_max_kmh", "apenas_cadastrados")):
+            raise ErroFerramenta("PARAMETRO_INVALIDO", "Leitores de placa (HIKVISION_LPR) não têm câmera, "
+                                 "velocidade nem cadastro: use só placa e período.")
+        if origem == "HIKVISION_LPR" and f - i > timedelta(days=31):
+            raise ErroFerramenta("PARAMETRO_INVALIDO",
+                                 "Para listar leituras dos leitores de placa, consulte no máximo 31 dias.")
+        aplicavel = (not origem and not args.get("apenas_cadastrados") and "camera_id" not in args
+                     and "velocidade_min_kmh" not in args and "velocidade_max_kmh" not in args)
+        incluir, avisos = (True, []) if origem == "HIKVISION_LPR" else self._leitores_hikvision(
+            ctx, "observacoes_lpr", aplicavel, i, f)
+        f_link = f  # janela inteira, antes de cortar em agora
         f = min(f, ctx.agora)
+        leitores = self._leituras_hikvision(sid, i, f, placa) if incluir else []
         obs = []
-        for o in self.m.observacoes:
+        for o in ([] if origem == "HIKVISION_LPR" else self.m.observacoes):
             if o.site_id != sid or not (i <= o.t <= f):
                 continue
             if placa and o.placa != placa:
@@ -570,18 +599,25 @@ class Backend:
             if args.get("apenas_cadastrados") and o.placa not in cadastradas:
                 continue
             obs.append(o)
+        if leitores:
+            obs = sorted(obs + leitores, key=lambda o: o.t)
+        link = L.link_observacoes_lpr(args, i, f_link, com_leitores=bool(leitores))
         lim = args.get("limite", 20)
         itens = []
         for o in reversed(obs[-lim:]):
+            if o.origem == "HIKVISION_LPR":
+                itens.append({"observacao_id": o.id, "origem": o.origem, "placa": o.placa, "observado_em": fmt(o.t),
+                              "camera": None, "leitor": self._disp_ref(o.dispositivo_id), "sentido": o.sentido,
+                              "velocidade_kmh": None, "cadastro": None, "status_triagem": None})
+                continue
             cam = self.m.cameras[o.camera_id]
             itens.append({"observacao_id": o.id, "origem": o.origem, "placa": o.placa, "observado_em": fmt(o.t),
                           "camera": {"id": cam.id, "nome": cam.nome}, "sentido": o.sentido,
                           "velocidade_kmh": o.velocidade, "cadastro": o.cadastro, "status_triagem": o.triagem})
-        avisos = None
         if ("velocidade_min_kmh" in args or "velocidade_max_kmh" in args) and args.get("origem") not in (None, "HEIMDALL_RADAR"):
-            avisos = ["Velocidade só existe em leituras de radar (HEIMDALL_RADAR)."]
+            avisos.append("Velocidade só existe em leituras de radar (HEIMDALL_RADAR).")
         return self._envelope("observacoes_lpr", "Analytics LPR", ctx, per, itens, len(obs),
-                              link, avisos)
+                              link, avisos or None)
 
     def _contar_observacoes_lpr(self, args, ctx):
         """Mesma semântica do backend real (CameraAnalyticsService.summarizeVehicleReadings)."""
@@ -602,9 +638,18 @@ class Backend:
             raise ErroFerramenta("PARAMETRO_INVALIDO", "Velocidade só existe nas leituras HEIMDALL_RADAR.")
         if so_radar:
             origem = "HEIMDALL_RADAR"
+        if origem == "HIKVISION_LPR" and "camera_id" in args:
+            raise ErroFerramenta("PARAMETRO_INVALIDO", "Leitores de placa (HIKVISION_LPR) não têm câmera.")
+        incluir, avisos_leitores = (True, []) if origem == "HIKVISION_LPR" else self._leitores_hikvision(
+            ctx, "contar_observacoes_lpr", not origem and not so_radar and "camera_id" not in args, i, f)
         f = min(f, ctx.agora)
+        leitores = self._leituras_hikvision(sid, i, f, placa) if incluir else []
+        if origem == "HIKVISION_LPR":
+            link = L.HISTORICO
+        elif leitores:
+            link = L.VIDEO_EVENTOS
         obs = []
-        for o in self.m.observacoes:
+        for o in ([] if origem == "HIKVISION_LPR" else self.m.observacoes):
             if o.site_id != sid or not (i <= o.t <= f) or o.triagem == "FALSE_ALARM":
                 continue
             if placa and o.placa != placa:
@@ -618,6 +663,8 @@ class Backend:
             if vmax is not None and (o.velocidade is None or o.velocidade > vmax):
                 continue
             obs.append(o)
+        if leitores:
+            obs = sorted(obs + leitores, key=lambda o: o.t)
 
         def metricas(lista):
             vel = [o.velocidade for o in lista if o.velocidade is not None]
@@ -631,12 +678,17 @@ class Backend:
             grupos: Dict[str, list] = {}
             rotulos: Dict[str, str] = {}
             for o in obs:
-                cam = self.m.cameras[o.camera_id]
+                if o.origem == "HIKVISION_LPR":
+                    disp = self.m.dispositivos[o.dispositivo_id]
+                    cam_k, cam_r, loc = f"leitor:{disp.id}", disp.nome, o.local_id
+                else:
+                    cam = self.m.cameras[o.camera_id]
+                    cam_k, cam_r, loc = str(cam.id), cam.nome, cam.local_id
                 if agrupar == "camera":
-                    k, r = str(cam.id), cam.nome
+                    k, r = cam_k, cam_r
                 elif agrupar == "local":
-                    k = str(cam.local_id) if cam.local_id is not None else "sem_local"
-                    r = self.m.locais[cam.local_id].nome if cam.local_id is not None else "Sem local identificado"
+                    k = str(loc) if loc is not None else "sem_local"
+                    r = self.m.locais[loc].nome if loc is not None else "Sem local identificado"
                 elif agrupar == "placa":
                     k = r = o.placa
                 elif agrupar == "dia":
@@ -666,9 +718,10 @@ class Backend:
                      "observado_em": fmt(o.t)}
         resumo = {"total_leituras": m["total"], "placas_distintas": m["placas_distintas"], "com_velocidade": len(vel),
                   "velocidade_max_kmh": m["velocidade_max_kmh"], "velocidade_media_kmh": m["velocidade_media_kmh"]}
-        avisos = None
+        avisos = list(avisos_leitores)
         if agrupar and grupos_total > len(itens):
-            avisos = [f"Há {grupos_total} grupos; listados os {len(itens)} primeiros."]
+            avisos.append(f"Há {grupos_total} grupos; listados os {len(itens)} primeiros.")
+        avisos = avisos or None
         out = self._envelope("contar_observacoes_lpr", "Analytics LPR", ctx, per, itens, m["total"],
                              link, avisos,
                              resumo=resumo, maior_velocidade=maior, agrupado_por=agrupar,
@@ -814,7 +867,9 @@ class Backend:
 
     def _alarmes(self, args, ctx):
         sid = ctx.site.id
-        modo = args.get("modo", "lista")
+        modo = modo_alarmes(args)
+        if modo == "procedimento":
+            return self._alarmes_procedimento(args, ctx)
         todos = [a for a in self.m.alarmes if a.site_id == sid and a.primeira <= ctx.agora]
         if modo == "metricas":
             n = args.get("janela_dias", 30)
@@ -867,6 +922,8 @@ class Backend:
                               modo="lista", metricas=None)
 
     def _resumo_turno(self, args, ctx):
+        if args.get("modo") == "equipe":
+            return self._resumo_turno_equipe(args, ctx)
         sid = ctx.site.id
         turno = next((t for t in self.m.turnos if t.site_id == sid and t.usuario_id == ctx.usuario.id
                       and t.status == "OPEN" and t.iniciado <= ctx.agora), None)
@@ -900,53 +957,7 @@ class Backend:
                   "iniciado_em": fmt(turno.iniciado), "previsto_fim_em": fmt(turno.previsto_fim),
                   "pendencias_no_inicio": turno.pendencias_no_inicio}
         return self._envelope("resumo_turno", "Livro do posto e Turnos", ctx, per, itens, len(ents), link,
-                              turno=tr, pendencias=pend[:50])
-
-    def _visitas_abertas(self, args, ctx):
-        sid = ctx.site.id
-        # Como o backend (item 0.1 da rodada 4): PENDING do contrato = "aguardando cadastro ou aprovação",
-        # então a consulta junta PENDING e PENDING_APPROVAL e a projeção devolve os dois como PENDING.
-        status = "PENDING" if args.get("status") == "PENDING" else "ACTIVE"
-        tt = tokens(args["termo"]) if args.get("termo") else None
-        sel = []
-        for c in self.m.convites.values():
-            if c.site_id != sid:
-                continue
-            if status == "ACTIVE":
-                if not (c.status == "ACTIVE" and c.data_visita <= ctx.agora <= c.valido_ate):
-                    continue
-            elif c.status not in STATUS_PENDENTES or c.valido_ate <= ctx.agora:
-                # Como o backend: convite pendente vencido já é EXPIRED (status efetivo), não aparece.
-                continue
-            if "tipo" in args and c.tipo != args["tipo"]:
-                continue
-            if tt:
-                alvo = c.convidado_nome
-                if c.anfitriao_id:
-                    alvo += " " + self.m.pessoas[c.anfitriao_id].nome
-                if c.unidade_id:
-                    alvo += " " + self.m.unidades[c.unidade_id].nome
-                if not casa_tokens(tt, tokens(alvo, _STOP_UNIDADE)):
-                    continue
-            sel.append(c)
-        sel.sort(key=lambda c: (c.data_visita, c.id))
-        lim = args.get("limite", 20)
-        itens = []
-        for c in sel[:lim]:
-            ult = None
-            if c.pessoa_id:
-                evs = [e for e in self.m.eventos if e.pessoa_id == c.pessoa_id and e.site_id == sid and e.t <= ctx.agora]
-                if evs:
-                    e = evs[-1]
-                    ult = {"ocorrido_em": fmt(e.t), "concedido": e.decisao == "GRANTED",
-                           "motivo_descricao": MOTIVOS.get(e.motivo, e.motivo), "local": self._local_ref(e.local_id)}
-            itens.append({"convite_id": c.id, "convidado_nome": c.convidado_nome, "tipo": c.tipo,
-                          "status": status,
-                          "anfitriao": self._pessoa_ref(c.anfitriao_id), "unidade": self._unidade_ref(c.unidade_id),
-                          "data_visita": fmt(c.data_visita), "valido_ate": fmt(c.valido_ate),
-                          "janela_diaria": c.janela, "ultimo_acesso": ult})
-        return self._envelope("visitas_abertas", "Visitantes", ctx, None, itens, len(sel),
-                              L.link_visitantes(status=status, tipo=args.get("tipo")))
+                              modo="livro", turno=tr, pendencias=pend[:50])
 
     def _consultar_pessoas(self, args, ctx):
         sid = ctx.site.id
@@ -1026,6 +1037,8 @@ _MSG_SEM_PERMISSAO = {
 _MSG_MODULO = {
     "visitas_abertas": "O módulo de Visitantes não está habilitado neste site.",
 }
+_MSG_SEM_PERMISSAO.update(MSG_SEM_PERMISSAO_R4)
+_MSG_MODULO.update(MSG_MODULO_R4)
 
 
 class _Contexto:
@@ -1034,6 +1047,8 @@ class _Contexto:
         self.usuario = usuario
         self.agora = agora
         self.site = None
+        # Tela em que o operador está (rota/layout), usada por consultar_ajuda.
+        self.tela: Optional[dict] = None
 
 
 _BACKEND: Optional[Backend] = None
@@ -1047,7 +1062,8 @@ def backend_padrao() -> Backend:
 
 
 def executar(nome_ferramenta: str, argumentos: Union[dict, str, None], usuario: Union[str, dict, Usuario, None] = None,
-             agora: Union[str, datetime, None] = None, validar_saida: bool = False) -> dict:
+             agora: Union[str, datetime, None] = None, validar_saida: bool = False,
+             tela: Optional[dict] = None) -> dict:
     """Executa uma ferramenta no backend simulado e devolve o resultado (dict).
 
     - `argumentos`: dict ou string JSON, como veio do tool_call do modelo.
@@ -1057,4 +1073,4 @@ def executar(nome_ferramenta: str, argumentos: Union[dict, str, None], usuario: 
     - `validar_saida`: confere o retorno contra shared/tool_results.schema.json.
     Erros de contrato, permissão ou parâmetro voltam no formato `{ferramenta, erro}`.
     """
-    return backend_padrao().executar(nome_ferramenta, argumentos, usuario, agora, validar_saida)
+    return backend_padrao().executar(nome_ferramenta, argumentos, usuario, agora, validar_saida, tela)

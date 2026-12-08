@@ -187,17 +187,18 @@ class TesteMundo(unittest.TestCase):
             self.assertEqual(_casa_tipo_pessoa(texto, tipos), esperado, texto)
 
     def test_visitas_pendentes_juntam_cadastro_e_aprovacao(self):
-        # Item 0.1 da rodada 4 (backend): PENDING = PENDING + PENDING_APPROVAL, projetados como PENDING.
+        # Rodada 4 (eventos §3): o grupo PENDING junta PENDING + PENDING_APPROVAL, e cada item diz qual é.
         m = mundo_padrao()
         self.assertEqual(m.convites[4].status, "PENDING_APPROVAL")
         r = executar("visitas_abertas", {"status": "PENDING"}, validar_saida=True)
-        self.assertEqual([(i["convite_id"], i["status"]) for i in r["itens"]], [(4, "PENDING"), (5, "PENDING")])
+        self.assertEqual([(i["convite_id"], i["status"]) for i in r["itens"]], [(4, "PENDING_APPROVAL"), (9, "PENDING_APPROVAL"), (5, "PENDING")])
         ativos = executar("visitas_abertas", {})
         self.assertTrue(all(i["status"] == "ACTIVE" for i in ativos["itens"]))
         self.assertNotIn(4, [i["convite_id"] for i in ativos["itens"]])
         # Pendente vencido é EXPIRED pelo status efetivo do backend: some da lista PENDING.
         depois = executar("visitas_abertas", {"status": "PENDING"}, None, "2026-11-27T21:00:00-03:00")
-        self.assertEqual([i["convite_id"] for i in depois["itens"]], [5])
+        # c9 (Maria Eduarda, 27/11 10-22h) ainda vale às 21:00.
+        self.assertEqual([i["convite_id"] for i in depois["itens"]], [9, 5])
 
     def test_resumo_turno_so_com_fim_volta_12h_mesmo_com_turno(self):
         # resolverJanela do backend: horasPadrao 12 em resumo_turno; o início do turno só vale sem inicio e sem fim.
@@ -284,7 +285,8 @@ class TesteLinks(unittest.TestCase):
              f"/porteiro/video-monitoramento/eventos?{de}&{ate}&tipo=radar&vel_min=60"),
             ("observacoes_lpr", {"apenas_cadastrados": True, "placa": "MXL5H33"},
              f"/porteiro/video-monitoramento/eventos?{de}&{ate}&tipo=intelligence&placa=MXL5H33"),
-            ("contar_observacoes_lpr", {}, f"/porteiro/video-monitoramento/eventos?{de}&{ate}"),
+            # Sem filtro, o total inclui leituras dos leitores Hikvision: a tela de câmeras não as mostra.
+            ("contar_observacoes_lpr", {}, "/porteiro/video-monitoramento/eventos"),
             ("veiculo_por_placa", {"placa": "mxl-5h33"}, "/porteiro/veiculos?q=MXL5H33"),
             ("eventos_camera", {"modo": "resumo"}, "/porteiro/video-monitoramento/eventos?dias=7"),
             ("eventos_camera", {"modo": "resumo", "dias": 31}, "/porteiro/video-monitoramento/eventos"),
@@ -299,7 +301,9 @@ class TesteLinks(unittest.TestCase):
             ("resumo_turno", {"inicio": "2026-11-19T15:40:00-03:00", "categoria": "RONDA"},
              "/porteiro/livro-de-turnos?aba=livro&periodo=7d&categoria=RONDA"),
             ("visitas_abertas", {"status": "PENDING"}, "/porteiro/visitantes?aba=pendentes"),
-            ("visitas_abertas", {"tipo": "SERVICE_PROVIDER"}, "/porteiro/visitantes?aba=terceirizados"),
+            # linkVisitantes v4: a aba de terceirizados só reproduz TODOS + SERVICE_PROVIDER.
+            ("visitas_abertas", {"tipo": "SERVICE_PROVIDER"}, "/porteiro/visitantes"),
+            ("visitas_abertas", {"tipo": "SERVICE_PROVIDER", "status": "TODOS"}, "/porteiro/visitantes?aba=terceirizados"),
             ("visitas_abertas", {}, "/porteiro/visitantes?aba=ativos"),
             ("resolver_entidade", {"tipo": "local", "termo": "Entrada"}, None),
         ]
