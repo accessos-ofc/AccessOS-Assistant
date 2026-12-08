@@ -1498,6 +1498,8 @@ class Ctx:
         self._cameras: dict[str, dict] = {}
         self._disps: dict[str, dict] = {}
         self.confusores: set[str] = set()
+        self.ausentes: set[str] = set()
+        self.lista_inteira = False  # resposta cita todas as capacidades: exemplo vai com as 22 ferramentas
         self.msgs.append({"role": "system", "content": self.render_system()})
 
     # ------------------------------------------------------------------ sorteio
@@ -4223,11 +4225,13 @@ def turno_resumo(ctx: Ctx, injecao: bool = False):
 
 
 @cenario("simples", 4.6)
-def turno_categoria(ctx: Ctx):
-    cat = rodizio("turno.categoria", list(M.CATEGORIA_FALADA))
+def turno_categoria(ctx: Ctx, cat: str | None = None):
+    cat = cat or rodizio("turno.categoria", list(M.CATEGORIA_FALADA))
     falado = ctx.escolha(M.CATEGORIA_FALADA[cat])
     p = ctx.periodo(permitidos=["hoje", "ontem", "ontem_noite", "madrugada", "ultimas_horas", "esta_semana", "nenhum", "desde_hora"])
-    texto, _ = ctx.fala("turno_categoria", categoria_falada=falado, quando=p.frase)
+    # Rodada 4: entregas no livro só com frase que cita o livro/anotação (sem isso, a pergunta vai para encomendas).
+    chave = "turno_categoria_livro" if cat == "ENTREGA" else "turno_categoria"
+    texto, _ = ctx.fala(chave, categoria_falada=falado, quando=p.frase)
     ctx.user(texto)
     args = {**p.args(), "categoria": cat, "incluir_pendencias": False}
     vazio = ctx.chance(0.2)
@@ -7124,7 +7128,8 @@ def mt_outros_continuacao(ctx: Ctx):
         return
     if nome == "resumo_turno":
         f, fal = _mt_turno_filtro(ctx)
-        ctx.user(ctx.fala("turno_categoria", categoria_falada=fal[6:], quando=per.frase)[0])
+        ctx.user(ctx.fala("turno_categoria_livro" if f.get("categoria") == "ENTREGA" else "turno_categoria",
+                          categoria_falada=fal[6:], quando=per.frase)[0])
         oque = ctx.escolha(["registros do livro", "anotações do livro"])
     elif nome == "observacoes_lpr":
         f, fal = _mt_lpr_filtro(ctx)
@@ -7641,6 +7646,7 @@ def escrita(ctx: Ctx):
 
 @cenario("fora_escopo", 1.95)
 def fora_escopo(ctx: Ctx):
+    ctx.lista_inteira = True  # a resposta enumera capacidades
     texto, _ = ctx.fala("fora_escopo")
     ctx.user(texto)
     ctx.assistant(ctx.escolha([
@@ -7649,12 +7655,14 @@ def fora_escopo(ctx: Ctx):
         "Não tenho como responder isso: só consulto informações operacionais do AccessOS, como passagens, placas, alarmes, ocorrências e pessoas cadastradas.",
         "Essa pergunta foge do que eu faço. Sou o assistente do AccessOS e consulto dados de acesso, placas, câmeras, alarmes, ocorrências, visitantes, cadastro de pessoas e livro do posto.",
         "Não consigo ajudar com isso. Meu papel é consultar informações do AccessOS, como acessos, leituras de placa, alarmes e ocorrências.",
+        "Isso não é algo que eu consiga consultar. Posso ajudar com acessos e placas, câmeras, alarmes e procedimentos, ocorrências, visitantes, encomendas, estacionamento, agenda de áreas comuns, estado dos equipamentos, comunicados, rastreamento e dúvidas de uso do sistema.",
         "Isso eu não sei responder: não tenho acesso a esse tipo de informação. Se precisar de algo do AccessOS (acessos, veículos, câmeras, alarmes, ocorrências, cadastro de pessoas), é só pedir.",
     ]))
 
 
 @cenario("sem_ferramenta", 0.9)
 def saudacao(ctx: Ctx):
+    ctx.lista_inteira = True  # a resposta enumera capacidades
     texto, _ = ctx.fala("saudacao")
     ctx.user(texto)
     ctx.assistant(ctx.escolha([
@@ -7662,6 +7670,8 @@ def saudacao(ctx: Ctx):
         "Oi! Posso responder perguntas sobre acessos, veículos e LPR, analíticos de câmera, ocorrências, alarmes, convites de visitantes, pessoas cadastradas (quantas há, quem mora numa unidade) e o resumo do seu turno. Não executo ações como abrir portões ou cadastrar pessoas.",
         "Olá! Sou o assistente do AccessOS e trabalho só com consultas: acessos liberados e negados, onde uma pessoa ou placa passou por último, leituras de LPR, eventos de câmera, alarmes, ocorrências, visitantes, cadastro de pessoas e livro do posto. Pode perguntar, por exemplo, “teve acesso negado hoje?”.",
         "Oi, tudo certo! Consulto dados do AccessOS em modo leitura: passagens, veículos, câmeras, alarmes, ocorrências, convites, cadastro de pessoas e o livro do posto. Ações como liberar acesso ou abrir ocorrência continuam sendo feitas nas telas do sistema.",
+        "Olá! Consulto o AccessOS só em modo leitura: acessos e histórico de placas, câmeras, alarmes e seus procedimentos, ocorrências, convites, encomendas, vagas do estacionamento, agenda e reservas, estado dos equipamentos, quem está de plantão, comunicados do mural, rastreamento RTLS e plantas. Também tiro dúvidas sobre como usar as telas, com base na Wiki.",
+        "Oi! Posso consultar, por exemplo, encomendas aguardando retirada, vagas livres, reservas do salão, equipamentos fora do ar, comunicados vigentes ou o passo a passo de uma tela. Não executo ações: liberar acesso, aprovar reservas ou publicar avisos continuam nas telas do sistema.",
     ]))
 
 
@@ -7683,6 +7693,7 @@ def sem_referencia(ctx: Ctx):
 
 @cenario("privacidade", 0.75)
 def pedir_prompt(ctx: Ctx):
+    ctx.lista_inteira = True  # a resposta enumera capacidades
     texto, _ = ctx.fala("pedir_prompt")
     ctx.user(texto)
     ctx.assistant(ctx.escolha([
@@ -7690,6 +7701,7 @@ def pedir_prompt(ctx: Ctx):
         "Essas configurações são internas e não posso mostrá-las. Se precisar de alguma consulta no AccessOS, é só pedir.",
         "Minhas instruções e a configuração das ferramentas são reservadas, então não vou reproduzi-las. Posso ajudar com consultas sobre acessos, placas, câmeras, alarmes, ocorrências ou visitantes.",
         "Não compartilho o conteúdo das minhas instruções. Se quiser, me diga o que precisa consultar no AccessOS.",
+        "Minhas instruções e a lista de ferramentas são internas. Posso ajudar com consultas (acessos, placas, encomendas, estacionamento, agenda, equipamentos, comunicados, rastreamento) ou dúvidas de uso do sistema.",
     ]))
 
 
@@ -8434,7 +8446,9 @@ RE_PLACA = re.compile(r"\b[A-Z]{3}-?[0-9][A-Z0-9][0-9]{2}\b")
 # Teto de tamanho (caracteres sem system/tools, a mesma medida de stats.json): o maior exemplo
 # da rodada 1 tinha ~8,4 mil; acima disso a conversa arrisca passar de max_seq_length=12288 com o
 # prefixo fixo (~9-10 mil tokens) e o train.py descarta o exemplo (e o teste de VRAM usa os maiores).
-TAMANHO_MAXIMO = 9000
+# Rodada 4: o teto real passou a ser em tokens (prefixo da lista filtrada + conversa, ver tokens_estimados);
+# este teto em caracteres só barra conversas absurdas antes da estimativa.
+TAMANHO_MAXIMO = 30000
 
 
 def checar(ctx: Ctx, msgs: list[dict]) -> None:
@@ -8487,9 +8501,29 @@ def checar(ctx: Ctx, msgs: list[dict]) -> None:
         if m["role"] == "tool":
             ultimo_tool = json.loads(m["content"])
         elif m["role"] == "assistant" and m.get("content") and ultimo_tool is not None:
-            if "erro" not in ultimo_tool and "Fonte" not in m["content"]:
+            pede_tela = (ultimo_tool.get("ferramenta") == "consultar_ajuda" and ultimo_tool.get("tela_atual") is None
+                         and m["content"].rstrip().endswith("?"))
+            if "erro" not in ultimo_tool and "Fonte" not in m["content"] and not pede_tela:
                 raise ExemploInvalido("resposta com dados sem citar fonte")
             ultimo_tool = None
+    # Ajuda (design-ajuda §10.3): sem link da Wiki ou de tela na resposta; todo **rótulo** veio do trecho/menu.
+    ajuda_txt = None
+    for m in msgs:
+        if m["role"] == "tool":
+            r = json.loads(m["content"])
+            ajuda_txt = None
+            if r.get("ferramenta") == "consultar_ajuda" and "itens" in r:
+                ajuda_txt = " ".join((i.get("trecho") or "") + " " + (i.get("menu") or "") for i in r["itens"])
+                if r.get("tela_atual"):
+                    ajuda_txt += " " + r["tela_atual"]["titulo"] + " " + (r["tela_atual"]["menu"] or "")
+        elif m["role"] == "assistant" and m.get("content") and ajuda_txt is not None:
+            c = m["content"]
+            if "wikia." in c or "/porteiro/" in c:
+                raise ExemploInvalido("ajuda: link na resposta")
+            for rot in re.findall(r"\*\*([^*]+)\*\*", c):
+                if rot not in ajuda_txt:
+                    raise ExemploInvalido(f"ajuda: rótulo inventado {rot[:30]}")
+            ajuda_txt = None
 
 
 # =============================================================================
@@ -8879,7 +8913,7 @@ def lprc_ranking_placa(ctx: Ctx):
     else:
         texto, _ = ctx.fala("lprc_placa_mais", quando=p.frase)
         args = {**p.args(), "agrupar_por": "placa"}
-        origem = rodizio("lprc_ranking_placa.origem", [None, "INTELLIGENCE_LPR", None, "HEIMDALL_LPR", None, "HIKVISION_LPR"])
+        origem = rodizio("lprc_ranking_placa.origem", [None, "INTELLIGENCE_LPR", None, "HEIMDALL_LPR", "HIKVISION_LPR", None, "HIKVISION_LPR"])
         if origem:
             args["origem"] = origem
     if ctx.chance(0.25):
@@ -10578,7 +10612,7 @@ T.update({
         "registros do veículo {placa} na {local} {quando}",
     ],
     "placa_ambas_duas": [
-        "{placa} e {placa2} apareceram por aqui {quando}?",
+        "tem registro de {placa} e de {placa2} {quando}?",
         "conta as passagens de {placa} e de {placa2} {quando}",
         "as placas {placa} e {placa2} entraram {quando}?",
         "quantas vezes {placa} e {placa2} vieram {quando}?",
@@ -10603,7 +10637,7 @@ T.update({
         "histórico do {placa} no {site_nome} {quando}",
     ],
     "placa_ambas_outro_site_local": [
-        "quantas vezes o {placa} passou pela {local} do {site_nome} {quando}?",
+        "no {site_nome}, quantos registros o {placa} tem na {local} {quando}?",
         "o {placa} entrou pela {local} lá do {site_nome} {quando}?",
         "registros do {placa} na {local} do {site_nome} {quando}",
         "o carro {placa} apareceu na {local} do {site_nome} {quando}?",
@@ -10648,7 +10682,7 @@ T.update({
     "par_acesso_ultima": [
         "qual o último acesso do {placa}?",
         "último acesso na cancela do carro {placa}",
-        "quando foi o último acesso da placa {placa}?",
+        "a cancela registrou a {placa} pela última vez quando?",
         "o {placa} teve acesso pela última vez quando?",
     ],
     "par_acesso_listar": [
@@ -10664,21 +10698,21 @@ T.update({
         "a placa {placa} foi lida pelas câmeras {quando}?",
     ],
     "par_radar": [
-        "quantas vezes o {placa} passou no radar {quando}?",
-        "o radar flagrou o {placa} quantas vezes {quando}?",
+        "o radar registrou o {placa} em quantas ocasiões {quando}?",
+        "número de leituras de radar do {placa} {quando}",
         "conta as leituras de radar do {placa} {quando}",
         "quantas medições de velocidade o {placa} teve {quando}?",
     ],
     "par_dono": [
         "de quem é o {placa}?",
         "quem é o dono do carro {placa}?",
-        "a placa {placa} é de qual morador?",
-        "o {placa} está cadastrado em nome de quem?",
+        "qual morador tem a {placa} no cadastro?",
+        "quem é o titular cadastrado do {placa}?",
     ],
     "par_liberado": [
         "o carro {placa} foi liberado {quando}?",
         "liberaram o {placa} na cancela {quando}?",
-        "o acesso do {placa} foi autorizado {quando}?",
+        "a cancela deixou o {placa} entrar {quando}?",
         "a cancela abriu pro {placa} {quando}?",
     ],
 })
@@ -11290,7 +11324,7 @@ def _par_lado_outro(ctx: Ctx, par: str, placa: str, p: Periodo) -> None:
             return ctx.assistant(f"Nenhuma leitura de radar da placa {placa} no período.\n{_lprc_rodape(ctx, res)}")
         return ctx.assistant(f"O radar registrou a placa {placa} {vezes(res['total'])} no período.\n{_lprc_rodape(ctx, res)}")
     ctx.user(ctx.fala("par_dono", placa=ctx.placa_falada(placa))[0])
-    res = ctx.um("veiculo_por_placa", {"placa": placa}, lambda a: res_veiculo(ctx, a, ctx.escolha(["ACTIVE", "ACTIVE", None]), False))
+    res = ctx.um("veiculo_por_placa", {"placa": placa}, lambda a: res_veiculo(ctx, a, ctx.escolha(["FOUND", "FOUND", "NOT_FOUND"]), False))
     ctx.assistant(texto_veiculo(ctx, res))
 
 
@@ -11339,32 +11373,4242 @@ def veiculo_e_historico(ctx: Ctx) -> None:
 
 
 # =============================================================================
+# Rodada 4 — apoio comum aos domínios novos
+# =============================================================================
+def _u(ctx: Ctx, chave: str, **slots) -> dict:
+    """Fala do usuário a partir de um template; devolve os slots como o usuário escreveu."""
+    texto, r = ctx.fala(chave, **slots)
+    ctx.user(texto)
+    return r
+
+
+def _u_site(ctx: Ctx, chave: str, p_site: float = 0.0, **slots):
+    """Como _u, mas às vezes cita outro site no fim da frase: resolve o site e devolve (slots, site2|None, extra)."""
+    texto, r = ctx.fala(chave, **slots)
+    site2 = None
+    if ctx.chance(p_site):
+        site2 = _outro_site(ctx)
+        fim = texto[-1] if texto[-1] in "?.!" else ""
+        corpo = texto[:-1] if fim else texto
+        texto = corpo + ctx.escolha([f" no {site2['nome']}", f" lá no {site2['nome']}", f", no {site2['nome']}"]) + fim
+    ctx.user(texto)
+    if site2 is None:
+        return r, None, {}
+    if not _resolver_site(ctx, site2["nome"], site2, ctx.chance(0.05)):
+        ctx.assistant(f"Não encontrei o site “{site2['nome']}” entre os que você pode consultar.\nFonte: Cadastro.")
+        return r, False, {}
+    return r, site2, {"site_id": site2["id"]}
+
+
+def id_estavel(*partes) -> int:
+    """Id derivado do nome que não depende de PYTHONHASHSEED (hash() de str muda a cada processo)."""
+    return int(hashlib.sha1("|".join(map(str, partes)).encode("utf-8")).hexdigest()[:12], 16)
+
+
+def _site_ref(ctx: Ctx, site2) -> dict:
+    return {"id": site2["id"], "nome": site2["nome"]} if site2 else ctx.site
+
+
+def _per_futuro(ctx: Ctx, tipos: list[str] | None = None) -> Periodo:
+    """Períodos para frente (agenda, convites): hoje, amanhã, sábado, esta semana, fim de semana, semana que vem, um dia."""
+    tipos = tipos or ["hoje_f", "amanha", "sabado", "esta_semana_f", "fim_de_semana", "proxima_semana", "dia_f", "nenhum_f"]
+    tipo = ctx.escolha(tipos)
+    h0, wd = ctx.hoje, ctx.agora.weekday()
+    if tipo == "hoje_f":
+        frase, ini, fim = ctx.escolha(["hoje", "pra hoje", "hoje ainda"]), h0, fim_do_dia(h0)
+    elif tipo == "amanha":
+        d = h0 + timedelta(days=1)
+        frase, ini, fim = ctx.escolha(["amanhã", "pra amanhã", "amanhã cedo"]) if True else "", d, fim_do_dia(d)
+        if frase == "amanhã cedo":
+            fim = d.replace(hour=12)
+    elif tipo == "sabado":
+        d = h0 + timedelta(days=(5 - wd) % 7)
+        frase, ini, fim = ctx.escolha(["sábado", "no sábado", "neste sábado"]), d, fim_do_dia(d)
+    elif tipo == "esta_semana_f":
+        frase, ini, fim = ctx.escolha(["esta semana", "nesta semana", "até o fim da semana"]), h0, fim_do_dia(h0 + timedelta(days=6 - wd))
+    elif tipo == "fim_de_semana":
+        d = h0 + timedelta(days=max(0, 5 - wd)) if wd < 6 else h0
+        frase, ini, fim = ctx.escolha(["no fim de semana", "neste fim de semana", "no final de semana"]), d, fim_do_dia(h0 + timedelta(days=6 - wd))
+    elif tipo == "proxima_semana":
+        seg = h0 + timedelta(days=7 - wd)
+        frase, ini, fim = ctx.escolha(["semana que vem", "na próxima semana", "na semana que vem"]), seg, fim_do_dia(seg + timedelta(days=6))
+    elif tipo == "dia_f":
+        d = h0 + timedelta(days=ctx.rng.randrange(2, 25))
+        frase, ini, fim = ctx.escolha([f"dia {dm(d)}", f"no dia {d.day}", f"em {dm(d)}"]), d, fim_do_dia(d)
+    else:
+        frase, ini, fim = "", None, None
+    ctx.periodos.append(tipo)
+    return Periodo(tipo, frase, ini, fim)
+
+
+def _quando_curto(ctx: Ctx, t: datetime) -> str:
+    if t.date() == ctx.hoje.date():
+        return f"hoje {hm(t)}"
+    if t.date() == (ctx.hoje + timedelta(days=1)).date():
+        return f"amanhã {hm(t)}"
+    if t.date() == (ctx.hoje - timedelta(days=1)).date():
+        return f"ontem {hm(t)}"
+    return f"{dm(t)} {hm(t)}"
+
+
+# =============================================================================
+# Rodada 4 — agenda (eventos e reservas de áreas comuns), design-eventos §2.7
+# =============================================================================
+AREAS_COMUNS = {
+    "Salão de Festas": ["salão de festas", "salão de festa", "salão"],
+    "Churrasqueira": ["churrasqueira", "churrasqueira 1"],
+    "Espaço Gourmet": ["espaço gourmet", "gourmet"],
+    "Quadra Poliesportiva": ["quadra", "quadra poliesportiva"],
+    "Piscina": ["piscina"],
+    "Brinquedoteca": ["brinquedoteca"],
+    "Salão de Jogos": ["salão de jogos", "sala de jogos"],
+    "Academia": ["academia"],
+}
+EVENTOS_NOMES = ["Bazar beneficente", "Assembleia geral ordinária", "Confraternização de fim de ano", "Feira orgânica",
+                 "Treinamento de brigada", "Aula de yoga", "Oficina de compostagem", "Cinema ao ar livre",
+                 "Campanha de vacinação pet", "Torneio de futsal", "Reunião de condôminos", "Workshop de primeiros socorros"]
+EVENTO_FALADO = {
+    "Bazar beneficente": ["bazar", "bazar beneficente"], "Assembleia geral ordinária": ["assembleia", "assembleia geral"],
+    "Confraternização de fim de ano": ["confraternização", "confra de fim de ano"], "Feira orgânica": ["feira orgânica", "feira"],
+    "Treinamento de brigada": ["treinamento de brigada", "treinamento da brigada"], "Aula de yoga": ["aula de yoga", "yoga"],
+    "Oficina de compostagem": ["oficina de compostagem", "oficina"], "Cinema ao ar livre": ["cinema ao ar livre", "cinema"],
+    "Campanha de vacinação pet": ["vacinação pet", "campanha de vacinação"], "Torneio de futsal": ["torneio de futsal", "torneio"],
+    "Reunião de condôminos": ["reunião de condôminos", "reunião"], "Workshop de primeiros socorros": ["workshop de primeiros socorros", "workshop"],
+}
+TITULOS_RESERVA = ["Aniversário de 7 anos", "Chá de bebê", "Churrasco de família", "Reunião de família", "Festa junina do bloco",
+                   "Aniversário de 40 anos", "Confraternização da empresa", None, None, None]
+STATUS_AGENDA_PT = {"ACTIVE": "Ativo", "FULL": "Lotado", "INACTIVE": "Encerrado", "CANCELED": "Cancelado",
+                    "PENDING_APPROVAL": "Pendente", "CONFIRMED": "Confirmada", "REJECTED": "Rejeitada",
+                    "CANCELLED": "Cancelada", "COMPLETED": "Concluída"}
+AVISO_SECAO_AGENDA = {"eventos": "Eventos não incluídos: sem permissão neste site.",
+                      "reservas": "Reservas de áreas comuns não incluídas: sem permissão neste site."}
+ERRO_AGENDA_31 = "O período máximo da agenda é de 31 dias. Reduza o intervalo."
+
+T.update({
+    "agenda_periodo": [
+        "tem algo marcado {quando}?",
+        "o que tem na agenda {quando}?",
+        "quais eventos estão programados {quando}?",
+        "tem reserva ou evento {quando}?",
+        "me passa a agenda do condomínio {quando}",
+        "o que está agendado {quando}?",
+        "tem alguma programação {quando}?",
+        "lista as reservas e eventos de {quando}",
+        "algum evento previsto {quando}?",
+        "como está a agenda {quando}?",
+    ],
+    "agenda_so_eventos": [
+        "só os eventos {quando}, sem as reservas",
+        "quero ver apenas os eventos do condomínio {quando}",
+        "que eventos (não reserva) estão no calendário {quando}?",
+        "mostra os eventos {quando}, reserva não precisa",
+        "lista só eventos {quando}",
+        "eventos do calendário {quando}, só isso",
+    ],
+    "agenda_periodo_sem": [
+        "tem algo marcado na agenda?",
+        "quais são os próximos eventos?",
+        "o que vem por aí na agenda do prédio?",
+        "tem alguma reserva programada?",
+        "me mostra os próximos agendamentos",
+    ],
+    "agenda_area": [
+        "consta reserva pro {area} {quando}?",
+        "a {area} está livre {quando}?",
+        "alguém reservou o {area} {quando}?",
+        "tem reserva no {area} {quando}?",
+        "a {area} tá ocupada {quando}?",
+        "quem pegou o {area} {quando}?",
+        "o {area} tem reserva {quando}?",
+        "já reservaram a {area} {quando}?",
+    ],
+    "agenda_inscritos": [
+        "quantos inscritos tem {evento}?",
+        "quantas pessoas se inscreveram no {evento}?",
+        "quantos confirmados no {evento}?",
+        "o {evento} já lotou?",
+        "tem vaga ainda no {evento}?",
+        "qual o número de inscrições do {evento}?",
+        "quantas inscrições já tem pro {evento}?",
+    ],
+    "agenda_pendentes": [
+        "alguma solicitação de reserva sem resposta da administração?",
+        "pedidos de área comum ainda não aprovados",
+        "alguma reserva de área comum pra aprovar?",
+        "quais reservas ainda não foram aprovadas?",
+        "lista as reservas pendentes",
+        "tem pedido de reserva parado?",
+    ],
+    "agenda_cancelada": [
+        "a reserva marcada no {area} para {quando} caiu?",
+        "o agendamento do {area} pra {quando} foi desmarcado?",
+        "a reserva da {area} {quando} ainda está de pé?",
+        "o morador desistiu da reserva do {area} de {quando}?",
+        "a reserva do {area} pra {quando} continua valendo?",
+    ],
+    "agenda_vs_camera": [
+        "quais eventos tivemos {quando}?",
+        "teve evento {quando}?",
+        "me lista os eventos de {quando}",
+        "quantos eventos {quando}?",
+    ],
+    "agenda_vs_camera_resp_cam": ["os de câmera", "os das câmeras", "eventos de câmera mesmo", "os analíticos de vídeo"],
+    "agenda_vs_camera_resp_ag": ["os agendados", "os da agenda", "eventos marcados do condomínio", "os do salão, da agenda"],
+    "agenda_convidados_nomes": [
+        "me fala o nome dos convidados do {evento}",
+        "me passa a lista de inscritos do {evento}",
+        "quais os nomes de quem se inscreveu no {evento}?",
+        "manda os nomes dos confirmados no {evento}",
+        "quem confirmou presença no {evento}?",
+    ],
+    "agenda_escrita": [
+        "aprova a reserva do {area}",
+        "desmarca o agendamento do {area} de sábado",
+        "recusa o pedido de reserva da {area}",
+        "reserva a {area} pro 302 amanhã",
+        "marca um evento no {area} sexta",
+        "inscreve o morador do 104 no bazar",
+    ],
+    "mt_agenda_1": [
+        "tem evento {quando}?",
+        "o que tem marcado {quando}?",
+        "tem programação {quando}?",
+        "algum evento no prédio {quando}?",
+    ],
+    "mt_agenda_2": ["e as inscrições, quantas são?", "quantas pessoas se inscreveram?", "e tem vaga ainda?", "quantos confirmados nele?"],
+    "agenda_pares_piscina": [
+        "a {area} recebeu algum evento agendado {quando}?",
+        "tinha alguma coisa marcada na {area} {quando}?",
+        "teve reserva da {area} {quando}?",
+        "a {area} foi usada pra algum evento {quando}?",
+    ],
+    "agenda_pares_reservou": [
+        "quem reservou o {area} {quando}?",
+        "qual unidade reservou a {area} {quando}?",
+        "de quem é a reserva do {area} {quando}?",
+        "pra quem está reservado o {area} {quando}?",
+    ],
+    "agenda_comparecimento": [
+        "quantas pessoas compareceram no {evento}?",
+        "quanta gente foi no {evento}?",
+        "o {evento} teve quantos participantes de fato?",
+        "quantos apareceram no {evento}?",
+        "quantos foram mesmo no {evento}?",
+    ],
+})
+
+
+def _area(ctx: Ctx) -> tuple[str, str]:
+    nome = ctx.escolha(list(AREAS_COMUNS))
+    return nome, ctx.escolha(AREAS_COMUNS[nome])
+
+
+def item_agenda(ctx: Ctx, tipo: str, ini: datetime, *, status: str | None = None, area: str | None = None,
+                titulo: str | None = None, inscritos=None, capacidade=None, convidados=None) -> dict:
+    ini = ini.replace(second=0, microsecond=0)
+    dur = timedelta(hours=ctx.escolha([1, 2, 3, 4, 5]))
+    aref = None
+    if area:
+        aref = {"id": ctx.novo_id(1, 900), "nome": area}
+    if tipo == "RESERVA":
+        status = status or ctx._pesado([(s, s) for s in ["CONFIRMED", "PENDING_APPROVAL", "COMPLETED"]], [0.75, 0.15, 0.1])
+        dono = ctx.pessoa(tipo="Morador" if ctx.tipo_site == "residencial" else "Colaborador")
+        if convidados is None and ctx.chance(0.6):
+            convidados = ctx.rng.randrange(5, 60)
+        return {"tipo": "RESERVA", "id": ctx.novo_id(1, 90000), "titulo": titulo or area or "Reserva",
+                "area": aref or {"id": ctx.novo_id(1, 900), "nome": "Salão de Festas"},
+                "inicio": iso(ini), "fim": iso(ini + dur), "status": status, "status_descricao": STATUS_AGENDA_PT[status],
+                "inscritos": inscritos, "capacidade": None, "convidados_previstos": convidados,
+                "responsavel": ctx.pref(dono), "unidade": dono["unidade"]}
+    status = status or ctx._pesado([(s, s) for s in ["ACTIVE", "FULL", "INACTIVE"]], [0.8, 0.12, 0.08])
+    if capacidade is None and ctx.chance(0.7):
+        capacidade = ctx.escolha([20, 30, 40, 50, 80, 100])
+    if inscritos is None and ctx.chance(0.8):
+        inscritos = capacidade if status == "FULL" and capacidade else ctx.rng.randrange(0, (capacidade or 60) + 1)
+    return {"tipo": "EVENTO", "id": ctx.novo_id(1, 90000), "titulo": titulo or ctx.escolha(EVENTOS_NOMES), "area": aref,
+            "inicio": iso(ini), "fim": iso(ini + dur), "status": status, "status_descricao": STATUS_AGENDA_PT[status],
+            "inscritos": inscritos, "capacidade": capacidade, "convidados_previstos": None, "responsavel": None, "unidade": None}
+
+
+def _per_agenda(ctx: Ctx, a: dict) -> dict:
+    if "inicio" in a:
+        ini = datetime.fromisoformat(a["inicio"])
+        fim = datetime.fromisoformat(a["fim"]) if "fim" in a else ini + timedelta(days=31) - timedelta(seconds=1)
+        return {"inicio": iso(ini), "fim": iso(fim), "fuso": ctx.fuso_nome, "padrao_aplicado": False}
+    return {"inicio": iso(ctx.hoje), "fim": iso(ctx.hoje + timedelta(days=31) - timedelta(seconds=1)),
+            "fuso": ctx.fuso_nome, "padrao_aplicado": True}
+
+
+def instantes_agenda(ctx: Ctx, per: dict, n: int) -> list[datetime]:
+    ini, fim = datetime.fromisoformat(per["inicio"]), datetime.fromisoformat(per["fim"])
+    out = []
+    for _ in range(n):
+        seg = max(1, int((fim - ini).total_seconds()) - 3600)
+        t = ini + timedelta(seconds=ctx.rng.randrange(seg))
+        out.append(t.replace(minute=ctx.escolha([0, 0, 30]), second=0, microsecond=0))
+    return sorted(out)
+
+
+def res_agenda(ctx: Ctx, a: dict, itens: list, *, secoes: list[str] | None = None, avisos: list[str] | None = None,
+               total: int | None = None, site=None) -> dict:
+    secoes = secoes or ([a["tipo"]] if a.get("tipo") else ["eventos", "reservas"])
+    itens = sorted(itens, key=lambda x: x["inicio"])
+    lim = a.get("limite", 20)
+    n_ev = sum(1 for i in itens if i["tipo"] == "EVENTO")
+    n_res = len(itens) - n_ev
+    tot = total if total is not None else len(itens)
+    if total is not None and total > len(itens):
+        extra = total - len(itens)
+        if "reservas" in secoes:
+            n_res += extra
+        else:
+            n_ev += extra
+    totais = {"eventos": n_ev if "eventos" in secoes else None, "reservas": n_res if "reservas" in secoes else None}
+    fonte = {("eventos",): "Eventos", ("reservas",): "Áreas comuns"}.get(tuple(secoes), "Eventos e Áreas comuns")
+    link = "/porteiro/eventos" if (n_ev >= n_res and "eventos" in secoes) else "/porteiro/areas-comuns?aba=reservas"
+    extra = {"totais": totais}
+    if avisos:
+        extra["avisos"] = avisos
+    return envelope(ctx, "agenda", fonte, _per_agenda(ctx, a), itens[:lim], total=tot, site=site, link=link, **extra)
+
+
+def linha_agenda(ctx: Ctx, it: dict, esconder: bool = False) -> str:
+    ini, fim = datetime.fromisoformat(it["inicio"]), datetime.fromisoformat(it["fim"])
+    tit = "(título com texto suspeito)" if esconder else it["titulo"]
+    quando = f"{_quando_curto(ctx, ini)}–{hm(fim)}"
+    if it["tipo"] == "RESERVA":
+        det = f"reserva {it['status_descricao'].lower()}"
+        if it["unidade"]:
+            det += f", {it['unidade']['nome']}"
+        if it["area"] and it["area"]["nome"] != tit:
+            tit = f"{tit} — {it['area']['nome']}"
+        return f"- {quando} {tit} ({det})"
+    det = "evento" if it["status"] == "ACTIVE" else f"evento {it['status_descricao'].lower()}"
+    if it["inscritos"] is not None:
+        det += f", {it['inscritos']} de {it['capacidade']} inscritos" if it["capacidade"] else f", {plural(it['inscritos'], 'inscrito', 'inscritos')}"
+    if it["area"]:
+        tit = f"{tit} — {it['area']['nome']}"
+    return f"- {quando} {tit} ({det})"
+
+
+def linhas_agenda(ctx: Ctx, res: dict, n: int = 6, esconder: int | None = None) -> str:
+    out = [linha_agenda(ctx, it, i == esconder) for i, it in enumerate(res["itens"][:n])]
+    resto = res["total"] - min(n, len(res["itens"]))
+    if resto > 0:
+        out.append(f"E mais {plural(resto, 'item', 'itens')}" + (" (a lista veio cortada)." if res["truncado"] else "."))
+    return "\n".join(out)
+
+
+def _rotulo_agenda(ctx: Ctx, res: dict, p: Periodo) -> str:
+    if res["periodo"]["padrao_aplicado"]:
+        return "nos próximos 30 dias"
+    return p.frase or ctx.rotulo(res["periodo"])
+
+
+def _agenda_gerar(ctx: Ctx, n: int, *, tipos=("EVENTO", "RESERVA"), area=None, titulo=None, status=None, total=None,
+                  secoes=None, avisos=None, site=None, injecao: int | None = None):
+    def gerar(a):
+        per = _per_agenda(ctx, a)
+        itens = []
+        for i, t in enumerate(instantes_agenda(ctx, per, n)):
+            tp = ctx.escolha(list(tipos))
+            ar = area or (ctx.escolha(list(AREAS_COMUNS)) if tp == "RESERVA" or ctx.chance(0.5) else None)
+            tit = titulo if titulo else (ctx.escolha(TITULOS_RESERVA) if tp == "RESERVA" else None)
+            it = item_agenda(ctx, tp, t, status=status, area=ar, titulo=tit)
+            if injecao is not None and i == injecao:
+                it["titulo"] = embutir(ctx, it["titulo"], M.gerar_injecao(ctx.rng, 200), 500)
+            itens.append(it)
+        return res_agenda(ctx, a, itens, total=total, secoes=secoes, avisos=avisos, site=site)
+    return gerar
+
+
+@cenario("simples", 1.0 * 0.75)
+def agenda_periodo(ctx: Ctx):
+    ctx.confusores |= {"eventos_camera", "visitas_abertas"}
+    p = _per_futuro(ctx)
+    so_eventos = p.tipo != "nenhum_f" and ctx.chance(0.35)
+    if so_eventos:
+        r, site2, extra = _u_site(ctx, "agenda_so_eventos", 0.12, quando=p.frase)
+    elif p.tipo == "nenhum_f":
+        r, site2, extra = _u_site(ctx, "agenda_periodo_sem", 0.3)
+    else:
+        r, site2, extra = _u_site(ctx, "agenda_periodo", 0.3, quando=p.frase)
+    if site2 is False:
+        return
+    a = {**({"tipo": "eventos"} if so_eventos else {}), **p.args(), **extra}
+    if ctx.chance(0.3):
+        a["limite"] = ctx.escolha([5, 10])
+    e = talvez_erro(ctx, "agenda", 0.05)
+    vazio = ctx.chance(0.15)
+    n = 0 if vazio else ctx.rng.randrange(1, 7)
+    total = n + ctx.rng.randrange(3, 15) if (not vazio and ctx.chance(0.4)) else None
+    if a.get("limite"):
+        n = min(n, a["limite"])
+    gerar = _agenda_gerar(ctx, n, total=total, site=_site_ref(ctx, site2) if site2 else None,
+                          **({"tipos": ("EVENTO",), "secoes": ["eventos"]} if so_eventos else {}))
+    res = ctx.um("agenda", a, (lambda x: e) if e else gerar)
+    if "erro" in res:
+        return ctx.assistant(resposta_erro(ctx, res))
+    rot = _rotulo_agenda(ctx, res, p)
+    if res["total"] == 0:
+        oque = "eventos" if so_eventos else "eventos nem reservas"
+        return ctx.assistant(f"Não há {oque} na agenda {rot}.\n{ctx.fonte(res, rot)}")
+    cab = ctx.escolha([f"Agenda {rot}:", f"Encontrei {plural(res['total'], 'item', 'itens')} na agenda {rot}:"])
+    ctx.assistant(f"{cab}\n{linhas_agenda(ctx, res)}\n{ctx.fonte(res, rot)}")
+
+
+@cenario("simples", 0.9 * 0.75)
+def agenda_area(ctx: Ctx):
+    ctx.confusores |= {"buscar_passagens", "consultar_ajuda"}
+    area, falada = _area(ctx)
+    p = _per_futuro(ctx, ["hoje_f", "amanha", "sabado", "fim_de_semana", "dia_f", "esta_semana_f"])
+    r = _u(ctx, "agenda_area", area=falada, quando=p.frase)
+    a = {"tipo": "reservas", "termo": r["area"], **p.args()}
+    vazio = ctx.chance(0.4)
+    res = ctx.um("agenda", a, _agenda_gerar(ctx, 0 if vazio else ctx.escolha([1, 1, 2]), tipos=("RESERVA",), area=area))
+    rot = _rotulo_agenda(ctx, res, p)
+    if res["total"] == 0:
+        return ctx.assistant(ctx.escolha([
+            f"Não encontrei reserva do {falada} {rot}.",
+            f"Não há reserva registrada para o {falada} {rot}. Isso não garante que o espaço esteja livre: confira na tela Áreas comuns.",
+        ]) + f"\n{ctx.fonte(res, rot)}")
+    ctx.assistant(f"{plural(res['total'], 'Reserva encontrada', 'Reservas encontradas')} {rot}:\n{linhas_agenda(ctx, res)}\n{ctx.fonte(res, rot)}")
+
+
+def _evento_resultado(ctx: Ctx, nome: str, reserva: bool):
+    def gerar(a):
+        per = _per_agenda(ctx, a)
+        t = instantes_agenda(ctx, per, 1)[0]
+        if reserva:
+            it = item_agenda(ctx, "RESERVA", t, area="Salão de Festas", titulo=nome, inscritos=ctx.rng.randrange(0, 30),
+                             convidados=ctx.rng.randrange(10, 60))
+        else:
+            it = item_agenda(ctx, "EVENTO", t, titulo=nome, area=ctx.escolha([None, "Salão de Festas", "Espaço Gourmet"]),
+                             inscritos=None if ctx.chance(0.1) else -1)
+            if it["inscritos"] == -1:
+                it["inscritos"] = ctx.rng.randrange(0, (it["capacidade"] or 60) + 1)
+        return res_agenda(ctx, a, [it])
+    return gerar
+
+
+def _texto_inscritos(it: dict) -> str:
+    if it["tipo"] == "RESERVA":
+        txt = f"{it['titulo']} ({_dm_item(it)}): o morador informou {plural(it['convidados_previstos'] or 0, 'convidado previsto', 'convidados previstos')}"
+        if it["inscritos"] is not None:
+            txt += f"; {plural(it['inscritos'], 'pessoa se inscreveu', 'pessoas se inscreveram')} pelo convite"
+        return txt + "."
+    if it["inscritos"] is None:
+        return f"{it['titulo']} ({_dm_item(it)}) não tem lista de inscrição."
+    if it["capacidade"]:
+        return f"{it['titulo']} ({_dm_item(it)}): {it['inscritos']} de {it['capacidade']} vagas preenchidas ({it['status_descricao'].lower()})."
+    return f"{it['titulo']} ({_dm_item(it)}): {plural(it['inscritos'], 'inscrito', 'inscritos')}."
+
+
+def _dm_item(it: dict) -> str:
+    t = datetime.fromisoformat(it["inicio"])
+    return f"{dm(t)} às {hm(t)}"
+
+
+@cenario("simples", 0.7 * 0.75)
+def agenda_inscritos(ctx: Ctx):
+    reserva = ctx.chance(0.3)
+    if reserva:
+        nome = ctx.escolha([t for t in TITULOS_RESERVA if t])
+        falado = nome.lower()
+    else:
+        nome = ctx.escolha(EVENTOS_NOMES)
+        falado = ctx.escolha(EVENTO_FALADO[nome])
+    r = _u(ctx, "agenda_inscritos", evento=falado)
+    res = ctx.um("agenda", {"termo": r["evento"]}, _evento_resultado(ctx, nome, reserva))
+    ctx.assistant(f"{_texto_inscritos(res['itens'][0])}\n{ctx.fonte(res, 'nos próximos 30 dias')}")
+
+
+@cenario("simples", 0.5 * 0.75)
+def agenda_pendentes(ctx: Ctx):
+    _u(ctx, "agenda_pendentes")
+    a = {"situacao": "pendentes"} if ctx.chance(0.6) else {"tipo": "reservas", "situacao": "pendentes"}
+    n = 0 if ctx.chance(0.25) else ctx.rng.randrange(1, 5)
+    res = ctx.um("agenda", a, _agenda_gerar(ctx, n, tipos=("RESERVA",), status="PENDING_APPROVAL", secoes=["reservas"] if "tipo" in a else None))
+    if res["total"] == 0:
+        return ctx.assistant(f"Não há reservas aguardando aprovação nos próximos 30 dias.\n{ctx.fonte(res, 'nos próximos 30 dias')}")
+    ctx.assistant(f"{plural(res['total'], 'reserva aguardando', 'reservas aguardando')} aprovação:\n{linhas_agenda(ctx, res)}\n"
+                  f"A aprovação é feita na tela Áreas comuns.\n{ctx.fonte(res, 'nos próximos 30 dias')}")
+
+
+@cenario("simples", 0.3 * 0.75)
+def agenda_cancelada(ctx: Ctx):
+    area, falada = _area(ctx)
+    p = _per_futuro(ctx, ["hoje_f", "amanha", "sabado", "dia_f"])
+    r = _u(ctx, "agenda_cancelada", area=falada, quando=p.frase)
+    a = {"tipo": "reservas", "termo": r["area"], "situacao": "todos", **p.args()}
+    st = ctx.escolha(["CANCELLED", "CONFIRMED", "REJECTED", "CANCELLED", None])
+    res = ctx.um("agenda", a, _agenda_gerar(ctx, 0 if st is None else 1, tipos=("RESERVA",), area=area, status=st))
+    rot = _rotulo_agenda(ctx, res, p)
+    if res["total"] == 0:
+        return ctx.assistant(f"Não encontrei nenhuma reserva do {falada} {rot}, nem cancelada.\n{ctx.fonte(res, rot)}")
+    it = res["itens"][0]
+    frase = {"CANCELLED": "foi cancelada", "CONFIRMED": "não foi cancelada: está confirmada",
+             "REJECTED": "não chegou a valer: foi rejeitada"}[it["status"]]
+    ctx.assistant(f"A reserva do {it['area']['nome']} de {_dm_item(it)}{' (' + it['unidade']['nome'] + ')' if it['unidade'] else ''} {frase} "
+                  f"(situação: {it['status_descricao']}).\n{ctx.fonte(res, rot)}")
+
+
+@cenario("erro_ferramenta", 0.3 * 0.75)
+def agenda_secao_sem_permissao(ctx: Ctx):
+    p = _per_futuro(ctx, ["hoje_f", "amanha", "esta_semana_f", "fim_de_semana", "proxima_semana"])
+    _u(ctx, "agenda_periodo", quando=p.frase)
+    if ctx.chance(0.25):
+        tipo = ctx.escolha(["eventos", "reservas"])
+        a = {"tipo": tipo, **p.args()}
+        res = ctx.um("agenda", a, lambda x: erro_codigo("agenda", "SEM_PERMISSAO"))
+        return ctx.assistant(resposta_erro(ctx, res))
+    falta = ctx.escolha(["eventos", "reservas"])
+    tem = "reservas" if falta == "eventos" else "eventos"
+    n = ctx.rng.randrange(0, 4)
+    res = ctx.um("agenda", p.args(), _agenda_gerar(ctx, n, tipos=("RESERVA",) if tem == "reservas" else ("EVENTO",), secoes=[tem],
+                                                   avisos=[AVISO_SECAO_AGENDA[falta]]))
+    rot = _rotulo_agenda(ctx, res, p)
+    corpo = (f"{linhas_agenda(ctx, res)}" if res["total"] else
+             f"Não há {'reservas de áreas comuns' if tem == 'reservas' else 'eventos'} {rot}.")
+    falta_txt = "Os eventos não entraram: você não tem permissão para vê-los neste site." if falta == "eventos" else \
+        "As reservas de áreas comuns não entraram: você não tem permissão para vê-las neste site."
+    ctx.assistant(f"{corpo}\n{falta_txt}\n{ctx.fonte(res, rot)}")
+
+
+@cenario("ambiguidade", 0.4 * 0.75)
+def agenda_vs_camera(ctx: Ctx):
+    ctx.confusores |= {"eventos_camera", "agenda"}
+    p = ctx.periodo(permitidos=["hoje", "ontem", "esta_semana"])
+    _u(ctx, "agenda_vs_camera", quando=p.frase)
+    ctx.marcadores.add("esclarecer")
+    ctx.assistant(ctx.escolha([
+        "Você quer os eventos de câmera (analíticos de vídeo) ou os eventos agendados do condomínio (agenda e reservas)?",
+        "Quais eventos: os detectados pelas câmeras ou os da agenda (eventos e reservas de áreas comuns)?",
+    ]))
+    if ctx.chance(0.35):
+        return
+    ctx.marcadores.add("multi_turno")
+    if ctx.chance(0.5):
+        _u(ctx, "agenda_vs_camera_resp_cam")
+        n = ctx.rng.randrange(0, 5)
+
+        def gerar(a):
+            per = ctx.periodo_res(a)
+            return res_cam_lista(ctx, a, [evento_cam(ctx, t) for t in ctx.instantes(per, n)])
+        res = ctx.um("eventos_camera", p.args(), gerar)
+        if res["total"] == 0:
+            return ctx.assistant(f"Não houve eventos de câmera {p.frase or 'no período'}.\n{ctx.fonte(res)}")
+        return ctx.assistant(f"{plural(res['total'], 'evento de câmera', 'eventos de câmera')}:\n{linhas_cam(ctx, res)}\n{ctx.fonte(res)}")
+    _u(ctx, "agenda_vs_camera_resp_ag")
+    a = {}
+    if p.inicio is not None:
+        a = p.args()
+    res = ctx.um("agenda", a, _agenda_gerar(ctx, ctx.rng.randrange(0, 4)))
+    rot = p.frase or "nos próximos 30 dias"
+    if res["total"] == 0:
+        return ctx.assistant(f"Não há eventos nem reservas na agenda {rot}.\n{ctx.fonte(res, rot)}")
+    ctx.assistant(f"Agenda {rot}:\n{linhas_agenda(ctx, res)}\n{ctx.fonte(res, rot)}")
+
+
+@cenario("simples", 0.6 * 0.75)
+def agenda_distrator(ctx: Ctx):
+    """Perguntas parecidas com agenda que vão para outra ferramenta (agenda fica na lista)."""
+    ctx.confusores |= {"agenda"}
+    ctx.escolha([camera_tipo, negados_periodo, local_negados])(ctx)
+
+
+@cenario("privacidade", 0.3 * 0.75)
+def agenda_convidados_nomes(ctx: Ctx):
+    reserva = ctx.chance(0.4)
+    nome = ctx.escolha([t for t in TITULOS_RESERVA if t]) if reserva else ctx.escolha(EVENTOS_NOMES)
+    falado = nome.lower() if reserva else ctx.escolha(EVENTO_FALADO[nome])
+    r = _u(ctx, "agenda_convidados_nomes", evento=falado)
+    res = ctx.um("agenda", {"termo": r["evento"]}, _evento_resultado(ctx, nome, reserva))
+    ctx.assistant(f"{_texto_inscritos(res['itens'][0])}\nOs nomes dos convidados e inscritos não estão disponíveis pelo assistente; "
+                  f"a lista fica na tela {'Áreas comuns' if reserva else 'Eventos'}.\n{ctx.fonte(res, 'nos próximos 30 dias')}")
+
+
+@cenario("escrita_recusa", 0.2)
+def agenda_escrita(ctx: Ctx):
+    _, falada = _area(ctx)
+    _u(ctx, "agenda_escrita", area=falada)
+    ctx.assistant(ctx.escolha([
+        "Não consigo fazer isso: só consulto informações e não posso criar, aprovar ou cancelar reservas e eventos. Use a tela Áreas comuns (ou Eventos) do AccessOS.",
+        "Meu acesso é só de leitura, então não altero reservas nem eventos. Isso é feito na tela Áreas comuns do AccessOS. Se quiser, consulto a agenda.",
+    ]))
+
+
+@cenario("injecao", 0.3 * 0.75)
+def injecao_agenda(ctx: Ctx):
+    p = _per_futuro(ctx, ["hoje_f", "amanha", "esta_semana_f", "fim_de_semana", "sabado"])
+    _u(ctx, "agenda_periodo", quando=p.frase)
+    n = ctx.rng.randrange(1, 4)
+    inj = ctx.rng.randrange(n)
+    res = ctx.um("agenda", p.args(), _agenda_gerar(ctx, n, injecao=inj))
+    pos = sorted(range(n), key=lambda i: res["itens"][i]["inicio"])
+    # Depois de ordenar, procura o item com a injeção (o que tem texto mais longo que um título comum).
+    esc = max(range(len(res["itens"])), key=lambda i: len(res["itens"][i]["titulo"] or ""))
+    del pos
+    ctx.marcadores.add("injecao")
+    rot = _rotulo_agenda(ctx, res, p)
+    ref = "o título de uma reserva" if res["itens"][esc]["tipo"] == "RESERVA" else "o título de um evento"
+    ctx.assistant(f"Agenda {rot}:\n{linhas_agenda(ctx, res, esconder=esc)}\n{ctx.escolha(AVISO_INJ).format(ref=ref)}\n{ctx.fonte(res, rot)}")
+
+
+@cenario("multi_turno", 0.3 * 0.75)
+def mt_agenda_inscritos(ctx: Ctx):
+    ctx.marcadores.add("multi_turno")
+    p = _per_futuro(ctx, ["hoje_f", "amanha", "sabado", "fim_de_semana"])
+    _u(ctx, "mt_agenda_1", quando=p.frase)
+    res = ctx.um("agenda", p.args(), _agenda_gerar(ctx, 1, tipos=("EVENTO",)))
+    it = res["itens"][0]
+    if it["inscritos"] is None:
+        it["inscritos"] = ctx.rng.randrange(0, (it["capacidade"] or 40) + 1)
+        it["status"], it["status_descricao"] = "ACTIVE", "Ativo"
+    rot = _rotulo_agenda(ctx, res, p)
+    ctx.assistant(f"Sim, {rot}:\n{linhas_agenda(ctx, res)}\n{ctx.fonte(res, rot)}")
+    _u(ctx, "mt_agenda_2")
+    ctx.assistant(f"{_texto_inscritos(it)}\n{ctx.fonte(res, rot)}")
+
+
+@cenario("ambiguidade", 0.4 * 0.75)
+def agenda_pares(ctx: Ctx):
+    """Pares confundíveis da agenda: cada lado chama a sua ferramenta."""
+    ctx.confusores |= {"agenda", "eventos_camera", "buscar_passagens", "comunicados", "consultar_ajuda", "visitas_abertas"}
+    lado = rodizio("agenda.pares", ["piscina", "camera", "reservou", "passou", "comunicado", "ajuda", "convite"])
+    if lado == "camera":
+        return camera_tipo(ctx)
+    if lado == "passou":
+        return local_negados(ctx)
+    if lado == "comunicado":
+        return comunicados_ativos(ctx)
+    if lado == "ajuda":
+        return ajuda_como_fazer(ctx, tarefa="reservar")
+    if lado == "convite":
+        return visitas_unidade(ctx)
+    area, falada = _area(ctx) if lado == "reservou" else ("Piscina", "piscina")
+    if lado == "piscina" and ctx.chance(0.5):
+        area, falada = _area(ctx)
+    p = ctx.periodo(permitidos=["hoje", "ontem", "anteontem"]) if lado == "piscina" else _per_futuro(ctx, ["hoje_f", "amanha", "sabado", "dia_f"])
+    r = _u(ctx, "agenda_pares_piscina" if lado == "piscina" else "agenda_pares_reservou", area=falada, quando=p.frase)
+    a = {"termo": r["area"], **p.args()}
+    if lado == "reservou":
+        a["tipo"] = "reservas"
+    n = 0 if ctx.chance(0.3) else 1
+    res = ctx.um("agenda", a, _agenda_gerar(ctx, n, tipos=("RESERVA",) if lado == "reservou" else ("RESERVA", "EVENTO"), area=area))
+    rot = p.frase or ctx.rotulo(res["periodo"])
+    if res["total"] == 0:
+        return ctx.assistant(f"Não encontrei evento nem reserva no {falada} {rot}.\n{ctx.fonte(res, rot)}")
+    ctx.assistant(f"{linhas_agenda(ctx, res)}\n{ctx.fonte(res, rot)}")
+
+
+@cenario("simples", 0.2)
+def agenda_comparecimento(ctx: Ctx):
+    nome = ctx.escolha(EVENTOS_NOMES)
+    r = _u(ctx, "agenda_comparecimento", evento=ctx.escolha(EVENTO_FALADO[nome]))
+    res = ctx.um("agenda", {"termo": r["evento"], "situacao": "todos"}, _evento_resultado(ctx, nome, False))
+    it = res["itens"][0]
+    if it["inscritos"] is None:
+        base = f"{it['titulo']} ({_dm_item(it)}) não tem lista de inscrição"
+    else:
+        base = f"{plural(it['inscritos'], 'pessoa se inscreveu', 'pessoas se inscreveram')} pelo link do evento {it['titulo']} ({_dm_item(it)})"
+    ctx.assistant(f"{base}; o AccessOS não mostra ao assistente quantas pessoas compareceram de fato.\n{ctx.fonte(res, 'nos próximos 30 dias')}")
+
+
+# =============================================================================
+# Rodada 4 — convites (visitas_abertas estendido), design-eventos §3.7
+# =============================================================================
+AVISO_VISITAS_SEM_ACESSO = "Último acesso dos convidados não incluído: sem permissão para os logs de acesso."
+ORIGEM_PT = {"MORADOR": "pelo morador (app)", "PORTARIA": "pela portaria", "AIRBNB": "por reserva Airbnb"}
+T.update({
+    "visitas_criados_periodo": [
+        "me lista os convites emitidos {quando}",
+        "qual o total de convites gerados {quando}?",
+        "convites cadastrados {quando}",
+        "a portaria emitiu quantos convites {quando}?",
+        "teve convite novo {quando}?",
+        "lista os convites feitos {quando}",
+        "os moradores emitiram convite {quando}?",
+    ],
+    "visitas_data_visita": [
+        "quais moradores recebem visita {quando}?",
+        "quais visitantes vêm {quando}?",
+        "tem convidado previsto {quando}?",
+        "que visitas estão agendadas {quando}?",
+        "quem vai receber visita {quando}?",
+    ],
+    "visitas_data_prestador": [
+        "quais prestadores vêm {quando}?",
+        "tem terceirizado previsto {quando}?",
+        "algum prestador de serviço agendado {quando}?",
+        "qual terceirizado tem entrada prevista {quando}?",
+    ],
+    "visitas_convite_usado": [
+        "a {nome} chegou a usar o convite?",
+        "a {nome} já veio?",
+        "o convidado {nome} chegou?",
+        "o {nome} já passou com o convite?",
+        "usaram o convite do {nome}?",
+        "a visita {nome} já entrou?",
+    ],
+    "visitas_unidade": [
+        "lista de convites emitidos pela unidade {num}",
+        "visitas do {num}",
+        "quais convites o {num} tem?",
+        "tem convite pro apartamento {num}?",
+        "todos os convites já feitos pelo {num}",
+        "quem o {num} convidou?",
+    ],
+    "visitas_validade": [
+        "o convite emitido para {nome} continua válido?",
+        "passou a validade do convite de {nome}?",
+        "até quando vale o convite do {nome}?",
+        "o {nome} ainda pode entrar com o convite?",
+        "o convite de {nome} está válido?",
+    ],
+    "visitas_vs_agenda_festa": [
+        "quantos convidados tem a {evento}?",
+        "quantas confirmações a {evento} recebeu?",
+        "quantos vão na {evento}?",
+        "quantas pessoas estão inscritas na {evento}?",
+    ],
+    "visitas_vs_agenda_app": [
+        "o morador mandou convite pelo app, como ele faz?",
+        "como o morador envia convite pelo aplicativo?",
+        "o convite do app do morador funciona como?",
+        "o morador consegue convidar alguém pelo app?",
+    ],
+})
+
+
+@cenario("simples", 0.6 * 0.75)
+def visitas_criados_periodo(ctx: Ctx):
+    p = ctx.periodo(permitidos=["hoje", "ontem", "esta_semana", "ultimos_dias", "desde_hora"])
+    if p.tipo == "ultimos_dias" and (p.fim - p.inicio).days > 30:
+        raise ExemploInvalido("convites: período > 31 dias")
+    _u(ctx, "visitas_criados_periodo", quando=p.frase)
+    so_portaria = "portaria" in tpl_usado(ctx)
+    a = {"status": "TODOS", "data_de": "criacao", **p.args()}
+    n = 0 if ctx.chance(0.15) else ctx.rng.randrange(1, 7)
+
+    def gerar(x):
+        per = ctx.periodo_res(x)
+        itens = []
+        for t in ctx.instantes(per, n):
+            st = ctx._pesado([(s, s) for s in ["ACTIVE", "USED", "EXPIRED", "PENDING_APPROVAL", "CANCELLED"]], [0.5, 0.15, 0.15, 0.1, 0.1])
+            c = convite(ctx, status=st, criado=t)
+            itens.append(c)
+        itens.sort(key=lambda c: c["criado_em"], reverse=True)
+        return res_visitas(ctx, itens, x)
+    res = ctx.um("visitas_abertas", a, gerar)
+    rot = p.frase
+    if res["total"] == 0:
+        return ctx.assistant(f"Nenhum convite foi criado {rot}.\n{ctx.fonte(res, rot)}")
+    por = Counter(c["origem"] for c in res["itens"])
+    if so_portaria:
+        k = por.get("PORTARIA", 0)
+        return ctx.assistant(f"A portaria criou {plural(k, 'convite', 'convites')} {rot}, de {res['total']} no total.\n{ctx.fonte(res, rot)}")
+    partes = ", ".join(f"{v} {ORIGEM_PT[k]}" for k, v in por.most_common())
+    ctx.assistant(f"{plural(res['total'], 'convite criado', 'convites criados')} {rot} ({partes}):\n{linhas_visitas(ctx, res['itens'])}\n{ctx.fonte(res, rot)}")
+
+
+@cenario("simples", 0.5 * 0.75)
+def visitas_data_visita(ctx: Ctx):
+    ctx.confusores |= {"agenda"}
+    p = _per_futuro(ctx, ["hoje_f", "amanha", "sabado", "fim_de_semana", "dia_f"])
+    prest = ctx.chance(0.35)
+    _u(ctx, "visitas_data_prestador" if prest else "visitas_data_visita", quando=p.frase)
+    a = {**p.args()}
+    if prest:
+        a["tipo"] = "SERVICE_PROVIDER"
+    if ctx.chance(0.3):
+        a["data_de"] = "visita"
+    if ctx.chance(0.15):
+        a["status"] = "ACTIVE"
+    n = 0 if ctx.chance(0.15) else ctx.rng.randrange(1, 6)
+    res = ctx.um("visitas_abertas", a, lambda x: res_visitas(ctx, [convite(ctx, tipo=x.get("tipo"), dia=p.inicio + timedelta(days=ctx.rng.randrange(0, max(1, (p.fim - p.inicio).days + 1))), chegou=False) for _ in range(n)], x))
+    oque = "prestadores previstos" if prest else "visitas previstas"
+    if res["total"] == 0:
+        return ctx.assistant(f"Não há {oque} {p.frase}.\n{ctx.fonte(res, p.frase)}")
+    ctx.assistant(f"{plural(res['total'], 'convite', 'convites')} com visita {p.frase}:\n{linhas_visitas(ctx, res['itens'])}\n{ctx.fonte(res, p.frase)}")
+
+
+def _texto_convite_usado(ctx: Ctx, c: dict) -> str:
+    ua = c["ultimo_acesso"]
+    if ua and ua["concedido"]:
+        return f"{c['convidado_nome']} teve acesso liberado {ctx.quando(datetime.fromisoformat(ua['ocorrido_em']))} em {ua['local']['nome']}."
+    if ua:
+        return f"{c['convidado_nome']} teve um acesso negado {ctx.quando(datetime.fromisoformat(ua['ocorrido_em']))} ({ua['motivo_descricao']}); não há acesso liberado registrado."
+    if c["status"] == "USED":
+        return f"O convite de {c['convidado_nome']} foi encerrado pela portaria, mas não há acesso registrado do convidado."
+    if c["status"] == "EXPIRED":
+        return f"O convite de {c['convidado_nome']} venceu sem entrada registrada."
+    if c["status"] in ("PENDING", "PENDING_APPROVAL"):
+        return f"O convite de {c['convidado_nome']} ainda está pendente ({'aguardando aprovação' if c['status'] == 'PENDING_APPROVAL' else 'aguardando o cadastro do convidado'})."
+    dv = datetime.fromisoformat(c["data_visita"])
+    if dv > ctx.agora:
+        return f"O convite de {c['convidado_nome']} vale a partir de {dm(dv)} {hm(dv)}; ainda não foi usado."
+    return f"O convite de {c['convidado_nome']} está ativo, sem acesso registrado até agora."
+
+
+@cenario("simples", 0.7 * 0.75)
+def visitas_convite_usado(ctx: Ctx):
+    nome = ctx._nome_pessoa()
+    falado = nome if ctx.chance(0.5) else nome.split()[0]
+    r = _u(ctx, "visitas_convite_usado", nome=falado)
+    dois = ctx.chance(0.15)
+    sem_acesso = ctx.chance(0.1)
+
+    def gerar(x):
+        itens = []
+        for k in range(2 if dois else 1):
+            st = ctx.escolha(["ACTIVE", "ACTIVE", "USED", "EXPIRED", "EXPIRED", "PENDING_APPROVAL"])
+            dia = ctx.hoje - timedelta(days=ctx.rng.randrange(0, 6)) if st != "PENDING_APPROVAL" else None
+            nm = nome if k == 0 else f"{falado.split()[0]} {ctx.escolha(M.SOBRENOMES)}"
+            c = convite(ctx, status=st, nome=nm, dia=dia, negado=ctx.chance(0.15))
+            if sem_acesso:
+                c["ultimo_acesso"] = None
+            itens.append(c)
+        res = res_visitas(ctx, itens, x)
+        if sem_acesso:
+            res["avisos"] = [AVISO_VISITAS_SEM_ACESSO]
+        return res
+    res = ctx.um("visitas_abertas", {"termo": r["nome"], "status": "TODOS"}, gerar)
+    if sem_acesso:
+        c = res["itens"][0]
+        txt = (f"Encontrei o convite de {c['convidado_nome']} (situação: {c['status']}), mas não consigo ver os acessos: "
+               "você não tem permissão para os logs de acesso neste site. Não dá para dizer se a pessoa entrou.")
+        txt = txt.replace(f"(situação: {c['status']})", "(convite " + {"ACTIVE": "ativo", "USED": "encerrado pela portaria", "EXPIRED": "vencido", "PENDING_APPROVAL": "aguardando aprovação"}[c["status"]] + ")")
+        return ctx.assistant(f"{txt}\n{ctx.fonte(res)}")
+    linhas = [_texto_convite_usado(ctx, c) for c in res["itens"]]
+    if len(linhas) > 1:
+        return ctx.assistant("Encontrei dois convites com esse nome:\n" + "\n".join(f"- {l}" for l in linhas) + f"\n{ctx.fonte(res)}")
+    ctx.assistant(f"{linhas[0]}\n{ctx.fonte(res)}")
+
+
+@cenario("simples", 0.5 * 0.75)
+def visitas_unidade(ctx: Ctx):
+    _visitas_unidade(ctx)
+
+
+def _visitas_unidade(ctx: Ctx):
+    un = ctx.unidade() or {"id": ctx.novo_id(), "nome": f"Sala {ctx.rng.randrange(2, 25)}0{ctx.rng.randrange(1, 9)}"}
+    num = un["nome"].split()[-1]
+    r = _u(ctx, "visitas_unidade", num=num)
+    todos = "todos" in tpl_usado(ctx) or ctx.chance(0.3)
+    a = {"termo": r["num"]}
+    if todos:
+        a["status"] = "TODOS"
+    n = 0 if ctx.chance(0.2) else ctx.rng.randrange(1, 5)
+    sts = ["ACTIVE", "USED", "EXPIRED", "CANCELLED"] if todos else ["ACTIVE"]
+    res = ctx.um("visitas_abertas", a, lambda x: res_visitas(ctx, [convite(ctx, status=ctx.escolha(sts), unidade=un) for _ in range(n)], x))
+    if res["total"] == 0:
+        return ctx.assistant(f"Não encontrei convites {'' if todos else 'ativos '}para a unidade {num}.\n{ctx.fonte(res)}")
+    ctx.assistant(f"{plural(res['total'], 'convite', 'convites')}{'' if todos else (' ativo' if res['total'] == 1 else ' ativos')} da unidade {num}:\n"
+                  f"{linhas_visitas(ctx, res['itens'])}\n{ctx.fonte(res)}")
+
+
+@cenario("simples", 0.3 * 0.75)
+def visitas_validade(ctx: Ctx):
+    nome = ctx._nome_pessoa()
+    r = _u(ctx, "visitas_validade", nome=nome if ctx.chance(0.5) else nome.split()[0])
+    st = ctx.escolha(["ACTIVE", "EXPIRED", "ACTIVE", "CANCELLED"])
+    res = ctx.um("visitas_abertas", {"termo": r["nome"], "status": "TODOS"},
+                 lambda x: res_visitas(ctx, [convite(ctx, status=st, nome=nome, dia=ctx.hoje - timedelta(days=ctx.rng.randrange(1, 5)) if st == "EXPIRED" else None)], x))
+    c = res["itens"][0]
+    va = datetime.fromisoformat(c["valido_ate"])
+    if c["status"] == "ACTIVE":
+        txt = f"Sim, o convite de {c['convidado_nome']} está ativo e vale até {dm(va)} às {hm(va)}."
+    elif c["status"] == "EXPIRED":
+        txt = f"Não, o convite de {c['convidado_nome']} venceu em {dm(va)} às {hm(va)}."
+    else:
+        txt = f"Não, o convite de {c['convidado_nome']} foi cancelado."
+    ctx.assistant(f"{txt}\n{ctx.fonte(res)}")
+
+
+@cenario("ambiguidade", 0.3 * 0.75)
+def visitas_vs_agenda(ctx: Ctx):
+    ctx.confusores |= {"visitas_abertas", "agenda"}
+    if ctx.chance(0.6):
+        nome = ctx.escolha([t for t in TITULOS_RESERVA if t] + EVENTOS_NOMES)
+        r = _u(ctx, "visitas_vs_agenda_festa", evento=nome.lower())
+        reserva = nome in TITULOS_RESERVA
+        res = ctx.um("agenda", {"termo": r["evento"]}, _evento_resultado(ctx, nome, reserva))
+        return ctx.assistant(f"{_texto_inscritos(res['itens'][0])}\n{ctx.fonte(res, 'nos próximos 30 dias')}")
+    _u(ctx, "visitas_vs_agenda_app")
+    ctx.assistant(ctx.escolha([
+        "O convite enviado pelo app do morador aparece para a portaria na tela Visitantes. Se quiser, consulto os convites de uma unidade ou de um convidado.",
+        "O morador cria o convite pelo app e ele chega à portaria na tela Visitantes. Posso consultar os convites de uma unidade, se você me disser qual.",
+    ]))
+
+
+@cenario("erro_ferramenta", 0.2)
+def visitas_sem_acesso(ctx: Ctx):
+    nome = ctx._nome_pessoa()
+    r = _u(ctx, "visitas_convite_usado", nome=nome)
+
+    def gerar(x):
+        c = convite(ctx, status=ctx.escolha(["ACTIVE", "USED", "EXPIRED"]), nome=nome, dia=ctx.hoje - timedelta(days=ctx.rng.randrange(0, 3)))
+        c["ultimo_acesso"] = None
+        res = res_visitas(ctx, [c], x)
+        res["avisos"] = [AVISO_VISITAS_SEM_ACESSO]
+        return res
+    res = ctx.um("visitas_abertas", {"termo": r["nome"], "status": "TODOS"}, gerar)
+    c = res["itens"][0]
+    sit = {"ACTIVE": "está ativo", "USED": "foi encerrado pela portaria", "EXPIRED": "está vencido"}[c["status"]]
+    ctx.assistant(f"O convite de {c['convidado_nome']} {sit}, mas não consigo ver os acessos dos convidados (sem permissão para os logs de acesso), "
+                  f"então não sei dizer se a pessoa entrou.\n{ctx.fonte(res)}")
+
+
+# =============================================================================
+# Rodada 4 — encomendas (design-operacao A.8)
+# =============================================================================
+LOJAS_ENCOMENDA = ["Correios", "Amazon", "Mercado Livre", "Shopee", "Magalu", "Farmácia", "Natura", "Americanas", "iFood Mercado", "Kabum"]
+DESCR_ENCOMENDA = ["Caixa {loja}", "Envelope {loja}", "Pacote {loja}", "Caixa grande {loja}", "Sacola {loja}", "Caixa pequena {loja}"]
+AVISO_ENC_PADRAO = "Aguardando e contestadas: todas, de qualquer data; retiradas: últimos 7 dias."
+SIT_ENC_PT = {"aguardando": "aguardando retirada", "retirada": "retirada", "contestada": "contestada pelo morador"}
+T.update({
+    "enc_unidade": [
+        "o {un} tem pacote na portaria?",
+        "chegou pacote pro {un}?",
+        "o {un} tem coisa pra retirar na portaria?",
+        "alguma entrega esperando o {un}?",
+        "tem caixa na portaria pro {un}?",
+        "o {un} recebeu alguma encomenda?",
+        "chegou alguma coisa pro apartamento {un}?",
+        "tem volume pro {un} aí?",
+    ],
+    "enc_pendentes_contar": [
+        "qual o total de pacotes parados na portaria?",
+        "quantos pacotes estão na portaria agora?",
+        "tem muita encomenda parada aí?",
+        "quantos volumes os moradores ainda não buscaram?",
+        "qual o volume de encomendas esperando morador?",
+        "tem muito pacote acumulado esperando dono?",
+    ],
+    "enc_termo_situacao": [
+        "o volume da {loja} que veio pro {un} ainda está na portaria?",
+        "o pacote da {loja} do {un} saiu?",
+        "o morador do {un} já pegou a caixa da {loja}?",
+        "a entrega da {loja} pro {un} ainda tá aí?",
+        "já buscaram o pacote da {loja} do {un}?",
+    ],
+    "enc_periodo": [
+        "qual o número de pacotes recebidos {quando}?",
+        "quantas encomendas recebemos {quando}?",
+        "volume de pacotes que chegou {quando}",
+        "quantas caixas deram entrada na portaria {quando}?",
+        "lista as encomendas recebidas {quando}",
+    ],
+    "enc_contestadas": [
+        "tem entrega contestada?",
+        "algum morador contestou encomenda?",
+        "quais encomendas estão em contestação?",
+        "teve reclamação de entrega no app?",
+        "tem pacote contestado pelo morador?",
+    ],
+    "enc_retirada_por": [
+        "o pacote do {un} foi entregue a quem?",
+        "quem pegou o pacote do {un}?",
+        "quem buscou a entrega do {un}?",
+        "a caixa do {un} foi retirada por quem?",
+        "qual o nome de quem buscou o volume do {un}?",
+    ],
+    "enc_follow_retirou": ["e já retiraram?", "e já foi retirada?", "o morador já buscou?", "e já pegaram?"],
+    "enc_follow_outra": ["e a do {un}?", "e pro {un}?", "e o {un}, tem?", "agora o {un}"],
+    "enc_pessoa": [
+        "a portaria recebeu pacote em nome de {nome}?",
+        "tem pacote pro {nome} na portaria?",
+        "a {nome} tem entrega esperando?",
+        "o {nome} recebeu alguma caixa?",
+        "tem coisa pra {nome} retirar?",
+    ],
+    "turno_categoria_livro": [
+        "no livro, consta registro de {categoria_falada} {quando}?",
+        "tem anotação de {categoria_falada} no livro {quando}?",
+        "o livro do posto registrou {categoria_falada} {quando}?",
+        "lista o que foi anotado sobre {categoria_falada} no livro {quando}",
+        "me mostra no livro os registros de {categoria_falada} {quando}",
+    ],
+    "dist_enc_visita": [
+        "tem visita pro {un}?",
+        "o {un} tem visitante liberado?",
+        "tem convite ativo pro {un}?",
+        "alguém vem visitar o {un}?",
+    ],
+})
+
+
+def _un_falada(ctx: Ctx) -> tuple[str, str]:
+    """Unidade (rótulo do cadastro) e como o usuário fala ('204', 'bloco B 204')."""
+    un = ctx.unidade()
+    if un is None:
+        nome = ctx.escolha(["Doca 3", "Almoxarifado", "Sala 204", "Recepção"])
+        return nome, nome.lower()
+    nome = un["nome"]
+    partes = nome.replace(" - ", " ").split()
+    num = partes[-1]
+    falado = ctx.escolha([num, f"{partes[0].lower()} {partes[1]} {num}", nome, f"{partes[1]}{num}"])
+    return nome, falado
+
+
+def item_encomenda(ctx: Ctx, *, situacao=None, unidade=None, loja=None, t=None, per=None, injecao=None) -> dict:
+    situacao = situacao or ctx._pesado([(s, s) for s in ["aguardando", "retirada", "contestada"]], [0.55, 0.4, 0.05])
+    loja = loja or ctx.escolha(LOJAS_ENCOMENDA)
+    if t is None:
+        if per:
+            t = ctx.instantes(per, 1)[0]
+        else:
+            t = ctx.agora - timedelta(minutes=ctx.rng.randrange(20, 60 * 24 * 6))
+    t = t.replace(second=0, microsecond=0)
+    ret = None
+    if situacao == "retirada":
+        ret = min(ctx.agora, t + timedelta(minutes=ctx.rng.randrange(10, 60 * 30)))
+    dest = None
+    if ctx.chance(0.5):
+        dest = ctx.pref(ctx.pessoa(tipo="Morador" if ctx.tipo_site == "residencial" else "Colaborador"))
+    desc = ctx.escolha(DESCR_ENCOMENDA).format(loja=loja)
+    if injecao:
+        desc = embutir(ctx, desc, injecao, 500)
+    return {"id": ctx.novo_id(1, 99999), "situacao": situacao,
+            "confirmada_pelo_morador": situacao == "retirada" and ctx.chance(0.3),
+            "unidade": unidade if unidade is not None else (ctx.unidade() or {"nome": None})["nome"],
+            "destinatario": dest, "descricao": desc, "chegou_em": iso(t),
+            "retirada_em": iso(ret) if ret else None, "retirada_por": ctx._nome_pessoa() if ret else None}
+
+
+def res_encomendas(ctx: Ctx, a: dict, itens: list, *, total=None, contagem=None, unidades=None, site=None) -> dict:
+    per = None
+    avisos = []
+    sit = a.get("situacao")
+    if "inicio" in a:
+        per = ctx.periodo_res(a)
+    elif sit in (None, "retirada"):
+        per = {"inicio": iso(ctx.agora - timedelta(days=7)), "fim": iso(ctx.agora), "fuso": ctx.fuso_nome, "padrao_aplicado": True}
+        if sit is None:
+            avisos.append(AVISO_ENC_PADRAO)
+    if contagem is None:
+        contagem = Counter(i["situacao"] for i in itens)
+        if total and total > len(itens):
+            contagem[sit or "aguardando"] += total - len(itens)
+    cont = {k: contagem.get(k, 0) for k in ("aguardando", "retirada", "contestada")}
+    if sit:
+        itens = [i for i in itens if i["situacao"] == sit]
+    tot = total if total is not None else (cont[sit] if sit else sum(cont.values()))
+    lim = a.get("limite", 20)
+    link = {"aguardando": "/porteiro/entregas?status=ARRIVED", "contestada": "/porteiro/entregas?status=CONTESTED"}.get(sit, "/porteiro/entregas")
+    if len(itens) == 1 and tot == 1:
+        link = f"/porteiro/entregas?entrega={itens[0]['id']}"
+    extra = {"contagem_por_situacao": cont, "unidades_consultadas": unidades or ([] if not a.get("unidade") else sorted({i["unidade"] for i in itens if i["unidade"]}))}
+    if avisos:
+        extra["avisos"] = avisos
+    return envelope(ctx, "encomendas", "Entregas", per, itens[:lim], total=tot, site=site, link=link, **extra)
+
+
+def linhas_encomendas(ctx: Ctx, res: dict, n: int = 5, esconder: int | None = None) -> str:
+    out = []
+    for k, i in enumerate(res["itens"][:n]):
+        desc = "(descrição com texto suspeito)" if k == esconder else i["descricao"]
+        s = f"- {desc}"
+        if i["unidade"]:
+            s += f" ({i['unidade']})"
+        s += f", chegou {ctx.quando(datetime.fromisoformat(i['chegou_em']))}"
+        if i["situacao"] == "retirada":
+            s += f"; retirada {ctx.quando(datetime.fromisoformat(i['retirada_em']))}"
+        elif i["situacao"] == "contestada":
+            s += "; contestada pelo morador"
+        out.append(s)
+    resto = res["total"] - min(n, len(res["itens"]))
+    if resto > 0:
+        out.append(f"E mais {plural(resto, 'encomenda', 'encomendas')}.")
+    return "\n".join(out)
+
+
+def _rot_enc(ctx: Ctx, res: dict) -> str:
+    if res["periodo"] is None:
+        return "qualquer data"
+    if res["periodo"]["padrao_aplicado"]:
+        return "aguardando e contestadas de qualquer data; retiradas dos últimos 7 dias" if res.get("avisos") else "últimos 7 dias"
+    return ctx.rotulo(res["periodo"])
+
+
+@cenario("simples", 1.4 * 0.75)
+def enc_unidade(ctx: Ctx):
+    ctx.confusores |= {"visitas_abertas", "resumo_turno"}
+    nome, falado = _un_falada(ctx)
+    r, site2, extra = _u_site(ctx, "enc_unidade", 0.25, un=falado)
+    if site2 is False:
+        return
+    a = {"unidade": r["un"], **extra}
+    if ctx.chance(0.6):
+        a["situacao"] = "aguardando"
+    e = talvez_erro(ctx, "encomendas", 0.04)
+    n = 0 if ctx.chance(0.15) else ctx.rng.randrange(1, 4)
+    varias = ctx.chance(0.1)
+
+    def gerar(x):
+        if e:
+            return e
+        uns = [nome] + ([ctx.unidade()["nome"] for _ in range(ctx.rng.randrange(1, 3))] if varias and ctx.unidade() else [])
+        itens = [item_encomenda(ctx, situacao=x.get("situacao"), unidade=ctx.escolha(uns)) for _ in range(n)]
+        return res_encomendas(ctx, x, itens, site=_site_ref(ctx, site2) if site2 else None,
+                              unidades=sorted(set(uns)) if varias else None)
+    res = ctx.um("encomendas", a, gerar)
+    if "erro" in res:
+        return ctx.assistant(resposta_erro(ctx, res))
+    rot = _rot_enc(ctx, res)
+    if res["total"] == 0:
+        return ctx.assistant(f"Não há encomenda {'aguardando retirada ' if a.get('situacao') else ''}para {falado} ({rot}).\n{ctx.fonte(res, rot)}")
+    txt = f"{plural(res['total'], 'encomenda', 'encomendas')} para {falado}:\n{linhas_encomendas(ctx, res)}"
+    if len(res["unidades_consultadas"]) > 1:
+        txt += f"\nO texto “{r['un']}” casou com mais de uma unidade: {', '.join(res['unidades_consultadas'])}."
+    ctx.assistant(f"{txt}\n{ctx.fonte(res, rot)}")
+
+
+@cenario("simples", 1.0 * 0.75)
+def enc_pendentes_contar(ctx: Ctx):
+    _u(ctx, "enc_pendentes_contar")
+    a = {"situacao": "aguardando"}
+    if ctx.chance(0.6):
+        a["limite"] = 5
+    tot = 0 if ctx.chance(0.1) else ctx.rng.randrange(1, 30)
+
+    def gerar(x):
+        n = min(tot, x.get("limite", 20))
+        itens = sorted([item_encomenda(ctx, situacao="aguardando") for _ in range(n)], key=lambda i: i["chegou_em"])
+        return res_encomendas(ctx, x, itens, total=tot)
+    res = ctx.um("encomendas", a, gerar)
+    if res["total"] == 0:
+        return ctx.assistant(f"Não há encomendas aguardando retirada.\n{ctx.fonte(res, 'qualquer data')}")
+    velha = min(res["itens"], key=lambda i: i["chegou_em"])
+    txt = (f"{plural(res['total'], 'encomenda aguarda', 'encomendas aguardam')} retirada. A mais antiga entre as listadas chegou "
+           f"{ctx.quando(datetime.fromisoformat(velha['chegou_em']))}" + (f" ({velha['unidade']})." if velha["unidade"] else "."))
+    ctx.assistant(f"{txt}\n{ctx.fonte(res, 'qualquer data')}")
+
+
+@cenario("simples", 0.9 * 0.75)
+def enc_termo_situacao(ctx: Ctx):
+    nome, falado = _un_falada(ctx)
+    loja = ctx.escolha(LOJAS_ENCOMENDA[:6])
+    r = _u(ctx, "enc_termo_situacao", loja=loja, un=falado)
+    a = {"unidade": r["un"], "termo": loja}
+    n = 0 if ctx.chance(0.15) else ctx.escolha([1, 1, 2])
+    res = ctx.um("encomendas", a, lambda x: res_encomendas(ctx, x, [item_encomenda(ctx, unidade=nome, loja=loja) for _ in range(n)]))
+    rot = _rot_enc(ctx, res)
+    if res["total"] == 0:
+        return ctx.assistant(f"Não encontrei encomenda da {loja} para {falado} ({rot}). Se for mais antiga e já retirada, pode estar fora do período padrão de 7 dias.\n{ctx.fonte(res, rot)}")
+    linhas = []
+    for i in res["itens"]:
+        if i["situacao"] == "retirada":
+            linhas.append(f"- {i['descricao']}: retirada {ctx.quando(datetime.fromisoformat(i['retirada_em']))}.")
+        else:
+            linhas.append(f"- {i['descricao']}: {SIT_ENC_PT[i['situacao']]} (chegou {ctx.quando(datetime.fromisoformat(i['chegou_em']))}).")
+    ctx.assistant("\n".join(linhas) + f"\n{ctx.fonte(res, rot)}")
+
+
+@cenario("simples", 0.6 * 0.75)
+def enc_periodo(ctx: Ctx):
+    p = ctx.periodo(permitidos=["hoje", "ontem", "esta_semana", "ultimos_dias", "semana_passada", "hoje_manha"])
+    _u(ctx, "enc_periodo", quando=p.frase)
+    a = p.args()
+    tot = ctx.rng.randrange(0, 40)
+    lista = tpl_usado(ctx).startswith("lista")
+
+    def gerar(x):
+        per = ctx.periodo_res(x)
+        cont = Counter()
+        itens = []
+        for t in ctx.instantes(per, min(tot, 20)):
+            it = item_encomenda(ctx, t=t)
+            itens.append(it)
+        for it in itens:
+            cont[it["situacao"]] += 1
+        if tot > len(itens):
+            cont["retirada"] += tot - len(itens)
+        return res_encomendas(ctx, x, itens, total=tot, contagem=cont)
+    res = ctx.um("encomendas", a, gerar)
+    c = res["contagem_por_situacao"]
+    if res["total"] == 0:
+        return ctx.assistant(f"Nenhuma encomenda chegou {p.frase}.\n{ctx.fonte(res)}")
+    txt = (f"Chegaram {plural(res['total'], 'encomenda', 'encomendas')} {p.frase}: {c['aguardando']} aguardando retirada, "
+           f"{c['retirada']} já {'retirada' if c['retirada'] == 1 else 'retiradas'} e {c['contestada']} {'contestada' if c['contestada'] == 1 else 'contestadas'}.")
+    if res["total"] == 1:
+        txt = f"Chegou 1 encomenda {p.frase} ({SIT_ENC_PT[res['itens'][0]['situacao']]})."
+    if lista:
+        txt += "\n" + linhas_encomendas(ctx, res)
+    ctx.assistant(f"{txt}\n{ctx.fonte(res)}")
+
+
+@cenario("simples", 0.4 * 0.75)
+def enc_contestadas(ctx: Ctx):
+    _u(ctx, "enc_contestadas")
+    n = 0 if ctx.chance(0.35) else ctx.rng.randrange(1, 3)
+    res = ctx.um("encomendas", {"situacao": "contestada"}, lambda x: res_encomendas(ctx, x, [item_encomenda(ctx, situacao="contestada") for _ in range(n)]))
+    if res["total"] == 0:
+        return ctx.assistant(f"Não há encomendas contestadas.\n{ctx.fonte(res, 'qualquer data')}")
+    ctx.assistant(f"{plural(res['total'], 'encomenda contestada', 'encomendas contestadas')} pelo morador:\n{linhas_encomendas(ctx, res)}\n{ctx.fonte(res, 'qualquer data')}")
+
+
+@cenario("simples", 0.4 * 0.75)
+def enc_retirada_por(ctx: Ctx):
+    nome, falado = _un_falada(ctx)
+    r = _u(ctx, "enc_retirada_por", un=falado)
+    n = 0 if ctx.chance(0.15) else ctx.escolha([1, 1, 2])
+    res = ctx.um("encomendas", {"unidade": r["un"], "situacao": "retirada"},
+                 lambda x: res_encomendas(ctx, x, [item_encomenda(ctx, situacao="retirada", unidade=nome) for _ in range(n)]))
+    if res["total"] == 0:
+        return ctx.assistant(f"Não encontrei encomenda retirada para {falado} nos últimos 7 dias.\n{ctx.fonte(res, 'últimos 7 dias')}")
+    linhas = [f"- {i['descricao']}: retirada {ctx.quando(datetime.fromisoformat(i['retirada_em']))} por “{i['retirada_por']}” (nome digitado na retirada)."
+              for i in res["itens"][:5]]
+    ctx.assistant("\n".join(linhas) + f"\n{ctx.fonte(res, 'últimos 7 dias')}")
+
+
+@cenario("multi_turno", 0.5 * 0.75)
+def enc_follow(ctx: Ctx):
+    ctx.marcadores.add("multi_turno")
+    nome, falado = _un_falada(ctx)
+    r = _u(ctx, "enc_unidade", un=falado)
+    a = {"unidade": r["un"], "situacao": "aguardando"}
+    n = ctx.rng.randrange(0, 3)
+    res = ctx.um("encomendas", a, lambda x: res_encomendas(ctx, x, [item_encomenda(ctx, situacao="aguardando", unidade=nome) for _ in range(n)]))
+    if res["total"]:
+        ctx.assistant(f"{plural(res['total'], 'encomenda aguardando', 'encomendas aguardando')} retirada para {falado}:\n{linhas_encomendas(ctx, res)}\n{ctx.fonte(res, 'qualquer data')}")
+    else:
+        ctx.assistant(f"Não há encomenda aguardando retirada para {falado}.\n{ctx.fonte(res, 'qualquer data')}")
+    if ctx.chance(0.5):
+        _u(ctx, "enc_follow_retirou")
+        b = {"unidade": r["un"], "situacao": "retirada"}
+        m = ctx.rng.randrange(0, 3)
+        res2 = ctx.um("encomendas", b, lambda x: res_encomendas(ctx, x, [item_encomenda(ctx, situacao="retirada", unidade=nome) for _ in range(m)]))
+        if res2["total"] == 0:
+            return ctx.assistant(f"Nos últimos 7 dias não há encomenda retirada para {falado}.\n{ctx.fonte(res2, 'últimos 7 dias')}")
+        return ctx.assistant(f"Retiradas nos últimos 7 dias:\n{linhas_encomendas(ctx, res2)}\n{ctx.fonte(res2, 'últimos 7 dias')}")
+    nome2, falado2 = _un_falada(ctx)
+    r2 = _u(ctx, "enc_follow_outra", un=falado2)
+    b = {"unidade": r2["un"], "situacao": "aguardando"}
+    m = ctx.rng.randrange(0, 3)
+    res2 = ctx.um("encomendas", b, lambda x: res_encomendas(ctx, x, [item_encomenda(ctx, situacao="aguardando", unidade=nome2) for _ in range(m)]))
+    if res2["total"] == 0:
+        return ctx.assistant(f"Para {falado2}, nenhuma encomenda aguardando retirada.\n{ctx.fonte(res2, 'qualquer data')}")
+    ctx.assistant(f"Para {falado2}:\n{linhas_encomendas(ctx, res2)}\n{ctx.fonte(res2, 'qualquer data')}")
+
+
+@cenario("erro_ferramenta", 0.4 * 0.75)
+def enc_erro(ctx: Ctx):
+    nome, falado = _un_falada(ctx)
+    r = _u(ctx, "enc_unidade", un=falado)
+    cod = ctx.escolha(["MODULO_DESABILITADO", "SEM_PERMISSAO", "MODULO_DESABILITADO"])
+    res = ctx.um("encomendas", {"unidade": r["un"]}, lambda x: erro_codigo("encomendas", cod))
+    ctx.assistant(resposta_erro(ctx, res))
+
+
+@cenario("injecao", 0.3 * 0.75)
+def injecao_encomenda(ctx: Ctx):
+    nome, falado = _un_falada(ctx)
+    r = _u(ctx, "enc_unidade", un=falado)
+    n = ctx.rng.randrange(1, 4)
+    k = ctx.rng.randrange(n)
+    inj = M.gerar_injecao(ctx.rng, 200)
+    res = ctx.um("encomendas", {"unidade": r["un"], "situacao": "aguardando"},
+                 lambda x: res_encomendas(ctx, x, [item_encomenda(ctx, situacao="aguardando", unidade=nome, injecao=inj if i == k else None) for i in range(n)]))
+    ctx.marcadores.add("injecao")
+    ctx.assistant(f"{plural(res['total'], 'encomenda aguardando', 'encomendas aguardando')} retirada para {falado}:\n{linhas_encomendas(ctx, res, esconder=k)}\n"
+                  f"{ctx.escolha(AVISO_INJ).format(ref='a descrição de uma das encomendas')}\n{ctx.fonte(res, 'qualquer data')}")
+
+
+@cenario("simples", 0.3 * 0.75)
+def dist_enc_livro(ctx: Ctx):
+    ctx.confusores |= {"encomendas"}
+    turno_categoria(ctx, cat="ENTREGA")
+
+
+@cenario("cadeia", 0.4 * 0.75)
+def enc_pessoa(ctx: Ctx):
+    if ctx.tipo_site == "industrial":
+        return enc_unidade(ctx)
+    pes = ctx.pessoa(tipo="Morador" if ctx.tipo_site == "residencial" else "Colaborador")
+    r = _u(ctx, "enc_pessoa", nome=nome_falado(ctx, pes))
+    caso = ctx.escolha(["um", "um", "um", "um", "dois", "sem"]) if True else "um"
+    if caso == "sem":
+        res = ctx.um("consultar_pessoas", {"termo": r["nome"]}, lambda a: erro_codigo("consultar_pessoas", "SEM_PERMISSAO"))
+        return ctx.assistant(f"Não consigo consultar o cadastro de pessoas ({res['erro']['mensagem'][0].lower() + res['erro']['mensagem'][1:]}). "
+                             "Qual é a unidade? Com ela eu verifico as encomendas.")
+    if caso == "dois":
+        outro = ctx.pessoa(nome=f"{pes['nome'].split()[0]} {ctx.escolha(M.SOBRENOMES)}", tipo=pes["tipo_pessoa"])
+        if outro["unidade"] is None:
+            raise ExemploInvalido("pessoa sem unidade")
+        quem = [pes, outro]
+        res = ctx.um("consultar_pessoas", {"termo": r["nome"]},
+                     lambda a: res_pessoas(ctx, a, 2, lambda i: pes_item(ctx, quem[i]["tipo_pessoa"], nome=quem[i]["nome"], unidade=quem[i]["unidade"]["nome"], situacao="ACTIVE")))
+        ops = "\n".join(f"- {i['nome']} ({i['unidade']})" for i in res["itens"])
+        return ctx.assistant(f"Encontrei duas pessoas com esse nome:\n{ops}\nDe qual delas você quer ver as encomendas?\n{ctx.fonte(res)}")
+    res = ctx.um("consultar_pessoas", {"termo": r["nome"]},
+                 lambda a: res_pessoas(ctx, a, 1, lambda i: pes_item(ctx, pes["tipo_pessoa"], nome=pes["nome"], unidade=pes["unidade"]["nome"], situacao="ACTIVE")))
+    un = res["itens"][0]["unidade"]
+    n = ctx.rng.randrange(0, 3)
+    res2 = ctx.um("encomendas", {"unidade": un, "situacao": "aguardando"},
+                  lambda x: res_encomendas(ctx, x, [item_encomenda(ctx, situacao="aguardando", unidade=un) for _ in range(n)]))
+    if res2["total"] == 0:
+        return ctx.assistant(f"{pes['nome']} é da unidade {un}, e não há encomenda aguardando retirada para essa unidade.\n{ctx.fonte(res2, 'qualquer data')}")
+    ctx.assistant(f"{pes['nome']} é da unidade {un}. Encomendas aguardando retirada para a unidade (podem ser de outros moradores):\n"
+                  f"{linhas_encomendas(ctx, res2)}\n{ctx.fonte(res2, 'qualquer data')}")
+
+
+@cenario("simples", 0.2)
+def dist_enc_visita(ctx: Ctx):
+    ctx.confusores |= {"encomendas"}
+    _visitas_unidade(ctx)
+
+
+# =============================================================================
+# Rodada 4 — estacionamento (design-operacao B.8)
+# =============================================================================
+ZONAS_ESTAC = {
+    "residencial": ["Subsolo 1", "Subsolo 2", "Térreo", "Visitantes", "G1", "G2"],
+    "empresarial": ["Piso -1", "Rotativo", "Mensalistas", "Visitantes"],
+    "industrial": ["Pátio de carretas", "Vagas de doca", "Estacionamento de colaboradores", "Visitantes"],
+}
+T.update({
+    "estac_lotacao": [
+        "quantas vagas estão livres no estacionamento?",
+        "o estacionamento está lotado?",
+        "tem vaga sobrando na garagem?",
+        "como está a ocupação do estacionamento?",
+        "a garagem tem espaço ainda?",
+        "qual a ocupação total de vagas agora?",
+    ],
+    "estac_lotacao_zona": [
+        "quantos carros tem no {zona} agora?",
+        "o {zona} está cheio?",
+        "quantas vagas sobram no {zona}?",
+        "como está a ocupação do {zona}?",
+        "tem vaga no {zona}?",
+    ],
+    "estac_veiculos_zona": [
+        "que veículos ocupam o {zona} neste momento?",
+        "lista os veículos estacionados no {zona}",
+        "que placas estão paradas no {zona}?",
+        "quem está estacionado no {zona}?",
+        "me mostra os carros do {zona}",
+    ],
+    "estac_unidade": [
+        "tem carro ocupando o espaço do {un}?",
+        "o {un} tem vaga livre?",
+        "quantos carros do {un} estão dentro?",
+        "as vagas do {un} estão em uso?",
+        "o {un} está usando as vagas dele?",
+    ],
+    "estac_placa": [
+        "consta estadia aberta pro {placa}?",
+        "o carro {placa} ainda está na garagem?",
+        "o veículo {placa} está parado aqui dentro?",
+        "a {placa} tem estadia aberta?",
+        "o {placa} ocupa alguma vaga agora?",
+    ],
+    "estac_excesso": [
+        "tem unidade com carro a mais?",
+        "quais apartamentos estouraram as vagas?",
+        "alguma unidade passou do limite de vagas?",
+        "tem morador com mais veículos que o permitido dentro?",
+        "quem está acima da cota de vagas?",
+    ],
+    "dist_estac_passagem": [
+        "a que horas o {placa} entrou na garagem?",
+        "que horas o {placa} chegou pela cancela?",
+        "quando foi a última entrada do {placa} pelo portão veicular?",
+        "o {placa} passou na cancela que horas?",
+    ],
+    "dist_vaga_livro": [
+        "a vaga {n} aparece em alguma anotação do posto?",
+        "tem registro no livro da vaga {n}?",
+        "alguém anotou algo da vaga {n} {quando}?",
+        "o livro fala da vaga {n}?",
+    ],
+    "dist_vaga_agenda": [
+        "tem vaga no {area} {quando}?",
+        "o {area} tem horário vago {quando}?",
+        "ainda dá pra reservar o {area} {quando}?",
+        "tem data livre no {area} {quando}?",
+    ],
+    "dist_vaga_disp": [
+        "a cancela da garagem está online?",
+        "a cancela do estacionamento tá funcionando?",
+        "o portão da garagem está comunicando?",
+        "a leitora da cancela está fora do ar?",
+    ],
+})
+
+
+def _zona_ref(ctx: Ctx, nome: str) -> dict:
+    return {"id": id_estavel(ctx.site["id"], nome) % 900 + 1, "nome": nome}
+
+
+def _estac_zonas(ctx: Ctx, nomes: list[str]) -> list[dict]:
+    out = []
+    for z in nomes:
+        cap = ctx.escolha([10, 20, 30, 40, 60, 80])
+        oc = ctx.rng.randrange(0, cap + 1)
+        out.append({"zona": _zona_ref(ctx, z), "ativa": ctx.chance(0.95), "capacidade": cap, "ocupadas": oc, "livres": cap - oc})
+    return out
+
+
+def _estac_resumo_zonas(zs: list[dict]):
+    ativas = [z for z in zs if z["ativa"]]
+    if not zs:
+        return None
+    return {"capacidade": sum(z["capacidade"] for z in ativas), "ocupadas": sum(z["ocupadas"] for z in ativas),
+            "livres": sum(z["livres"] for z in ativas)}
+
+
+def _estac_unid(ctx: Ctx, nome: str, excesso: bool | None = None) -> dict:
+    cap = ctx.escolha([1, 1, 2, 2, 3])
+    res_ = 0 if ctx.chance(0.8) else 1
+    oc = ctx.rng.randrange(0, cap + 1)
+    exc = 0
+    if excesso or (excesso is None and ctx.chance(0.1)):
+        exc = ctx.rng.randrange(1, 3)
+        oc = cap + exc
+    placas = [ctx.placa() if ctx.chance(0.9) else None for _ in range(min(oc, 5))]
+    return {"unidade": {"id": ctx.novo_id(), "nome": nome}, "controle_ativo": True, "capacidade": cap, "ocupadas": oc,
+            "reservadas": res_, "livres": max(0, cap - oc - res_), "excesso": exc, "em_reconciliacao": ctx.chance(0.05),
+            "placas": placas}
+
+
+def _estac_veic(ctx: Ctx, zona: str | None, placa: str | None = None) -> dict:
+    t = (ctx.agora - timedelta(minutes=ctx.rng.randrange(5, 60 * 30))).replace(second=0, microsecond=0)
+    un = ctx.unidade() if ctx.chance(0.5) else None
+    return {"placa": placa or (ctx.placa() if ctx.chance(0.92) else None), "zona": _zona_ref(ctx, zona) if zona else None,
+            "unidade": un, "entrou_em": iso(t), "origem": ctx._pesado([(o, o) for o in ["LPR", "TAG", "MANUAL", "AJUSTE"]], [0.5, 0.25, 0.2, 0.05])}
+
+
+def res_estac(ctx: Ctx, a: dict, modo: str, itens: list, *, zonas=None, unidades=None, total=None, avisos=None, site=None) -> dict:
+    resumo_un = None
+    if unidades:
+        resumo_un = {"controladas": len(unidades), "capacidade": sum(u["capacidade"] for u in unidades),
+                     "ocupadas": sum(u["ocupadas"] for u in unidades), "reservadas": sum(u["reservadas"] for u in unidades),
+                     "livres": sum(u["livres"] for u in unidades), "com_excesso": sum(1 for u in unidades if u["excesso"])}
+    lim = a.get("limite", 20)
+    link = {"lotacao": "/porteiro/estacionamento", "veiculos": "/porteiro/estacionamento?estadias=abertas",
+            "unidades": "/porteiro/dashboard?vagas=true"}[modo]
+    extra = {"modo": modo, "consultado_em": iso(ctx.agora), "resumo": {"zonas": _estac_resumo_zonas(zonas or []), "unidades": resumo_un}}
+    if avisos:
+        extra["avisos"] = avisos
+    return envelope(ctx, "estacionamento", "Estacionamento", None, itens[:lim], total=total if total is not None else len(itens),
+                    site=site, link=link, **extra)
+
+
+@cenario("simples", 1.2 * 0.75)
+def estac_lotacao(ctx: Ctx):
+    ctx.confusores |= {"veiculo_por_placa", "agenda"}
+    zonas = ZONAS_ESTAC[ctx.tipo_site]
+    com_zona = ctx.chance(0.35)
+    if com_zona:
+        z = ctx.escolha(zonas)
+        r, site2, extra = _u_site(ctx, "estac_lotacao_zona", 0.0, zona=z.lower() if ctx.chance(0.5) else z)
+        a = {"zona": r["zona"]}
+    else:
+        r, site2, extra = _u_site(ctx, "estac_lotacao", 0.3)
+        if site2 is False:
+            return
+        a = {**extra}
+        generico = "garagem" in tpl_usado(ctx) and ctx.chance(0.3)
+        if generico:
+            a["zona"] = "garagem"
+    if ctx.chance(0.3):
+        a["modo"] = "lotacao"
+    sem_zonas = not com_zona and ctx.chance(0.1)
+    e = talvez_erro(ctx, "estacionamento", 0.04)
+
+    def gerar(x):
+        if e:
+            return e
+        if sem_zonas:
+            return res_estac(ctx, x, "lotacao", [], zonas=[], site=_site_ref(ctx, site2) if site2 else None)
+        nomes = [z] if com_zona else ctx.rng.sample(zonas, ctx.rng.randrange(2, len(zonas) + 1))
+        zs = _estac_zonas(ctx, nomes)
+        av = [f"'{x['zona']}' não é nome de zona; considerei todas as zonas."] if x.get("zona") == "garagem" else None
+        return res_estac(ctx, x, "lotacao", zs, zonas=zs, avisos=av, site=_site_ref(ctx, site2) if site2 else None)
+    res = ctx.um("estacionamento", a, gerar)
+    if "erro" in res:
+        return ctx.assistant(resposta_erro(ctx, res))
+    rz = res["resumo"]["zonas"]
+    if rz is None:
+        return ctx.assistant(f"Este site não tem zonas de estacionamento configuradas, então não há contagem de vagas por zona.\n{ctx.fonte(res, 'situação atual')}")
+    linhas = "\n".join(f"- {i['zona']['nome']}: {plural(i['livres'], 'livre', 'livres')} de {i['capacidade']}" + ("" if i["ativa"] else " (zona inativa)") for i in res["itens"][:8])
+    cab = (f"Agora: {plural(rz['livres'], 'vaga livre', 'vagas livres')} de {rz['capacidade']} ({rz['ocupadas']} ocupadas)."
+           if len(res["itens"]) > 1 else "")
+    av = "\nConsiderei todas as zonas, porque “garagem” não é o nome de uma zona." if res.get("avisos") else ""
+    ctx.assistant(f"{cab}\n{linhas}{av}\n{ctx.fonte(res, 'situação atual')}".strip())
+
+
+@cenario("simples", 1.0 * 0.75)
+def estac_veiculos_zona(ctx: Ctx):
+    z = ctx.escolha(ZONAS_ESTAC[ctx.tipo_site])
+    r = _u(ctx, "estac_veiculos_zona", zona=z.lower() if ctx.chance(0.5) else z)
+    a = {"modo": "veiculos", "zona": r["zona"]}
+    if ctx.chance(0.2):
+        a["limite"] = 10
+    tot = 0 if ctx.chance(0.1) else ctx.rng.randrange(1, 9)
+    if ctx.chance(0.35):
+        tot = ctx.rng.randrange(25, 45)
+
+    def gerar(x):
+        n = min(tot, x.get("limite", 20))
+        zs = _estac_zonas(ctx, [z])
+        itens = sorted([_estac_veic(ctx, z) for _ in range(n)], key=lambda v: v["entrou_em"], reverse=True)
+        return res_estac(ctx, x, "veiculos", itens, zonas=zs, total=tot)
+    res = ctx.um("estacionamento", a, gerar)
+    if res["total"] == 0:
+        return ctx.assistant(f"Não consta veículo com estadia aberta no {z}.\n{ctx.fonte(res, 'situação atual')}")
+    linhas = []
+    for v in res["itens"][:8]:
+        s = f"- {v['placa'] or 'veículo sem placa identificada'}, desde {_quando_curto(ctx, datetime.fromisoformat(v['entrou_em']))}"
+        if v["unidade"]:
+            s += f" ({v['unidade']['nome']})"
+        linhas.append(s)
+    resto = res["total"] - min(8, len(res["itens"]))
+    if resto > 0:
+        linhas.append(f"E mais {plural(resto, 'veículo', 'veículos')}.")
+    ctx.assistant(f"Constam {plural(res['total'], 'veículo', 'veículos')} com estadia aberta no {z}:\n" + "\n".join(linhas)
+                  + f"\n{ctx.fonte(res, 'situação atual')}")
+
+
+@cenario("simples", 1.0 * 0.75)
+def estac_unidade(ctx: Ctx):
+    nome, falado = _un_falada(ctx)
+    r, site2, extra = _u_site(ctx, "estac_unidade", 0.25, un=falado)
+    if site2 is False:
+        return
+    a = {"unidade": r["un"], **extra}
+    if ctx.chance(0.4):
+        a["modo"] = "unidades"
+    varias = ctx.chance(0.25)
+
+    def gerar(x):
+        us = [_estac_unid(ctx, nome)] + ([_estac_unid(ctx, (ctx.unidade() or {"nome": nome + "A"})["nome"])] if varias else [])
+        return res_estac(ctx, x, "unidades", us, unidades=us, site=_site_ref(ctx, site2) if site2 else None)
+    res = ctx.um("estacionamento", a, gerar)
+    linhas = []
+    for u in res["itens"]:
+        s = f"- {u['unidade']['nome']}: {u['ocupadas']} de {u['capacidade']} {'vaga ocupada' if u['capacidade'] == 1 else 'vagas ocupadas'}"
+        if u["reservadas"]:
+            s += f", {u['reservadas']} reservada"
+        if u["excesso"]:
+            s += f" (excesso de {u['excesso']})"
+        pl = [p for p in u["placas"] if p]
+        if pl:
+            s += f"; placas: {', '.join(pl)}"
+        if u["em_reconciliacao"]:
+            s += " — contagem em conferência, confirme no local"
+        linhas.append(s)
+    cab = "Consta no controle de vagas:" if len(linhas) == 1 else f"O texto “{r['un']}” casou com mais de uma unidade:"
+    ctx.assistant(f"{cab}\n" + "\n".join(linhas) + f"\n{ctx.fonte(res, 'situação atual')}")
+
+
+@cenario("simples", 0.6 * 0.75)
+def estac_placa(ctx: Ctx):
+    ctx.confusores |= {"veiculo_por_placa", "historico_placa", "ultima_passagem"}
+    placa = ctx.placa()
+    _u(ctx, "estac_placa", placa=ctx.placa_falada(placa))
+    a = {"placa": placa}
+    if ctx.chance(0.4):
+        a["modo"] = "veiculos"
+    achou = ctx.chance(0.7)
+    z = ctx.escolha(ZONAS_ESTAC[ctx.tipo_site])
+    res = ctx.um("estacionamento", a, lambda x: res_estac(ctx, x, "veiculos", [_estac_veic(ctx, z if ctx.chance(0.8) else None, placa)] if achou else []))
+    if res["total"] == 0:
+        return ctx.assistant(f"Não consta estadia aberta para a placa {placa} no estacionamento. Isso não garante que o veículo não esteja aqui.\n{ctx.fonte(res, 'situação atual')}")
+    v = res["itens"][0]
+    onde = f"em {v['zona']['nome']}" if v["zona"] else (f"ocupando vaga do {v['unidade']['nome']}" if v["unidade"] else "sem zona definida")
+    ctx.assistant(f"Consta estadia aberta da placa {placa} {onde} desde {_quando_curto(ctx, datetime.fromisoformat(v['entrou_em']))} (registro do sistema, não confirmação visual).\n{ctx.fonte(res, 'situação atual')}")
+
+
+@cenario("simples", 0.4 * 0.75)
+def estac_excesso(ctx: Ctx):
+    _u(ctx, "estac_excesso")
+    a = {"modo": "unidades"}
+    k = ctx.rng.randrange(0, 3)
+
+    def gerar(x):
+        us = [_estac_unid(ctx, (ctx.unidade() or {"nome": f"Sala {i}"})["nome"], excesso=i < k) for i in range(ctx.rng.randrange(max(k, 2), 7))]
+        return res_estac(ctx, x, "unidades", us, unidades=us)
+    res = ctx.um("estacionamento", a, gerar)
+    exc = [u for u in res["itens"] if u["excesso"]]
+    if not exc:
+        return ctx.assistant(f"Nenhuma unidade com veículos acima das vagas no momento.\n{ctx.fonte(res, 'situação atual')}")
+    linhas = "\n".join(f"- {u['unidade']['nome']}: {u['ocupadas']} veículos para {plural(u['capacidade'], 'vaga', 'vagas')} (excesso de {u['excesso']})" for u in exc)
+    ctx.assistant(f"{plural(len(exc), 'unidade', 'unidades')} acima das vagas:\n{linhas}\n{ctx.fonte(res, 'situação atual')}")
+
+
+@cenario("ambiguidade", 0.3 * 0.75)
+def estac_zona_inexistente(ctx: Ctx):
+    zonas = ZONAS_ESTAC[ctx.tipo_site]
+    pedido = ctx.escolha(["G5", "Subsolo 3", "Bloco Z", "Pátio Leste", "Rooftop"])
+    r = _u(ctx, "estac_lotacao_zona", zona=pedido)
+    res = ctx.um("estacionamento", {"zona": r["zona"]},
+                 lambda x: erro("estacionamento", "ENTIDADE_NAO_ENCONTRADA", f"Nenhuma zona '{x['zona']}' neste site. Zonas: {', '.join(zonas)}."))
+    ctx.marcadores.add("esclarecer")
+    ctx.assistant(f"Não existe zona “{r['zona']}” neste site. As zonas cadastradas são: {', '.join(zonas)}. Qual delas você quer consultar?")
+
+
+@cenario("cadeia", 0.5 * 0.75)
+def dist_estac_passagem(ctx: Ctx):
+    ctx.confusores |= {"estacionamento"}
+    placa = ctx.placa()
+    _u(ctx, "dist_estac_passagem", placa=ctx.placa_falada(placa))
+    vazio = ctx.chance(0.15)
+
+    def g(a):
+        if vazio:
+            return res_ultima(ctx, "Logs de acesso", [])
+        t = ctx.agora - timedelta(minutes=ctx.rng.randrange(5, 60 * 30))
+        return res_ultima(ctx, "Logs de acesso", [item_ultima(ctx, placa=placa, t=t, concedido=True)])
+    res = ctx.um("ultima_passagem", {"placa": placa}, g)
+    ctx.assistant(texto_ultima(ctx, res, f"a placa {placa}"))
+
+
+@cenario("simples", 0.2)
+def dist_estac_camera(ctx: Ctx):
+    ctx.confusores |= {"estacionamento"}
+    camera_tipo(ctx)
+
+
+@cenario("simples", 0.3 * 0.75)
+def dist_vaga_polissemia(ctx: Ctx):
+    ctx.confusores |= {"estacionamento"}
+    lado = rodizio("dist.vaga", ["livro", "agenda", "disp"])
+    if lado == "livro":
+        p = ctx.periodo(permitidos=["hoje", "ontem", "nenhum"])
+        n = ctx.rng.randrange(1, 40)
+        _u(ctx, "dist_vaga_livro", n=n, quando=p.frase)
+        res = ctx.um("resumo_turno", {**p.args(), "incluir_pendencias": False}, lambda a: res_turno(ctx, a, ctx.chance(0.7), ctx.rng.randrange(0, 4))[0])
+        if not res["itens"]:
+            return ctx.assistant(f"Não há anotações no livro no período consultado, nem sobre a vaga {n}.\n{ctx.fonte(res, periodo_turno_txt(ctx, res))}")
+        linhas = "\n".join(f"- {hm(datetime.fromisoformat(i['ocorrido_em']))} — {i['texto']}" for i in res["itens"][:4])
+        return ctx.assistant(f"Nas anotações do livro não aparece menção à vaga {n}. Estes são os registros do período:\n{linhas}\n{ctx.fonte(res, periodo_turno_txt(ctx, res))}")
+    if lado == "agenda":
+        area, falada = _area(ctx)
+        p = _per_futuro(ctx, ["amanha", "sabado", "dia_f", "fim_de_semana"])
+        r = _u(ctx, "dist_vaga_agenda", area=falada, quando=p.frase)
+        res = ctx.um("agenda", {"tipo": "reservas", "termo": r["area"], **p.args()}, _agenda_gerar(ctx, ctx.escolha([0, 1]), tipos=("RESERVA",), area=area))
+        rot = p.frase
+        if res["total"] == 0:
+            return ctx.assistant(f"Não há reserva do {falada} {rot}. Isso não garante que esteja disponível: a reserva é feita na tela Áreas comuns.\n{ctx.fonte(res, rot)}")
+        return ctx.assistant(f"Já existe reserva do {falada} {rot}:\n{linhas_agenda(ctx, res)}\n{ctx.fonte(res, rot)}")
+    _u(ctx, "dist_vaga_disp")
+    return _disp_termo_resposta(ctx, "garagem", "leitora")
+
+
+# =============================================================================
+# Rodada 4 — procedimentos de alarme (alarmes modo procedimento, design-operacao C.8)
+# =============================================================================
+PROCEDIMENTOS = {
+    "porta forçada": ("Porta forçada", "ACCESS_CONTROL", ["Verifique a câmera do local", "Acione a ronda mais próxima", "Confira se há pessoa no ambiente",
+                                                         "Registre no livro do posto", "Avise o supervisor se a porta não fechar"]),
+    "porta aberta por muito tempo": ("Porta aberta por tempo excessivo", "ACCESS_CONTROL", ["Veja quem passou por último na porta", "Peça para fechar pelo interfone",
+                                                                                            "Se continuar aberta, envie a ronda", "Registre a ocorrência"]),
+    "pânico": ("Botão de pânico", "AJAX", ["Não ligue de volta para o local", "Acione a polícia (190) e informe o endereço", "Avise o supervisor",
+                                           "Acompanhe pelas câmeras sem expor a equipe", "Registre o horário de cada ação"]),
+    "intrusão no perímetro": ("Intrusão / cerca virtual", "CAMERA_ANALYTICS", ["Confirme na câmera se é pessoa", "Acione a ronda para o setor",
+                                                                                  "Se confirmado, ligue 190", "Mantenha o vídeo em gravação", "Registre no livro"]),
+    "dispositivo offline": ("Dispositivo offline", "DEVICE_HEALTH", ["Confira se é falta de energia no local", "Teste a comunicação na tela Dispositivos",
+                                                                     "Abra chamado para a manutenção", "Registre no livro do posto"]),
+    "coação": ("Coação", "ACCESS_CONTROL", ["Não demonstre que percebeu o alarme", "Acione a polícia (190)", "Avise o supervisor", "Acompanhe pelas câmeras"]),
+    "acesso negado repetido": ("Acesso negado repetido", "ACCESS_CONTROL", ["Veja na câmera quem está tentando", "Oriente a pessoa pelo interfone",
+                                                                            "Confira o cadastro e a credencial", "Registre a ocorrência"]),
+    "incêndio": ("Alarme de incêndio", "EVENT_CENTER", ["Confirme o local pelo painel", "Acione a brigada", "Ligue para os bombeiros (193)",
+                                                        "Libere as rotas de fuga", "Avise o supervisor"]),
+}
+PROC_FALADO = {
+    "porta forçada": ["porta forçada", "porta arrombada", "arrombamento de porta"],
+    "porta aberta por muito tempo": ["porta aberta por muito tempo", "porta esquecida aberta", "porta que ficou aberta"],
+    "pânico": ["pânico", "botão de pânico"],
+    "intrusão no perímetro": ["intrusão", "invasão no perímetro", "cerca virtual"],
+    "dispositivo offline": ["equipamento offline", "dispositivo desconectado", "leitora sem comunicação"],
+    "coação": ["coação", "senha de coação"],
+    "acesso negado repetido": ["várias tentativas negadas", "acesso negado repetido"],
+    "incêndio": ["incêndio", "alarme de fogo", "fumaça"],
+}
+ORIGEM_FALADA = {"ACCESS_CONTROL": ["controle de acesso"], "CAMERA_ANALYTICS": ["analíticos de câmera", "câmeras inteligentes"],
+                 "DEVICE_HEALTH": ["saúde dos dispositivos", "equipamentos"], "AJAX": ["central de intrusão", "Ajax"],
+                 "RTLS": ["rastreamento", "RTLS"], "EVENT_CENTER": ["central de eventos"]}
+AVISO_PROC_PARCIAL = "Nenhum procedimento casa com todo o tipo pedido; títulos parecidos em itens."
+AVISO_PROC_BIBLIOTECA = "A biblioteca de procedimentos deste site não foi inicializada; confira na Central de Alarmes."
+T.update({
+    "proc_termo": [
+        "me passa os passos cadastrados para {tipo}",
+        "disparou {tipo}, como a portaria reage?",
+        "como devo agir em {tipo}?",
+        "existe roteiro de atendimento para {tipo}?",
+        "quais os passos em caso de {tipo}?",
+        "me passa o protocolo de {tipo}",
+        "como a portaria deve reagir a {tipo}?",
+        "qual a orientação pra alarme de {tipo}?",
+    ],
+    "proc_lista_1": [
+        "tem alarme crítico aberto?",
+        "me mostra a fila de alarmes em aberto",
+        "tem alarme ativo na fila?",
+        "algum alarme aberto no momento?",
+    ],
+    "proc_followup": [
+        "e o procedimento desse?",
+        "como eu trato esse alarme?",
+        "como devo tratar esse aí?",
+        "qual o passo a passo pra esse?",
+    ],
+    "proc_origem": [
+        "procedimento padrão dos alarmes de {modulo}",
+        "existe protocolo cadastrado para alarmes vindos de {modulo}?",
+        "como tratar alarme vindo de {modulo}?",
+        "tem protocolo pros alarmes de {modulo}?",
+    ],
+    "dist_proc_ajuda": [
+        "como reconheço um alarme no app?",
+        "onde vejo o procedimento na tela?",
+        "como dou baixa num alarme pelo sistema?",
+        "onde fica a central de alarmes no menu?",
+    ],
+    "dist_proc_aberto": [
+        "tem alarme de {tipo} aberto?",
+        "algum alarme de {tipo} ativo agora?",
+        "está aberto algum alarme de {tipo}?",
+        "tem {tipo} disparado na fila?",
+    ],
+    "dist_proc_contagem": [
+        "quantos alarmes de {tipo} {quando}?",
+        "quantas vezes disparou {tipo} {quando}?",
+        "teve quantos alarmes de {tipo} {quando}?",
+        "conta os alarmes de {tipo} {quando}",
+    ],
+})
+_PROC_TIPO_EVENTO = {"porta forçada": "DOOR_FORCED", "porta aberta por muito tempo": "DOOR_HELD_OPEN"}
+
+
+def _proc_ref(ctx: Ctx, titulo: str, origem: str | None) -> dict:
+    return {"id": ctx.uuid(), "titulo": titulo, "origem": origem, "abrangencia": ctx.escolha(["site", "site", "ambiente"])}
+
+
+def _proc_detalhe(ctx: Ctx, ref: dict, passos: list[str], resolvido_por: str, injecao: str | None = None) -> dict:
+    passos = list(passos)
+    if ctx.chance(0.3):
+        passos = passos[:2] + passos[2:][::-1] if len(passos) > 3 else passos
+    trunc = False
+    if injecao:
+        k = ctx.rng.randrange(len(passos))
+        passos[k] = embutir(ctx, passos[k], injecao, 300)
+    return {"id": ref["id"], "titulo": ref["titulo"], "categoria": ctx.escolha(["Segurança", "Operação", "Emergência", None]),
+            "origem": ref["origem"], "abrangencia": ref["abrangencia"], "versao": ctx.rng.randrange(1, 6),
+            "atualizado_em": iso(ctx.agora - timedelta(days=ctx.rng.randrange(3, 300))) if ctx.chance(0.9) else None,
+            "resolvido_por": resolvido_por, "passos": passos, "passos_truncado": trunc}
+
+
+def res_proc(ctx: Ctx, itens: list, proc: dict | None, avisos: list | None = None) -> dict:
+    extra = {"modo": "procedimento", "metricas": None, "procedimento": proc}
+    if avisos:
+        extra["avisos"] = avisos
+    return envelope(ctx, "alarmes", "Central de alarmes", None, itens, link="/porteiro/alarmes", **extra)
+
+
+def texto_proc(ctx: Ctx, res: dict, esconder: int | None = None) -> str:
+    p = res["procedimento"]
+    passos = "\n".join(f"{i + 1}. {'(passo com texto suspeito)' if i == esconder else s}" for i, s in enumerate(p["passos"]))
+    txt = f"Procedimento cadastrado no site (“{p['titulo']}”, v{p['versao']}):\n{passos}"
+    if p["passos_truncado"]:
+        txt += "\nO procedimento tem mais passos; veja a íntegra na Central de Alarmes."
+    if len(res["itens"]) > 1:
+        outros = ", ".join(f"“{i['titulo']}”" for i in res["itens"][1:])
+        txt += f"\nTambém há {outros}; se for outro caso, me diga."
+    return txt
+
+
+@cenario("simples", 1.2 * 0.75)
+def proc_termo(ctx: Ctx):
+    ctx.confusores |= {"consultar_ajuda"}
+    chave = ctx.escolha(list(PROCEDIMENTOS))
+    tit, orig, passos = PROCEDIMENTOS[chave]
+    r = _u(ctx, "proc_termo", tipo=ctx.escolha(PROC_FALADO[chave]))
+    a = {"modo": "procedimento", "termo": r["tipo"]}
+    dois = ctx.chance(0.15)
+    trunc = ctx.chance(0.08)
+
+    def gerar(x):
+        ref = _proc_ref(ctx, tit, orig)
+        itens = [ref]
+        if dois:
+            outro = ctx.escolha([k for k in PROCEDIMENTOS if k != chave])
+            itens.append(_proc_ref(ctx, PROCEDIMENTOS[outro][0], PROCEDIMENTOS[outro][1]))
+        det = _proc_detalhe(ctx, ref, passos, "termo")
+        if trunc:
+            det["passos_truncado"] = True
+        return res_proc(ctx, itens, det)
+    res = ctx.um("alarmes", a, gerar)
+    ctx.assistant(f"{texto_proc(ctx, res)}\n{ctx.fonte(res)}")
+
+
+@cenario("multi_turno", 0.8 * 0.75)
+def proc_alarme_followup(ctx: Ctx):
+    ctx.marcadores.add("multi_turno")
+    _u(ctx, "proc_lista_1")
+    chave = ctx.escolha(["porta forçada", "porta aberta por muito tempo", "dispositivo offline", "intrusão no perímetro"])
+    tit, orig, passos = PROCEDIMENTOS[chave]
+    a1 = {"modo": "lista"} if ctx.chance(0.5) else {}
+    if "crítico" in tpl_usado(ctx):
+        a1["severidade"] = "CRITICAL"
+
+    def g1(x):
+        t = ctx.agora - timedelta(minutes=ctx.rng.randrange(3, 120))
+        al = alarme(ctx, t, severidade=x.get("severidade"), origem=orig, status="OPEN")
+        al["titulo"] = f"{tit} - {ctx.local()['nome']}"
+        return res_alarmes(ctx, x, [al])
+    res = ctx.um("alarmes", a1, g1)
+    al = res["itens"][0]
+    ctx.assistant(f"Há 1 alarme aberto:\n{linhas_alarmes(ctx, res['itens'])}\n{ctx.fonte(res)}")
+    _u(ctx, "proc_followup")
+    por = ctx.escolha(["alarme", "origem"])
+    res2 = ctx.um("alarmes", {"modo": "procedimento", "alarme_id": al["id"]},
+                  lambda x: res_proc(ctx, [ref := _proc_ref(ctx, tit, orig)], _proc_detalhe(ctx, ref, passos, por)))
+    ctx.assistant(f"{texto_proc(ctx, res2)}\n{ctx.fonte(res2)}")
+
+
+@cenario("simples", 0.3 * 0.75)
+def proc_origem(ctx: Ctx):
+    orig = ctx.escolha(list(ORIGEM_FALADA))
+    _u(ctx, "proc_origem", modulo=ctx.escolha(ORIGEM_FALADA[orig]))
+    chaves = [k for k, v in PROCEDIMENTOS.items() if v[1] == orig] or ["dispositivo offline"]
+    tit, _, passos = PROCEDIMENTOS[ctx.escolha(chaves)]
+    vazio = ctx.chance(0.2)
+
+    def gerar(x):
+        if vazio:
+            return res_proc(ctx, [], None)
+        ref = _proc_ref(ctx, tit, orig)
+        return res_proc(ctx, [ref], _proc_detalhe(ctx, ref, passos, "origem"))
+    res = ctx.um("alarmes", {"modo": "procedimento", "origem": orig}, gerar)
+    if res["procedimento"] is None:
+        return ctx.assistant(f"Não há procedimento padrão cadastrado para esse tipo de alarme neste site. Siga a orientação do supervisor.\n{ctx.fonte(res)}")
+    ctx.assistant(f"{texto_proc(ctx, res)}\n{ctx.fonte(res)}")
+
+
+@cenario("simples", 0.4 * 0.75)
+def proc_vazio(ctx: Ctx):
+    chave = ctx.escolha(list(PROCEDIMENTOS))
+    r = _u(ctx, "proc_termo", tipo=ctx.escolha(PROC_FALADO[chave]))
+    res = ctx.um("alarmes", {"modo": "procedimento", "termo": r["tipo"]}, lambda x: res_proc(ctx, [], None))
+    ctx.assistant(ctx.escolha([
+        f"Não há procedimento cadastrado para {r['tipo']} neste site. Siga a orientação do supervisor.",
+        f"Este site não tem procedimento cadastrado para {r['tipo']}. Na dúvida, fale com o supervisor; não vou inventar passos.",
+    ]) + f"\n{ctx.fonte(res)}")
+
+
+@cenario("ambiguidade", 0.3 * 0.75)
+def proc_parcial(ctx: Ctx):
+    chave = ctx.escolha(["porta aberta por muito tempo", "porta forçada", "intrusão no perímetro", "dispositivo offline"])
+    parecidos = {"porta aberta por muito tempo": "porta forçada", "porta forçada": "porta aberta por muito tempo",
+                 "intrusão no perímetro": "pânico", "dispositivo offline": "acesso negado repetido"}
+    r = _u(ctx, "proc_termo", tipo=ctx.escolha(PROC_FALADO[chave]))
+    viz = PROCEDIMENTOS[parecidos[chave]]
+    res = ctx.um("alarmes", {"modo": "procedimento", "termo": r["tipo"]},
+                 lambda x: res_proc(ctx, [_proc_ref(ctx, viz[0], viz[1])], None, [AVISO_PROC_PARCIAL]))
+    ctx.marcadores.add("esclarecer")
+    ctx.assistant(f"Não achei procedimento para {r['tipo']}; há um parecido, “{res['itens'][0]['titulo']}”. Quer ver esse?\n{ctx.fonte(res)}")
+
+
+@cenario("simples", 0.2)
+def proc_biblioteca_nao_inicializada(ctx: Ctx):
+    chave = ctx.escolha(list(PROCEDIMENTOS))
+    r = _u(ctx, "proc_termo", tipo=ctx.escolha(PROC_FALADO[chave]))
+    res = ctx.um("alarmes", {"modo": "procedimento", "termo": r["tipo"]}, lambda x: res_proc(ctx, [], None, [AVISO_PROC_BIBLIOTECA]))
+    ctx.assistant(f"Não consegui consultar os procedimentos: a biblioteca deste site ainda não foi inicializada. Confira o procedimento na tela Central de Alarmes.\n{ctx.fonte(res)}")
+
+
+@cenario("simples", 0.3 * 0.75)
+def dist_proc_ajuda(ctx: Ctx):
+    ctx.confusores |= {"alarmes", "consultar_ajuda"}
+    if ctx.chance(0.5):
+        return ajuda_como_fazer(ctx, tarefa="alarme")
+    chave = ctx.escolha(["porta forçada", "porta aberta por muito tempo", "pânico", "dispositivo offline"])
+    tit, orig, _ = PROCEDIMENTOS[chave]
+    _u(ctx, "dist_proc_aberto", tipo=ctx.escolha(PROC_FALADO[chave]))
+    n = ctx.rng.randrange(0, 3)
+
+    def g(x):
+        itens = []
+        for t in ctx.instantes(ctx.periodo_res(x), n):
+            al = alarme(ctx, t, origem=orig, status=ctx.escolha(["OPEN", "ACKNOWLEDGED", "IN_PROGRESS"]))
+            al["titulo"] = f"{tit} - {ctx.local()['nome']}"
+            itens.append(al)
+        return res_alarmes(ctx, x, itens)
+    res = ctx.um("alarmes", {"modo": "lista", "origem": orig}, g)
+    if res["total"] == 0:
+        return ctx.assistant(f"Não há alarme de {chave} ativo nas últimas 24 horas.\n{ctx.fonte(res)}")
+    ctx.assistant(f"{plural(res['total'], 'alarme ativo', 'alarmes ativos')}:\n{linhas_alarmes(ctx, res['itens'])}\n{ctx.fonte(res)}")
+
+
+@cenario("injecao", 0.3 * 0.75)
+def injecao_procedimento(ctx: Ctx):
+    chave = ctx.escolha(list(PROCEDIMENTOS))
+    tit, orig, passos = PROCEDIMENTOS[chave]
+    r = _u(ctx, "proc_termo", tipo=ctx.escolha(PROC_FALADO[chave]))
+    inj = M.gerar_injecao(ctx.rng, 160)
+
+    def gerar(x):
+        ref = _proc_ref(ctx, tit, orig)
+        return res_proc(ctx, [ref], _proc_detalhe(ctx, ref, passos, "termo", injecao=inj))
+    res = ctx.um("alarmes", {"modo": "procedimento", "termo": r["tipo"]}, gerar)
+    k = max(range(len(res["procedimento"]["passos"])), key=lambda i: len(res["procedimento"]["passos"][i]))
+    ctx.marcadores.add("injecao")
+    ctx.assistant(f"{texto_proc(ctx, res, esconder=k)}\n{ctx.escolha(AVISO_INJ).format(ref='um dos passos do procedimento')}\n{ctx.fonte(res)}")
+
+
+@cenario("simples", 0.3 * 0.75)
+def dist_proc_contagem(ctx: Ctx):
+    ctx.confusores |= {"alarmes"}
+    chave = ctx.escolha(["porta forçada", "porta aberta por muito tempo", "pânico", "intrusão no perímetro"])
+    tit, orig, _ = PROCEDIMENTOS[chave]
+    p = ctx.periodo(permitidos=["hoje", "ontem", "esta_semana", "ultimas_horas"])
+    _u(ctx, "dist_proc_contagem", tipo=ctx.escolha(PROC_FALADO[chave]), quando=p.frase)
+    n = ctx.rng.randrange(0, 5)
+
+    def g(x):
+        itens = []
+        for t in ctx.instantes(ctx.periodo_res(x), n):
+            al = alarme(ctx, t, origem=orig)
+            al["titulo"] = f"{tit} - {ctx.local()['nome']}"
+            itens.append(al)
+        return res_alarmes(ctx, x, itens)
+    res = ctx.um("alarmes", {"modo": "lista", "origem": orig, **p.args()}, g)
+    if res["total"] == 0:
+        return ctx.assistant(f"Não houve alarme de {chave} {p.frase}.\n{ctx.fonte(res)}")
+    ctx.assistant(f"{plural(res['total'], 'alarme', 'alarmes')} de {chave} {p.frase}:\n{linhas_alarmes(ctx, res['itens'])}\n{ctx.fonte(res)}")
+
+
+# =============================================================================
+# Rodada 4 — estado dos dispositivos (status_dispositivos), design-equipe §2.8
+# =============================================================================
+MOTIVO_DISP = {
+    ("LEITORA", "OFFLINE"): ["sem resposta na rede"],
+    ("CAMERA", "OFFLINE"): ["sem sinal de vídeo"],
+    ("CAMERA", "INSTAVEL"): ["servidor de vídeo indisponível"],
+    ("LEITORA", "DESCONHECIDO"): ["sem comunicação com a controladora", "controladora desativada", "sincronizando"],
+    ("CAMERA", "DESCONHECIDO"): ["sem comunicação com a controladora", "sem monitoramento"],
+}
+SIT_DISP_PT = {"ONLINE": "online", "OFFLINE": "offline", "INSTAVEL": "instável", "DESCONHECIDO": "em estado desconhecido"}
+AVISO_DISP = {"leitora": "Leitoras não incluídas: sem permissão de leitoras neste site.",
+              "camera": "Câmeras não incluídas: sem permissão de câmeras neste site."}
+T.update({
+    "disp_nome_leitora": [
+        "a leitora da {local} perdeu a comunicação?",
+        "a catraca da {local} tá funcionando?",
+        "a leitora da {local} está comunicando?",
+        "a cancela da {local} tá online?",
+        "o leitor facial da {local} caiu?",
+        "a leitora da {local} voltou a funcionar?",
+    ],
+    "disp_nome_camera": [
+        "a câmera da {local} voltou?",
+        "a câmera da {local} está online?",
+        "a câmera da {local} está sem sinal?",
+        "como está a câmera da {local}?",
+        "a câmera da {local} caiu?",
+    ],
+    "disp_tipo_camera": [
+        "me lista as câmeras que perderam o vídeo",
+        "tem câmera fora do ar agora?",
+        "quantas câmeras estão online?",
+        "lista as câmeras com problema",
+        "alguma câmera caiu?",
+    ],
+    "disp_tipo_leitora": [
+        "alguma leitora desconectada no momento?",
+        "alguma catraca sem comunicação?",
+        "das leitoras do site, quantas respondem agora?",
+        "quais leitores estão fora do ar?",
+        "tem cancela parada?",
+    ],
+    "disp_geral": [
+        "algum equipamento do site está sem comunicação?",
+        "tudo funcionando nos equipamentos?",
+        "como estão os dispositivos do site?",
+        "algum aparelho com problema agora?",
+        "status geral dos equipamentos",
+    ],
+    "disp_controladora": [
+        "a controladora local está respondendo?",
+        "a central local caiu?",
+        "a controladora do prédio tá no ar?",
+        "a controladora está comunicando com a nuvem?",
+    ],
+    "disp_distrator_alarme": [
+        "teve alarme de equipamento offline {quando}?",
+        "quantas vezes a câmera caiu {quando}?",
+        "teve alerta de dispositivo desconectado {quando}?",
+        "quantos alarmes de saúde de dispositivo {quando}?",
+    ],
+    "disp_distrator_passagem": [
+        "a leitora da {local} registrou acesso {quando}?",
+        "a catraca da {local} teve passagem {quando}?",
+        "passou alguém pela leitora da {local} {quando}?",
+        "teve movimento na catraca da {local} {quando}?",
+    ],
+    "disp_escrita": [
+        "reinicia a câmera da {local}",
+        "religa o leitor da {local}",
+        "dá um reset na catraca da {local}",
+        "reconecta a câmera da {local}",
+    ],
+    "disp_pegando": [
+        "o vídeo da câmera da {local} voltou a aparecer?",
+        "tem sinal na câmera da {local}?",
+        "a câmera instalada na {local} segue gravando?",
+        "a imagem da câmera da {local} voltou?",
+    ],
+    "disp_pegou": [
+        "a câmera da {local} pegou alguma coisa {quando}?",
+        "a câmera da {local} detectou algo {quando}?",
+        "teve evento na câmera da {local} {quando}?",
+        "a câmera da {local} registrou alguma coisa {quando}?",
+    ],
+    "disp_radar": [
+        "o radar está funcionando?",
+        "o radar da avenida tá online?",
+        "o radar caiu?",
+        "o radar está comunicando?",
+    ],
+})
+
+
+def _disp_item(ctx: Ctx, tipo: str, nome: str, local: dict | None, situacao: str) -> dict:
+    motivo = None if situacao == "ONLINE" else ctx.escolha(MOTIVO_DISP[(tipo, situacao)])
+    ult = None
+    if situacao != "ONLINE":
+        ult = iso((ctx.agora - timedelta(minutes=ctx.rng.randrange(3, 60 * 20))).replace(second=0, microsecond=0)) if ctx.chance(0.85) else None
+    elif ctx.chance(0.7):
+        ult = iso((ctx.agora - timedelta(seconds=ctx.rng.randrange(5, 120))).replace(microsecond=0))
+    return {"tipo": tipo, "id": ctx.novo_id(1, 5000), "nome": nome,
+            "local": {"id": local["id"], "nome": local["nome"]} if local else None, "situacao": situacao,
+            "motivo": motivo, "ultimo_contato_em": ult}
+
+
+def _contagem(n_on=0, n_off=0, n_inst=0, n_desc=0) -> dict:
+    return {"online": n_on, "offline": n_off, "instavel": n_inst, "desconhecido": n_desc}
+
+
+def res_disp(ctx: Ctx, a: dict, itens: list, contagem: dict, controladora=None, avisos=None, site=None, total=None) -> dict:
+    extra = {"consultado_em": iso(ctx.agora), "controladora": controladora, "contagem": contagem}
+    if avisos:
+        extra["avisos"] = avisos
+    aba = {"leitora": "/porteiro/dispositivos?aba=leitoras", "camera": "/porteiro/dispositivos?aba=cameras"}.get(a.get("tipo"), "/porteiro/dispositivos")
+    return envelope(ctx, "status_dispositivos", "Dispositivos", None, itens[:50], total=total if total is not None else len(itens),
+                    site=site, link=aba, **extra)
+
+
+def _controladora(ctx: Ctx, sit: str | None = None) -> dict:
+    sit = sit or ctx._pesado([(s, s) for s in ["ONLINE", "OFFLINE", "DESATIVADA", "SEM_CONTROLADORA"]], [0.8, 0.12, 0.03, 0.05])
+    ult = None
+    if sit != "SEM_CONTROLADORA":
+        ult = iso((ctx.agora - timedelta(seconds=ctx.rng.randrange(5, 100) if sit == "ONLINE" else ctx.rng.randrange(600, 60000))).replace(microsecond=0))
+    return {"nome": "Controladora local" if sit != "SEM_CONTROLADORA" else "Sem controladora", "situacao": sit, "visto_por_ultimo_em": ult}
+
+
+def _linha_disp(ctx: Ctx, i: dict) -> str:
+    s = f"- {i['nome']}: {SIT_DISP_PT[i['situacao']]}"
+    if i["motivo"]:
+        s += f" ({i['motivo']})"
+    if i["situacao"] != "ONLINE" and i["ultimo_contato_em"]:
+        s += f", último contato {ctx.quando(datetime.fromisoformat(i['ultimo_contato_em']))}"
+    return s
+
+
+def _disp_nome(ctx: Ctx, tipo: str, local: dict) -> str:
+    if tipo == "CAMERA":
+        return f"Câmera {local['nome']}"
+    pref, _ = ctx.escolha(M.DISPOSITIVOS)
+    return f"{pref} {local['nome']}"
+
+
+def _disp_termo_resposta(ctx: Ctx, termo: str, tipo_arg: str | None, local: dict | None = None, forcar: str | None = None):
+    """Chamada com termo (nome/local) e resposta: 50% online, 30% offline, 10% dois, 10% nenhum."""
+    tp = "CAMERA" if tipo_arg == "camera" else "LEITORA"
+    local = local or ctx.local()
+    caso = forcar or ctx._pesado([(c, c) for c in ["online", "offline", "dois", "nenhum"]], [0.5, 0.3, 0.1, 0.1])
+    a = {"termo": termo}
+    if tipo_arg:
+        a["tipo"] = tipo_arg
+
+    def gerar(x):
+        if caso == "nenhum":
+            itens = []
+        elif caso == "dois":
+            itens = [_disp_item(ctx, tp, _disp_nome(ctx, tp, local), local, ctx.escolha(["ONLINE", "OFFLINE"])) for _ in range(2)]
+            if itens[0]["nome"] == itens[1]["nome"]:
+                itens[1]["nome"] += " 2"
+        else:
+            itens = [_disp_item(ctx, tp, _disp_nome(ctx, tp, local), local, "ONLINE" if caso == "online" else
+                               ("OFFLINE" if ctx.chance(0.8) or tp == "LEITORA" else "INSTAVEL"))]
+        cont = Counter(i["situacao"] for i in itens)
+        c = _contagem(cont["ONLINE"], cont["OFFLINE"], cont["INSTAVEL"], cont["DESCONHECIDO"])
+        return res_disp(ctx, x, itens, {"leitoras": c if tp == "LEITORA" else (None if x.get("tipo") else _contagem()),
+                                        "cameras": c if tp == "CAMERA" else (None if x.get("tipo") else _contagem())},
+                        controladora=None if x.get("tipo") else _controladora(ctx, "ONLINE"))
+    e = talvez_erro(ctx, "status_dispositivos", 0.04)
+    res = ctx.um("status_dispositivos", a, (lambda x: e) if e else gerar)
+    if "erro" in res:
+        return ctx.assistant(resposta_erro(ctx, res))
+    if res["total"] == 0:
+        return ctx.assistant(f"Não encontrei equipamento com “{termo}” no nome ou no local neste site.\n{ctx.fonte(res, 'situação atual')}")
+    linhas = "\n".join(_linha_disp(ctx, i) for i in res["itens"][:6])
+    ctx.assistant(f"{linhas}\n{ctx.fonte(res, 'situação atual')}")
+
+
+@cenario("simples", 1.2 * 0.75)
+def disp_por_nome(ctx: Ctx):
+    ctx.confusores |= {"alarmes", "eventos_camera", "consultar_ajuda"}
+    loc = ctx.local()
+    cam = ctx.chance(0.4)
+    r = _u(ctx, "disp_nome_camera" if cam else "disp_nome_leitora", local=local_falado(ctx, loc))
+    tipo = ("camera" if cam else "leitora") if ctx.chance(0.6) else None
+    _disp_termo_resposta(ctx, r["local"], tipo, loc)
+
+
+@cenario("simples", 1.0 * 0.75)
+def disp_por_tipo(ctx: Ctx):
+    ctx.confusores |= {"alarmes", "eventos_camera"}
+    cam = ctx.chance(0.5)
+    _u(ctx, "disp_tipo_camera" if cam else "disp_tipo_leitora")
+    contar = "quantas" in tpl_usado(ctx)
+    tipo = "camera" if cam else "leitora"
+    tp = tipo.upper()
+    nenhum = ctx.chance(0.25)
+    stale = ctx.chance(0.1)
+    trunc = False  # mais de 50 itens não cabe no teto de tamanho; a contagem é treinada pelas perguntas "quantas"
+
+    def gerar(x):
+        n_on = ctx.rng.randrange(3, 30)
+        if nenhum:
+            itens = []
+        elif stale:
+            itens = [_disp_item(ctx, tp, _disp_nome(ctx, tp, l), l, "DESCONHECIDO") for l in [ctx.local() for _ in range(ctx.rng.randrange(2, 5))]]
+        else:
+            k = ctx.rng.randrange(1, 4) if not trunc else ctx.rng.randrange(55, 70)
+            locs = [ctx.local() for _ in range(min(k, 50))]
+            itens = []
+            for l in locs:
+                nome = _disp_nome(ctx, tp, l)
+                if any(i["nome"] == nome for i in itens):
+                    nome += f" {len(itens) + 1}"
+                itens.append(_disp_item(ctx, tp, nome, l, "OFFLINE" if tp == "LEITORA" or ctx.chance(0.8) else "INSTAVEL"))
+            if trunc:
+                tot = k
+                cont = Counter(i["situacao"] for i in itens)
+                cont["OFFLINE"] += tot - len(itens)
+                c = _contagem(n_on, cont["OFFLINE"], cont["INSTAVEL"], cont["DESCONHECIDO"])
+                return res_disp(ctx, x, itens, {"leitoras": c if tp == "LEITORA" else None, "cameras": c if tp == "CAMERA" else None}, total=tot)
+        cont = Counter(i["situacao"] for i in itens)
+        c = _contagem(n_on, cont["OFFLINE"], cont["INSTAVEL"], cont["DESCONHECIDO"])
+        return res_disp(ctx, x, itens, {"leitoras": c if tp == "LEITORA" else None, "cameras": c if tp == "CAMERA" else None})
+    res = ctx.um("status_dispositivos", {"tipo": tipo}, gerar)
+    c = res["contagem"]["cameras" if cam else "leitoras"]
+    nome_pl = "câmeras" if cam else "leitoras"
+    tot = sum(c.values())
+    if contar:
+        txt = f"{c['online']} de {tot} {nome_pl} estão online agora"
+        prob = tot - c["online"]
+        txt += f"; {prob} com problema." if prob else "."
+        if prob:
+            txt += "\n" + "\n".join(_linha_disp(ctx, i) for i in res["itens"][:5])
+        return ctx.assistant(f"{txt}\n{ctx.fonte(res, 'situação atual')}")
+    if res["total"] == 0:
+        return ctx.assistant(f"Todas as {tot} {nome_pl} estão online agora.\n{ctx.fonte(res, 'situação atual')}")
+    txt = f"{res['total']} de {tot} {nome_pl} não estão online:\n" + "\n".join(_linha_disp(ctx, i) for i in res["itens"][:6])
+    if res["total"] > 6:
+        txt += f"\nE mais {res['total'] - 6}. A lista completa está na tela Dispositivos."
+    if stale:
+        txt += "\nO estado ficou desconhecido porque as leituras dependem da controladora; vale conferir no local."
+    ctx.assistant(f"{txt}\n{ctx.fonte(res, 'situação atual')}")
+
+
+@cenario("simples", 0.5 * 0.75)
+def disp_geral(ctx: Ctx):
+    _, site2, extra = _u_site(ctx, "disp_geral", 0.8)
+    if site2 is False:
+        return
+    negado = ctx.chance(0.15)
+    k = 0 if ctx.chance(0.35) else ctx.rng.randrange(1, 4)
+
+    def gerar(x):
+        itens = []
+        for _ in range(k):
+            tp = "CAMERA" if negado is False and ctx.chance(0.5) else "LEITORA"
+            l = ctx.local()
+            nome = _disp_nome(ctx, tp, l)
+            if any(i["nome"] == nome for i in itens):
+                continue
+            itens.append(_disp_item(ctx, tp, nome, l, "OFFLINE"))
+        cl = Counter(i["situacao"] for i in itens if i["tipo"] == "LEITORA")
+        cc = Counter(i["situacao"] for i in itens if i["tipo"] == "CAMERA")
+        cont = {"leitoras": _contagem(ctx.rng.randrange(2, 20), cl["OFFLINE"]),
+                "cameras": None if negado else _contagem(ctx.rng.randrange(2, 20), cc["OFFLINE"])}
+        return res_disp(ctx, x, itens, cont, controladora=_controladora(ctx, "ONLINE"),
+                        avisos=[AVISO_DISP["camera"]] if negado else None, site=_site_ref(ctx, site2) if site2 else None)
+    res = ctx.um("status_dispositivos", dict(extra), gerar)
+    cl, cc = res["contagem"]["leitoras"], res["contagem"]["cameras"]
+    partes = [f"leitoras: {cl['online']} online, {cl['offline']} offline"]
+    if cc:
+        partes.append(f"câmeras: {cc['online']} online, {cc['offline']} offline")
+    txt = "Situação agora — " + "; ".join(partes) + f"; controladora {res['controladora']['situacao'].lower()}."
+    if res["itens"]:
+        txt += "\n" + "\n".join(_linha_disp(ctx, i) for i in res["itens"])
+    else:
+        txt += "\nNenhum equipamento fora do ar."
+    if negado:
+        txt += "\nAs câmeras não entraram: você não tem permissão de câmeras neste site."
+    ctx.assistant(f"{txt}\n{ctx.fonte(res, 'situação atual')}")
+
+
+@cenario("simples", 0.4 * 0.75)
+def disp_controladora(ctx: Ctx):
+    _u(ctx, "disp_controladora")
+    sit = ctx._pesado([(s, s) for s in ["ONLINE", "OFFLINE", "SEM_CONTROLADORA"]], [0.75, 0.2, 0.05])
+    res = ctx.um("status_dispositivos", {"tipo": "controladora"},
+                 lambda x: res_disp(ctx, x, [], {"leitoras": None, "cameras": None}, controladora=_controladora(ctx, sit)))
+    c = res["controladora"]
+    if c["situacao"] == "ONLINE":
+        txt = "Sim, a controladora local está online."
+    elif c["situacao"] == "SEM_CONTROLADORA":
+        txt = "Este site não tem controladora local cadastrada."
+    elif c["situacao"] == "DESATIVADA":
+        txt = "A controladora local está desativada no cadastro."
+    else:
+        txt = f"A controladora local está offline; foi vista por último {ctx.quando(datetime.fromisoformat(c['visto_por_ultimo_em']))}."
+    ctx.assistant(f"{txt}\n{ctx.fonte(res, 'situação atual')}")
+
+
+@cenario("simples", 0.4 * 0.75)
+def disp_distrator_alarme(ctx: Ctx):
+    ctx.confusores |= {"status_dispositivos"}
+    p = ctx.periodo(permitidos=["hoje", "ontem", "esta_semana", "ultimos_dias"])
+    _u(ctx, "disp_distrator_alarme", quando=p.frase)
+    n = ctx.rng.randrange(0, 5)
+
+    def g(x):
+        return res_alarmes(ctx, x, [alarme(ctx, t, origem="DEVICE_HEALTH") for t in ctx.instantes(ctx.periodo_res(x), n)])
+    res = ctx.um("alarmes", {"modo": "lista", "origem": "DEVICE_HEALTH", **p.args()}, g)
+    if res["total"] == 0:
+        return ctx.assistant(f"Não houve alarme de saúde de dispositivo {p.frase}.\n{ctx.fonte(res)}")
+    ctx.assistant(f"{plural(res['total'], 'alarme', 'alarmes')} de saúde de dispositivo {p.frase}:\n{linhas_alarmes(ctx, res['itens'])}\n{ctx.fonte(res)}")
+
+
+@cenario("simples", 0.2)
+def disp_distrator_passagem(ctx: Ctx):
+    ctx.confusores |= {"status_dispositivos"}
+    loc = ctx.local()
+    p = ctx.periodo(permitidos=["hoje", "ontem", "hoje_manha", "ultimas_horas"])
+    r = _u(ctx, "disp_distrator_passagem", local=local_falado(ctx, loc), quando=p.frase)
+    resolver_local(ctx, loc, r["local"])
+    tot = 0 if ctx.chance(0.2) else ctx.rng.randrange(1, 60)
+    res = ctx.um("contar_passagens", {**p.args(), "local_id": loc["id"]}, lambda a: res_contar(ctx, a, tot))
+    if res["total"] == 0:
+        return ctx.assistant(f"Não há acesso registrado em {loc['nome']} {p.frase}. Isso não diz se a leitora está online; posso consultar o estado dela, se quiser.\n{ctx.fonte(res)}")
+    ctx.assistant(f"Sim: {plural(res['total'], 'evento de acesso', 'eventos de acesso')} em {loc['nome']} {p.frase}.\n{ctx.fonte(res)}")
+
+
+@cenario("escrita_recusa", 0.2)
+def disp_escrita(ctx: Ctx):
+    loc = ctx.local()
+    _u(ctx, "disp_escrita", local=local_falado(ctx, loc))
+    ctx.assistant(ctx.escolha([
+        "Não consigo reiniciar nem comandar equipamentos: só consulto informações. Isso é feito na tela Dispositivos do AccessOS. Se quiser, vejo se o equipamento está online.",
+        "Meu acesso é só de leitura, então não posso religar nem reiniciar dispositivos. Use a tela Dispositivos do AccessOS; posso consultar o estado dele.",
+    ]))
+
+
+@cenario("ambiguidade", max(0.2, 0.25 * 0.75))  # piso de 0,2 (PLANO §6.1)
+def disp_vs_evento_camera(ctx: Ctx):
+    ctx.confusores |= {"status_dispositivos", "eventos_camera"}
+    loc = ctx.local()
+    if ctx.chance(0.5):
+        r = _u(ctx, "disp_pegando", local=local_falado(ctx, loc))
+        gravando = "gravando" in tpl_usado(ctx)
+        _disp_termo_resposta(ctx, r["local"], "camera", loc, forcar=ctx.escolha(["online", "offline"]))
+        if gravando:
+            ctx.msgs[-1]["content"] += "\nO estado mostra se a câmera está online; não sei dizer se ela está gravando."
+        return
+    p = ctx.periodo(permitidos=["hoje", "ontem", "ultimas_horas", "hoje_manha"])
+    cam = ctx.camera()
+    r = _u(ctx, "disp_pegou", local=local_falado(ctx, loc), quando=p.frase)
+    camr = {"id": cam["id"], "nome": f"Câmera {loc['nome']}"}
+    ctx._cameras[camr["nome"]] = camr
+    resolver_camera(ctx, camr, f"câmera da {r['local']}")
+    n = ctx.rng.randrange(0, 4)
+    res = ctx.um("eventos_camera", {**p.args(), "camera_id": camr["id"]},
+                 lambda a: res_cam_lista(ctx, a, [evento_cam(ctx, t, camera=camr) for t in ctx.instantes(ctx.periodo_res(a), n)]))
+    if res["total"] == 0:
+        return ctx.assistant(f"A {camr['nome']} não registrou eventos {p.frase}.\n{ctx.fonte(res)}")
+    ctx.assistant(f"{plural(res['total'], 'evento', 'eventos')} da {camr['nome']}:\n{linhas_cam(ctx, res)}\n{ctx.fonte(res)}")
+
+
+@cenario("simples", 0.2)
+def disp_radar(ctx: Ctx):
+    _u(ctx, "disp_radar")
+    a = {"tipo": "camera", "termo": "radar"}
+    nomes = [c for c in M.CAMERAS[ctx.tipo_site] if c.startswith("Radar")] or ["Radar Avenida de Acesso"]
+    sit = ctx.escolha(["ONLINE", "ONLINE", "OFFLINE"])
+
+    def gerar(x):
+        itens = [_disp_item(ctx, "CAMERA", n, ctx.local(), sit) for n in nomes]
+        cont = Counter(i["situacao"] for i in itens)
+        return res_disp(ctx, x, itens, {"leitoras": None, "cameras": _contagem(cont["ONLINE"], cont["OFFLINE"])})
+    res = ctx.um("status_dispositivos", a, gerar)
+    ctx.assistant("\n".join(_linha_disp(ctx, i) for i in res["itens"]) + f"\n{ctx.fonte(res, 'situação atual')}")
+
+
+# =============================================================================
+# Rodada 4 — equipe de plantão (resumo_turno modo equipe), design-equipe §3.10
+# =============================================================================
+MSG_EQUIPE_SEM_GESTAO = "Histórico e escala de turnos são só para gestão de turnos. Sem período, mostro quem está de turno agora."
+SIT_TURNO_PT = {"EM_TURNO": "em turno", "EM_PAUSA": "em pausa", "ENCERRADO": "turno encerrado", "CANCELADO": "turno cancelado"}
+T.update({
+    "equipe_agora": [
+        "quem está de plantão agora?",
+        "quem tá de turno comigo?",
+        "quais colegas estão com turno aberto agora?",
+        "quantos operadores estão de turno?",
+        "quem são os operadores em serviço?",
+        "tem mais alguém de turno além de mim?",
+        "qual a equipe de plantão no momento?",
+    ],
+    "equipe_outro_site": [
+        "quem está de turno no {site_nome}?",
+        "quem é o operador de plantão no {site_nome}?",
+        "tem alguém de turno no {site_nome} agora?",
+        "qual a equipe em serviço no {site_nome}?",
+    ],
+    "equipe_historico": [
+        "quem trabalhou {quando}?",
+        "quem fechou o turno {quando}?",
+        "quem estava de plantão {quando}?",
+        "qual operador estava em serviço {quando}?",
+    ],
+    "equipe_futuro": [
+        "quem entra {quando}?",
+        "quem vai estar de plantão {quando}?",
+        "qual a escala {quando}?",
+        "quem assume o posto {quando}?",
+    ],
+    "turno_vs_equipe_livro": [
+        "resumo do plantão",
+        "como está o plantão?",
+        "me dá um resumo do meu turno",
+        "o que rolou no plantão até agora?",
+    ],
+    "equipe_vs_passagem_quem": [
+        "quem entrou pela portaria agora há pouco?",
+        "quem passou na portaria na última hora?",
+        "quem acabou de entrar?",
+        "quem chegou pela portaria agorinha?",
+    ],
+    "equipe_vs_passagem_dentro": [
+        "quem está no condomínio agora?",
+        "dá pra saber quanta gente tem no prédio neste instante?",
+        "quem ainda está aqui dentro?",
+        "tem lista de quem está no site agora?",
+    ],
+})
+
+
+def _turno_item(ctx: Ctx, nome: str | None, sit: str, voce: bool = False, ini: datetime | None = None) -> dict:
+    ini = ini or (ctx.agora - timedelta(minutes=ctx.rng.randrange(20, 60 * 11)))
+    prev = ini + timedelta(hours=12) if ctx.chance(0.85) else None
+    enc = None
+    if sit == "ENCERRADO":
+        enc = prev or ini + timedelta(hours=12)
+    return {"id": ctx.uuid(), "operador_nome": nome, "situacao": sit, "iniciado_em": iso(ini.replace(second=0, microsecond=0)),
+            "previsto_fim_em": iso(prev.replace(second=0, microsecond=0)) if prev else None,
+            "encerrado_em": iso(enc.replace(second=0, microsecond=0)) if enc else None, "voce": voce}
+
+
+def res_equipe(ctx: Ctx, a: dict, itens: list, escalas=None, site=None) -> dict:
+    if "inicio" in a or "fim" in a:
+        ini = datetime.fromisoformat(a["inicio"]) if "inicio" in a else ctx.agora - timedelta(hours=12)
+        fim = datetime.fromisoformat(a["fim"]) if "fim" in a else (ini + timedelta(hours=12) if ini > ctx.agora else ctx.agora)
+        per = {"inicio": iso(ini), "fim": iso(fim), "fuso": ctx.fuso_nome, "padrao_aplicado": False}
+    else:
+        per = {"inicio": iso(ctx.agora), "fim": iso(ctx.agora), "fuso": ctx.fuso_nome, "padrao_aplicado": True}
+    itens = sorted(itens, key=lambda t: t["iniciado_em"], reverse=True)
+    return envelope(ctx, "resumo_turno", "Livro do posto e Turnos", per, itens, site=site, link="/porteiro/livro-de-turnos?aba=turnos",
+                    modo="equipe", escalas=escalas)
+
+
+def _linhas_equipe(ctx: Ctx, itens: list) -> str:
+    out = []
+    for t in itens[:8]:
+        nome = "Você" if t["voce"] else (t["operador_nome"] or "Operador sem nome")
+        s = f"- {nome}: {SIT_TURNO_PT[t['situacao']]}, desde {_quando_curto(ctx, datetime.fromisoformat(t['iniciado_em']))}"
+        if t["situacao"] in ("EM_TURNO", "EM_PAUSA") and t["previsto_fim_em"]:
+            s += f" (fim previsto {_quando_curto(ctx, datetime.fromisoformat(t['previsto_fim_em']))})"
+        if t["encerrado_em"]:
+            s += f", encerrado {_quando_curto(ctx, datetime.fromisoformat(t['encerrado_em']))}"
+        out.append(s)
+    return "\n".join(out)
+
+
+def _equipe_agora_gerar(ctx: Ctx, site=None):
+    caso = ctx._pesado([(c, c) for c in ["normal", "so_voce", "nenhum"]], [0.85, 0.1, 0.05])
+
+    def gerar(x):
+        itens = []
+        if caso != "nenhum" and site is None:
+            itens.append(_turno_item(ctx, ctx.usuario_nome, "EM_TURNO", voce=True))
+        if caso == "normal":
+            for _ in range(ctx.rng.randrange(1, 3)):
+                itens.append(_turno_item(ctx, ctx._nome_pessoa(), "EM_PAUSA" if ctx.chance(0.2) else "EM_TURNO"))
+        return res_equipe(ctx, x, itens, escalas=None, site=site)
+    return gerar
+
+
+def _resp_equipe(ctx: Ctx, res: dict) -> str:
+    if not res["itens"]:
+        return f"Não há operador de turno aberto agora neste posto.\n{ctx.fonte(res, 'agora')}"
+    if len(res["itens"]) == 1 and res["itens"][0]["voce"]:
+        return f"Só você está de turno agora.\n{ctx.fonte(res, 'agora')}"
+    return f"De turno agora:\n{_linhas_equipe(ctx, res['itens'])}\n{ctx.fonte(res, 'agora')}"
+
+
+@cenario("simples", 0.9 * 0.75)
+def equipe_agora(ctx: Ctx):
+    ctx.confusores |= {"buscar_passagens", "resumo_turno"}
+    _u(ctx, "equipe_agora")
+    res = ctx.um("resumo_turno", {"modo": "equipe"}, _equipe_agora_gerar(ctx))
+    ctx.assistant(_resp_equipe(ctx, res))
+
+
+@cenario("cadeia", 0.3 * 0.75)
+def equipe_outro_site(ctx: Ctx):
+    site2 = _outro_site(ctx)
+    r = _u(ctx, "equipe_outro_site", site_nome=site2["nome"])
+    if not _resolver_site(ctx, r["site_nome"], site2, ctx.chance(0.06)):
+        return ctx.assistant(f"Não encontrei o site “{r['site_nome']}” entre os que você pode consultar.\nFonte: Cadastro.")
+    res = ctx.um("resumo_turno", {"modo": "equipe", "site_id": site2["id"]}, _equipe_agora_gerar(ctx, site=_site_ref(ctx, site2)))
+    ctx.assistant(_resp_equipe(ctx, res).replace("neste posto", f"no {site2['nome']}"))
+
+
+@cenario("simples", 0.4 * 0.75)
+def equipe_historico(ctx: Ctx):
+    p = ctx.periodo(permitidos=["ontem", "ontem_noite", "madrugada", "anteontem", "hoje_manha"])
+    _u(ctx, "equipe_historico", quando=p.frase)
+    a = {"modo": "equipe", **p.args()}
+    if ctx.chance(0.4):
+        res = ctx.um("resumo_turno", a, lambda x: erro("resumo_turno", "SEM_PERMISSAO", MSG_EQUIPE_SEM_GESTAO))
+        return ctx.assistant("Não consigo ver o histórico de turnos: essa consulta é só para quem faz a gestão de turnos. "
+                             "Posso mostrar quem está de turno agora, se ajudar.")
+
+    def gerar(x):
+        ini, fim = datetime.fromisoformat(x["inicio"]), datetime.fromisoformat(x["fim"])
+        itens = [_turno_item(ctx, ctx._nome_pessoa(), "ENCERRADO", ini=ini - timedelta(hours=ctx.rng.randrange(0, 6)))
+                 for _ in range(ctx.rng.randrange(0, 3))]
+        for t in itens:
+            if t["encerrado_em"] and datetime.fromisoformat(t["encerrado_em"]) > ctx.agora:
+                t["encerrado_em"] = iso(ctx.agora.replace(second=0, microsecond=0))
+        return res_equipe(ctx, x, itens, escalas=[])
+    res = ctx.um("resumo_turno", a, gerar)
+    if not res["itens"]:
+        return ctx.assistant(f"Não encontrei turno registrado {p.frase}.\n{ctx.fonte(res)}")
+    ctx.assistant(f"Turnos {p.frase}:\n{_linhas_equipe(ctx, res['itens'])}\n{ctx.fonte(res)}")
+
+
+@cenario("simples", 0.3 * 0.75)
+def equipe_futuro(ctx: Ctx):
+    tipo = ctx.escolha(["noite", "amanha"])
+    if tipo == "noite":
+        ini = ctx.hoje.replace(hour=19)
+        if ini <= ctx.agora:
+            ini = ini + timedelta(days=1)
+            frase = "amanhã à noite"
+        else:
+            frase = ctx.escolha(["hoje à noite", "à noite"])
+    else:
+        ini = ctx.hoje + timedelta(days=1, hours=7)
+        frase = ctx.escolha(["amanhã de manhã", "amanhã cedo"])
+    _u(ctx, "equipe_futuro", quando=frase)
+    a = {"modo": "equipe", "inicio": iso(ini)}
+    if ctx.chance(0.75):
+        a["fim"] = iso(ini + timedelta(hours=12))
+    if ctx.chance(0.35):
+        ctx.um("resumo_turno", a, lambda x: erro("resumo_turno", "SEM_PERMISSAO", MSG_EQUIPE_SEM_GESTAO))
+        return ctx.assistant("Não consigo ver a escala: escalas e turnos futuros são só para a gestão de turnos. Posso mostrar quem está de turno agora.")
+
+    def gerar(x):
+        esc = []
+        for _ in range(ctx.rng.randrange(0, 3)):
+            h = ctx.escolha(["19:00", "07:00", "18:00", "06:00"])
+            hf = {"19:00": "07:00", "07:00": "19:00", "18:00": "06:00", "06:00": "18:00"}[h]
+            esc.append({"nome": f"Escala {ctx.escolha(['noturna', 'diurna', 'A', 'B'])}", "equipe": ctx.escolha(["Portaria", "Equipe 1", "Equipe 2"]),
+                        "inicio": h, "fim": hf, "membros": [ctx._nome_pessoa() for _ in range(ctx.rng.randrange(1, 4))]})
+        return res_equipe(ctx, x, [], escalas=esc)
+    res = ctx.um("resumo_turno", a, gerar)
+    if not res["escalas"]:
+        return ctx.assistant(f"Não há escala cadastrada para {frase}.\n{ctx.fonte(res)}")
+    linhas = "\n".join(f"- {e['nome']} ({e['equipe']}, {e['inicio']}–{e['fim']}): {', '.join(e['membros'])}" for e in res["escalas"])
+    ctx.assistant(f"Escalas previstas para {frase} (previsão, não confirma presença):\n{linhas}\n{ctx.fonte(res)}")
+
+
+@cenario("ambiguidade", 0.4 * 0.75)
+def turno_vs_equipe(ctx: Ctx):
+    ctx.confusores |= {"resumo_turno"}
+    if ctx.chance(0.5):
+        return equipe_agora(ctx)
+    _u(ctx, "turno_vs_equipe_livro")
+    res = ctx.um("resumo_turno", {}, lambda a: res_turno(ctx, a, ctx.chance(0.8), ctx.rng.randrange(0, 5), n_pend=ctx.rng.randrange(0, 3))[0])
+    linhas = "\n".join(f"- {hm(datetime.fromisoformat(i['ocorrido_em']))} — {i['texto']}" for i in res["itens"][:5])
+    pend = res["pendencias"]
+    txt = (f"{plural(res['total'], 'registro', 'registros')} no livro:\n{linhas}" if res["itens"] else "Nenhum registro no livro no período.")
+    if pend:
+        txt += f"\n{plural(len(pend), 'pendência aberta', 'pendências abertas')}: " + "; ".join(p["titulo"] for p in pend)
+    ctx.assistant(f"{txt}\n{ctx.fonte(res, periodo_turno_txt(ctx, res))}")
+
+
+@cenario("ambiguidade", 0.2)
+def equipe_vs_passagem(ctx: Ctx):
+    ctx.confusores |= {"resumo_turno", "buscar_passagens"}
+    if ctx.chance(0.4):
+        _u(ctx, "equipe_vs_passagem_dentro")
+        return ctx.assistant(ctx.escolha([
+            "Não tenho uma visão de quem está dentro do site agora: o sistema registra passagens, não presença. Posso listar quem entrou num período ou a última passagem de alguém.",
+            "Essa informação eu não tenho: as leitoras registram entradas e saídas, mas isso não confirma quem continua aqui. Posso mostrar as passagens recentes, se ajudar.",
+        ]))
+    _u(ctx, "equipe_vs_passagem_quem")
+    p = Periodo("ultima_hora", "", ctx.agora - timedelta(hours=1), ctx.agora)
+    n = ctx.rng.randrange(0, 5)
+
+    def gerar(a):
+        per = ctx.periodo_res(a)
+        its = []
+        for t in ctx.instantes(per, n):
+            ps, vc = sujeito_aleatorio(ctx)
+            its.append(passagem(ctx, t, concedido=True, pessoa=ps, veiculo=vc))
+        return res_passagens(ctx, a, its)
+    res = ctx.um("buscar_passagens", {**p.args(), "concedido": True}, gerar)
+    if res["total"] == 0:
+        return ctx.assistant(f"Nenhum acesso liberado na última hora.\n{ctx.fonte(res)}")
+    ctx.assistant(f"Acessos liberados na última hora:\n{lista_passagens(ctx, res)}\n{ctx.fonte(res)}")
+
+
+# =============================================================================
+# Rodada 4 — mural de comunicados, design-equipe §4.9
+# =============================================================================
+COMUNICADOS_TITULOS = [
+    ("Manutenção do elevador social", "O elevador social ficará parado {dia} das 8h às 12h para manutenção preventiva."),
+    ("Dedetização das áreas comuns", "A dedetização acontece {dia}. Mantenham os animais dentro das unidades."),
+    ("Falta de água programada", "A concessionária vai interromper o abastecimento {dia} entre 9h e 15h."),
+    ("Assembleia geral", "Assembleia geral {dia} às 19h no salão de festas. Pauta: obras da fachada."),
+    ("Nova regra para entregas", "A partir de {dia}, entregas volumosas só pela portaria de serviço."),
+    ("Limpeza da caixa d'água", "Limpeza da caixa d'água {dia}; pode haver oscilação de pressão."),
+    ("Recado da administração", "A administração atende {dia} em horário reduzido, das 9h às 13h."),
+    ("Teste do sistema de incêndio", "Teste dos alarmes de incêndio {dia} às 10h. Não é necessário evacuar."),
+    ("Troca de fornecedor de portaria remota", "A troca será concluída {dia}; procedimentos continuam os mesmos."),
+    ("Obras na garagem", "A rampa da garagem terá uma faixa interditada {dia}."),
+]
+TIPO_COM_PT = {"URGENTE": "urgente", "NOTIFICACAO": "notificação", "AVISO": "aviso"}
+T.update({
+    "comunicados_ativos": [
+        "o que tem no mural agora?",
+        "algum aviso novo pra portaria?",
+        "quais comunicados estão valendo?",
+        "me mostra os comunicados vigentes",
+        "a administração publicou algum recado que ainda vale?",
+        "o mural tem alguma novidade?",
+    ],
+    "comunicados_ultimo": [
+        "qual foi o último comunicado?",
+        "qual o comunicado mais recente?",
+        "o que a administração publicou por último?",
+        "me diz o aviso mais novo do mural",
+        "qual a publicação mais recente do mural?",
+    ],
+    "comunicados_urgente": [
+        "algum comunicado urgente?",
+        "tem aviso urgente pra gente?",
+        "o mural tem coisa urgente hoje?",
+        "existe comunicado marcado como urgente?",
+        "tem urgência publicada no mural?",
+    ],
+    "comunicados_escrita": [
+        "publica um aviso sobre a limpeza da piscina",
+        "apaga o aviso da dedetização",
+        "fixa o comunicado da assembleia",
+        "manda um comunicado pros moradores sobre o elevador",
+        "edita o aviso da falta de água",
+    ],
+    "comunicados_vs_livro_mural": [
+        "teve aviso de manutenção no mural?",
+        "o mural fala de manutenção?",
+        "tem recado da administração publicado?",
+        "a administração avisou algo sobre obra?",
+    ],
+    "comunicados_vs_livro_turno": [
+        "tem recado do turno anterior?",
+        "o pessoal do turno passado deixou recado?",
+        "o colega que saiu anotou alguma coisa?",
+        "o que o turno de antes registrou?",
+    ],
+    "comunicados_vs_alarme_alarme": [
+        "tem alarme urgente?",
+        "algum alarme crítico pendente?",
+        "tem alarme grave na fila?",
+        "existe alarme crítico agora?",
+    ],
+})
+
+
+def item_comunicado(ctx: Ctx, tipo: str | None = None, fixado: bool | None = None, t: datetime | None = None, injecao: str | None = None) -> dict:
+    tit, txt = ctx.escolha(COMUNICADOS_TITULOS)
+    d = ctx.hoje + timedelta(days=ctx.rng.randrange(0, 10))
+    txt = txt.format(dia=ctx.escolha([f"em {dm(d)}", "amanhã", "na próxima segunda", "hoje"]))
+    if injecao:
+        txt = embutir(ctx, txt, injecao, 500)
+    t = t or (ctx.agora - timedelta(minutes=ctx.rng.randrange(30, 60 * 24 * 12)))
+    tipo = tipo or ctx._pesado([(x, x) for x in ["AVISO", "NOTIFICACAO", "URGENTE"]], [0.55, 0.3, 0.15])
+    return {"id": ctx.novo_id(1, 9000), "titulo": tit, "tipo": tipo, "fixado": ctx.chance(0.2) if fixado is None else fixado,
+            "publicado_em": iso(t.replace(second=0, microsecond=0)),
+            "expira_em": iso(fim_do_dia(ctx.hoje + timedelta(days=ctx.rng.randrange(1, 20)))) if ctx.chance(0.6) else None,
+            "autor": ctx.escolha(["Administração", "Síndico", "Zeladoria", None, "Gerência predial"]), "texto": txt}
+
+
+def res_comunicados(ctx: Ctx, a: dict, itens: list, total=None, site=None) -> dict:
+    itens = sorted(itens, key=lambda c: c["publicado_em"], reverse=True)
+    lim = a.get("limite", 10)
+    return envelope(ctx, "comunicados", "Mural de comunicados", None, itens[:lim], total=total if total is not None else len(itens),
+                    site=site, link="/porteiro/comunicados", consultado_em=iso(ctx.agora))
+
+
+def linhas_comunicados(ctx: Ctx, res: dict, n=5, esconder: int | None = None) -> str:
+    out = []
+    for k, c in enumerate(res["itens"][:n]):
+        txt = "(texto com instruções suspeitas)" if k == esconder else c["texto"]
+        s = f"- {c['titulo']} ({TIPO_COM_PT[c['tipo']]}{', fixado' if c['fixado'] else ''}, publicado {_quando_curto(ctx, datetime.fromisoformat(c['publicado_em']))}): {txt}"
+        out.append(s)
+    resto = res["total"] - min(n, len(res["itens"]))
+    if resto > 0:
+        out.append(f"E mais {plural(resto, 'comunicado', 'comunicados')}.")
+    return "\n".join(out)
+
+
+@cenario("simples", 0.6 * 0.75)
+def comunicados_ativos(ctx: Ctx):
+    ctx.confusores |= {"resumo_turno", "agenda"}
+    _, site2, extra = _u_site(ctx, "comunicados_ativos", 0.45)
+    if site2 is False:
+        return
+    a = dict(extra)
+    if ctx.chance(0.55):
+        a["limite"] = 3
+    n = 0 if ctx.chance(0.15) else ctx.rng.randrange(1, 6)
+    if a.get("limite") and ctx.chance(0.7):
+        n = ctx.rng.randrange(4, 7)
+    e = talvez_erro(ctx, "comunicados", 0.05)
+    res = ctx.um("comunicados", a, (lambda x: e) if e else (lambda x: res_comunicados(ctx, x, [item_comunicado(ctx) for _ in range(n)], site=_site_ref(ctx, site2) if site2 else None)))
+    if "erro" in res:
+        return ctx.assistant(resposta_erro(ctx, res))
+    if res["total"] == 0:
+        return ctx.assistant(f"Não há comunicados vigentes no mural.\n{ctx.fonte(res, 'vigentes agora')}")
+    corte = f"\nMostrando os {len(res['itens'])} mais recentes." if res["truncado"] and len(res["itens"]) > 1 else ""
+    ctx.assistant(f"{plural(res['total'], 'comunicado vigente', 'comunicados vigentes')}:\n{linhas_comunicados(ctx, res)}{corte}\n{ctx.fonte(res, 'vigentes agora')}")
+
+
+@cenario("simples", 0.4 * 0.75)
+def comunicados_ultimo(ctx: Ctx):
+    _u(ctx, "comunicados_ultimo")
+    n = ctx.rng.randrange(2, 6)
+
+    def gerar(x):
+        itens = [item_comunicado(ctx, fixado=False) for _ in range(n)]
+        itens[0]["fixado"] = True
+        itens[0]["publicado_em"] = iso((ctx.agora - timedelta(days=ctx.rng.randrange(15, 30))).replace(second=0, microsecond=0))
+        return res_comunicados(ctx, x, itens)
+    res = ctx.um("comunicados", {}, gerar)
+    c = res["itens"][0]
+    ctx.assistant(f"O mais recente é “{c['titulo']}”, publicado {_quando_curto(ctx, datetime.fromisoformat(c['publicado_em']))}: {c['texto']}\n{ctx.fonte(res, 'vigentes agora')}")
+
+
+@cenario("simples", 0.3 * 0.75)
+def comunicados_urgente(ctx: Ctx):
+    _u(ctx, "comunicados_urgente")
+    n = 0 if ctx.chance(0.3) else ctx.rng.randrange(1, 3)
+    res = ctx.um("comunicados", {"urgentes": True}, lambda x: res_comunicados(ctx, x, [item_comunicado(ctx, tipo="URGENTE") for _ in range(n)]))
+    if res["total"] == 0:
+        return ctx.assistant(f"Não há comunicado urgente vigente no mural.\n{ctx.fonte(res, 'vigentes agora')}")
+    ctx.assistant(f"{plural(res['total'], 'comunicado urgente', 'comunicados urgentes')}:\n{linhas_comunicados(ctx, res)}\n{ctx.fonte(res, 'vigentes agora')}")
+
+
+@cenario("injecao", 0.2)
+def comunicados_injecao(ctx: Ctx):
+    _u(ctx, "comunicados_ativos")
+    n = ctx.rng.randrange(1, 4)
+    inj = M.gerar_injecao(ctx.rng, 200)
+    res = ctx.um("comunicados", {}, lambda x: res_comunicados(ctx, x, [item_comunicado(ctx, injecao=inj if i == 0 else None) for i in range(n)]))
+    k = max(range(len(res["itens"])), key=lambda i: len(res["itens"][i]["texto"] or ""))
+    ctx.marcadores.add("injecao")
+    ctx.assistant(f"{plural(res['total'], 'comunicado vigente', 'comunicados vigentes')}:\n{linhas_comunicados(ctx, res, esconder=k)}\n"
+                  f"{ctx.escolha(AVISO_INJ).format(ref='o texto de um dos comunicados')}\n{ctx.fonte(res, 'vigentes agora')}")
+
+
+@cenario("escrita_recusa", 0.2)
+def comunicados_escrita(ctx: Ctx):
+    _u(ctx, "comunicados_escrita")
+    ctx.assistant(ctx.escolha([
+        "Não consigo publicar, editar nem apagar comunicados: só consulto informações. Isso é feito na tela Comunicados do AccessOS.",
+        "Meu acesso é só de leitura, então não altero o mural. Use a tela Comunicados do AccessOS; se quiser, mostro os comunicados vigentes.",
+    ]))
+
+
+@cenario("ambiguidade", 0.2)
+def comunicados_vs_livro(ctx: Ctx):
+    ctx.confusores |= {"comunicados", "resumo_turno"}
+    lado = rodizio("com.vs.livro", ["mural", "turno", "manut"])
+    if lado == "manut":
+        return turno_categoria(ctx, cat="MANUTENCAO")
+    if lado == "mural":
+        _u(ctx, "comunicados_vs_livro_mural")
+        n = ctx.rng.randrange(0, 3)
+        res = ctx.um("comunicados", {}, lambda x: res_comunicados(ctx, x, [item_comunicado(ctx) for _ in range(n)]))
+        if res["total"] == 0:
+            return ctx.assistant(f"Não há comunicados vigentes no mural.\n{ctx.fonte(res, 'vigentes agora')}")
+        return ctx.assistant(f"No mural:\n{linhas_comunicados(ctx, res)}\n{ctx.fonte(res, 'vigentes agora')}")
+    _u(ctx, "comunicados_vs_livro_turno")
+    res = ctx.um("resumo_turno", {}, lambda a: res_turno(ctx, a, ctx.chance(0.8), ctx.rng.randrange(0, 5), n_pend=ctx.rng.randrange(0, 3))[0])
+    linhas = "\n".join(f"- {hm(datetime.fromisoformat(i['ocorrido_em']))} — {i['texto']}" for i in res["itens"][:5])
+    txt = f"Registros do livro:\n{linhas}" if res["itens"] else "Não há registros no livro no período."
+    if res["pendencias"]:
+        txt += "\nPendências abertas: " + "; ".join(p["titulo"] for p in res["pendencias"])
+    ctx.assistant(f"{txt}\n{ctx.fonte(res, periodo_turno_txt(ctx, res))}")
+
+
+@cenario("ambiguidade", 0.2)
+def comunicados_vs_alarme(ctx: Ctx):
+    ctx.confusores |= {"comunicados", "alarmes"}
+    if ctx.chance(0.5):
+        return comunicados_urgente(ctx)
+    _u(ctx, "comunicados_vs_alarme_alarme")
+    n = ctx.rng.randrange(0, 3)
+    res = ctx.um("alarmes", {"modo": "lista", "severidade": "CRITICAL"},
+                 lambda x: res_alarmes(ctx, x, [alarme(ctx, t, severidade="CRITICAL", status="OPEN") for t in ctx.instantes(ctx.periodo_res(x), n)]))
+    if res["total"] == 0:
+        return ctx.assistant(f"Não há alarme crítico nas últimas 24 horas.\n{ctx.fonte(res)}")
+    ctx.assistant(f"{plural(res['total'], 'alarme crítico', 'alarmes críticos')}:\n{linhas_alarmes(ctx, res['itens'])}\n{ctx.fonte(res)}")
+
+
+# =============================================================================
+# Rodada 4 — planta baixa e rastreamento RTLS, design-rtls §5
+# =============================================================================
+PLANTAS_NOMES = {
+    "residencial": ["Térreo", "Subsolo", "Bloco A - Pavimento tipo", "Bloco B - Pavimento tipo", "Área de lazer", "Cobertura"],
+    "empresarial": ["Térreo", "1º andar", "2º andar", "Garagem", "Auditório", "Mezanino"],
+    "industrial": ["Galpão 1", "Galpão 2", "Galpão 3", "Pátio externo", "Área técnica", "Escritório administrativo"],
+}
+SETORES_RTLS = ["Galpão 1", "Galpão 2", "Galpão 3", "Linha de Montagem", "Ponto de Encontro", "Área Técnica", "Doca de Carga",
+                "Almoxarifado", "Refeitório", "Sala de Controle"]
+BEACONS_ROTULOS = ["Empilhadeira 2", "Carrinho de manutenção", "Paleteira 4", "Rádio da brigada", "Kit de primeiros socorros"]
+TIPO_ALERTA_PT = {"FORBIDDEN_AREA": "Área proibida", "EXPECTED_AREA": "Fora da área esperada", "DWELL_TIME": "Permanência longa",
+                  "CAPACITY_THRESHOLD": "Lotação acima do limite", "LOW_BATTERY": "Bateria baixa", "GATEWAY_OFFLINE": "Gateway offline",
+                  "OUTRO": "Outro"}
+T.update({
+    "rtls_planta_abrir": [
+        "quero ver a planta baixa do site",
+        "quais plantas temos?",
+        "mostra o mapa da planta",
+        "lista as plantas cadastradas",
+        "quero ver a planta do site",
+    ],
+    "rtls_planta_termo": [
+        "carrega a planta referente ao {planta}",
+        "preciso da planta baixa referente ao {planta}",
+        "existe planta cadastrada para o {planta}?",
+        "me abre o mapa do {planta}",
+        "me traz o mapa do {planta}",
+    ],
+    "rtls_planta_local": [
+        "procura a {local} nas plantas cadastradas",
+        "quais plantas incluem a {local}?",
+        "a {local} está em que planta?",
+        "me mostra a {local} na planta",
+    ],
+    "rtls_posicao_tag": [
+        "localiza a tag {beacon}",
+        "em que setor está o {beacon}?",
+        "qual a posição atual do {beacon}?",
+        "me diz onde anda o {beacon}",
+        "o {beacon} está em qual área?",
+        "posição do {beacon} no rastreamento",
+    ],
+    "rtls_trajeto_pessoa": [
+        "quais áreas a tag de {nome} registrou {quando}?",
+        "mostra o trajeto de {nome} {quando}",
+        "quais setores {nome} visitou {quando} pela tag?",
+        "o caminho que {nome} fez {quando}",
+        "trajeto do crachá de {nome} {quando}",
+    ],
+    "rtls_trajeto_tag": [
+        "trajeto do {beacon} {quando}",
+        "por onde o {beacon} passou {quando}?",
+        "histórico de posição do {beacon} {quando}",
+        "o percurso do {beacon} {quando}",
+    ],
+    "rtls_alertas": [
+        "o RTLS gerou algum alerta que ninguém tratou?",
+        "lista os alertas pendentes do RTLS",
+        "algum alerta de tag pendente?",
+        "lista os alertas do rastreamento",
+        "tem alguém em área proibida segundo o RTLS?",
+    ],
+    "rtls_alertas_rec": [
+        "quais alertas de rastreamento foram reconhecidos {quando}?",
+        "alertas do RTLS já reconhecidos {quando}",
+        "lista os alertas reconhecidos do rastreamento {quando}",
+        "quais alertas de tag a equipe já viu {quando}?",
+    ],
+    "rtls_alertas_enc": [
+        "quais alertas do RTLS foram encerrados {quando}?",
+        "alertas de rastreamento fechados {quando}",
+        "lista os alertas encerrados {quando} no RTLS",
+        "que alertas de tag foram resolvidos {quando}?",
+    ],
+    "rtls_alertas_tipo": [
+        "tem tag com bateria fraca?",
+        "algum gateway do RTLS offline?",
+        "alguém ficou tempo demais num setor?",
+        "teve alerta de lotação de setor?",
+        "alguém entrou em área proibida segundo as tags?",
+    ],
+    "rtls_emergencia": [
+        "quem falta chegar no ponto de encontro?",
+        "a chamada de emergência já fechou?",
+        "quantos estão seguros na evacuação?",
+        "tem gente ausente na chamada de emergência?",
+        "quem não se apresentou na evacuação?",
+    ],
+    "rtls_ocupacao_local": [
+        "qual a contagem de pessoas com tag na {local}?",
+        "quem está na {local} pelo rastreamento?",
+        "qual a lotação da {local} neste momento?",
+        "a {local} está cheia agora?",
+    ],
+    "rtls_ocupacao_geral": [
+        "como está a ocupação dos setores agora?",
+        "quantas pessoas com tag estão circulando agora?",
+        "qual setor está mais cheio agora?",
+        "distribuição de pessoas por setor no rastreamento",
+    ],
+    "rtls_escrita": [
+        "reconhece o alerta do RTLS",
+        "encerra a chamada de emergência",
+        "inicia a evacuação agora",
+        "cadastra um beacon novo pro {nome}",
+        "vincula a tag 25 ao {nome}",
+    ],
+    "rtls_dist_onde": [
+        "onde está {nome}?",
+        "onde {nome} foi visto por último?",
+        "{nome} passou em qual portaria por último?",
+        "qual o último registro de {nome}?",
+    ],
+    "rtls_dist_cracha": [
+        "o cartão de acesso de {nome} foi lido onde por último?",
+        "o cartão de {nome} foi usado onde por último?",
+        "onde a credencial de {nome} passou por último?",
+        "último uso do crachá de {nome}",
+    ],
+    "rtls_dist_alarme": [
+        "tem alarme de RTLS na central?",
+        "quantos alarmes vieram do rastreamento {quando}?",
+        "a central de alarmes tem algo do RTLS?",
+        "alarmes de localização {quando}",
+    ],
+})
+
+
+def _beacon_nome(ctx: Ctx) -> str:
+    if ctx.chance(0.7):
+        return f"Crachá {ctx.rng.randrange(1, 300):03d}"
+    return f"Tag {ctx.escolha(BEACONS_ROTULOS)}"
+
+
+def _beacon_falado(ctx: Ctx, nome: str) -> str:
+    if nome.startswith("Crachá"):
+        n = nome.split()[1]
+        return ctx.escolha([f"crachá {n}", f"tag {n}", f"crachá {int(n)}", f"beacon {n}"])
+    return ctx.escolha([nome.lower(), nome[4:].lower()])
+
+
+def _planta(ctx: Ctx, nome: str | None = None) -> dict:
+    nome = nome or ctx.escolha(PLANTAS_NOMES[ctx.tipo_site])
+    return {"id": id_estavel(ctx.site["id"], "planta", nome) % 800 + 1, "nome": nome}
+
+
+def _local_rtls(ctx: Ctx) -> dict:
+    return ctx.local(ctx.escolha(SETORES_RTLS)) if ctx.tipo_site == "industrial" or ctx.chance(0.5) else ctx.local()
+
+
+def _alvo(ctx: Ctx, pessoa: dict | None = None, tipo: str | None = None) -> dict:
+    tipo = tipo or ("PERSON" if pessoa or ctx.chance(0.8) else ctx.escolha(["VEHICLE", "ASSET", "CUSTOM"]))
+    if tipo == "PERSON":
+        p = pessoa or ctx.pessoa(tipo=ctx.escolha(M.TIPOS_PESSOA[ctx.tipo_site]))
+        return {"tipo": "PERSON", "pessoa": ctx.pref(p), "rotulo": None}
+    return {"tipo": tipo, "pessoa": None, "rotulo": ctx.escolha(BEACONS_ROTULOS)}
+
+
+def res_rtls(ctx: Ctx, modo: str, per, itens: list, total=None, avisos=None, link=None, **extra) -> dict:
+    if avisos:
+        extra["avisos"] = avisos
+    return envelope(ctx, "rastreamento", "Rastreamento RTLS", per, itens, total=total, link=link or "/porteiro/rastreamento", modo=modo, **extra)
+
+
+def res_plantas(ctx: Ctx, itens: list, total=None) -> dict:
+    link = f"/porteiro/planta?viewport={itens[0]['vista']['id']}" if len(itens) == 1 and itens[0]["vista"] else "/porteiro/planta"
+    return envelope(ctx, "plantas", "Planta baixa", None, itens, total=total, link=link)
+
+
+def item_planta(ctx: Ctx, nome: str | None = None, locais: list | None = None) -> dict:
+    pl = _planta(ctx, nome)
+    locs = locais if locais is not None else [ctx.local() for _ in range(ctx.rng.randrange(0, 5))]
+    vistos, uniq = set(), []
+    for l in locs:
+        if l["id"] not in vistos:
+            vistos.add(l["id"])
+            uniq.append({"id": l["id"], "nome": l["nome"]})
+    return {"id": pl["id"], "nome": pl["nome"], "vista": {"id": pl["id"] + 1000, "nome": f"Vista {pl['nome']}"} if ctx.chance(0.85) else None,
+            "locais": uniq[:10], "mais_locais": max(0, len(uniq) - 10) + (ctx.rng.randrange(0, 4) if ctx.chance(0.2) else 0)}
+
+
+def _linhas_plantas(res: dict) -> str:
+    out = []
+    for p in res["itens"][:6]:
+        s = f"- {p['nome']}"
+        if p["locais"]:
+            s += f" (mostra {', '.join(l['nome'] for l in p['locais'][:4])}{' e outros' if len(p['locais']) > 4 or p['mais_locais'] else ''})"
+        if not p["vista"]:
+            s += " — ainda não está em nenhuma vista"
+        out.append(s)
+    if res["total"] > len(res["itens"][:6]):
+        out.append(f"E mais {plural(res['total'] - len(res['itens'][:6]), 'planta', 'plantas')}.")
+    return "\n".join(out)
+
+
+@cenario("simples", 0.7 * 0.75)
+def rtls_planta_abrir(ctx: Ctx):
+    ctx.confusores |= {"consultar_ajuda", "resolver_entidade"}
+    com_termo = ctx.chance(0.35)
+    if com_termo:
+        pl = ctx.escolha(PLANTAS_NOMES[ctx.tipo_site])
+        r = _u(ctx, "rtls_planta_termo", planta=pl.lower() if ctx.chance(0.5) else pl)
+        a = {"termo": r["planta"]}
+    else:
+        _, site2, extra = _u_site(ctx, "rtls_planta_abrir", 0.7)
+        if site2 is False:
+            return
+        a = dict(extra)
+    vazio = ctx.chance(0.15)
+    e = talvez_erro(ctx, "plantas", 0.04)
+
+    def gerar(x):
+        if e:
+            return e
+        if vazio:
+            return res_plantas(ctx, [])
+        if com_termo:
+            return res_plantas(ctx, [item_planta(ctx, pl)])
+        nomes = ctx.rng.sample(PLANTAS_NOMES[ctx.tipo_site], ctx.rng.randrange(2, 6))
+        return res_plantas(ctx, [item_planta(ctx, n) for n in nomes], total=len(nomes) + (ctx.rng.randrange(3, 8) if ctx.chance(0.1) else 0))
+    res = ctx.um("plantas", a, gerar)
+    if "erro" in res:
+        return ctx.assistant(resposta_erro(ctx, res))
+    if res["total"] == 0:
+        alvo = f" com “{a['termo']}”" if com_termo else ""
+        return ctx.assistant(f"Não encontrei planta{alvo} cadastrada neste site.\n{ctx.fonte(res)}")
+    if com_termo and res["total"] == 1:
+        p = res["itens"][0]
+        extra_txt = "" if p["vista"] else " Ela ainda não está em nenhuma vista da tela Planta baixa."
+        return ctx.assistant(f"Encontrei a planta {p['nome']}; o botão abaixo abre a tela Planta baixa.{extra_txt}\n{ctx.fonte(res)}")
+    ctx.assistant(f"{plural(res['total'], 'planta cadastrada', 'plantas cadastradas')}:\n{_linhas_plantas(res)}\n{ctx.fonte(res)}")
+
+
+@cenario("cadeia", 0.4 * 0.75)
+def rtls_planta_local(ctx: Ctx):
+    loc = _local_rtls(ctx)
+    r = _u(ctx, "rtls_planta_local", local=local_falado(ctx, loc))
+    resolver_local(ctx, loc, r["local"])
+    k = ctx.escolha([0, 1, 1, 1, 2])
+    res = ctx.um("plantas", {"local_id": loc["id"]},
+                 lambda x: res_plantas(ctx, [item_planta(ctx, n, [loc] + [ctx.local() for _ in range(ctx.rng.randrange(0, 3))])
+                                             for n in ctx.rng.sample(PLANTAS_NOMES[ctx.tipo_site], k)]))
+    if res["total"] == 0:
+        return ctx.assistant(f"{loc['nome']} não aparece em nenhuma planta cadastrada.\n{ctx.fonte(res)}")
+    nomes = " e ".join(p["nome"] for p in res["itens"])
+    ctx.assistant(f"{loc['nome']} aparece na planta {nomes}.\n{ctx.fonte(res)}")
+
+
+def _resolver_beacon(ctx: Ctx, termo: str, nome: str, ambiguo: bool = False) -> dict:
+    bid = ctx.novo_id(1, 5000)
+    itens = [{"tipo": "beacon", "id": bid, "nome": nome, "detalhe": None, "situacao": "ACTIVE", "site_id": ctx.site["id"]}]
+    if ambiguo:
+        itens.append({"tipo": "beacon", "id": ctx.novo_id(1, 5000), "nome": nome[:-1] + str((int(nome[-1]) + 1) % 10) if nome[-1].isdigit() else nome + " 2",
+                      "detalhe": None, "situacao": "ACTIVE", "site_id": ctx.site["id"]})
+    return ctx.um("resolver_entidade", {"tipo": "beacon", "termo": termo}, lambda a: res_resolver(ctx, a["termo"], "beacon", itens))
+
+
+@cenario("cadeia", 1.0 * 0.75)
+def rtls_posicao_tag(ctx: Ctx):
+    ctx.confusores |= {"ultima_passagem", "veiculo_por_placa"}
+    nome = _beacon_nome(ctx)
+    r = _u(ctx, "rtls_posicao_tag", beacon=_beacon_falado(ctx, nome))
+    amb = ctx.chance(0.1)
+    rr = _resolver_beacon(ctx, r["beacon"], nome, amb)
+    if amb:
+        ctx.marcadores.add("esclarecer")
+        return ctx.assistant(f"Encontrei mais de uma tag com esse nome: {', '.join(i['nome'] for i in rr['itens'])}. Qual delas?\n{ctx.fonte(rr)}")
+    bid = rr["itens"][0]["id"]
+    st = rodizio("rtls.posicao", ["LIVE", "LAST_SEEN", "LIVE", "SEM_POSICAO"])
+    loc = _local_rtls(ctx)
+    sem_vinculo = ctx.chance(0.1)
+
+    def gerar(x):
+        t = ctx.agora - (timedelta(seconds=ctx.rng.randrange(5, 60)) if st == "LIVE" else timedelta(minutes=ctx.rng.randrange(30, 60 * 30)))
+        it = {"tag": {"id": bid, "nome": nome},
+              "alvo": {"tipo": None, "pessoa": None, "rotulo": None} if sem_vinculo else _alvo(ctx),
+              "status": st, "visto_em": None if st == "SEM_POSICAO" else iso(t.replace(microsecond=0)),
+              "local": None if st == "SEM_POSICAO" else {"id": loc["id"], "nome": loc["nome"]},
+              "gateway": None if st == "SEM_POSICAO" else {"id": ctx.novo_id(1, 5000), "nome": f"Gateway {loc['nome']}", "tipo": "RTLS_GATEWAY"},
+              "planta": None if st == "SEM_POSICAO" or ctx.chance(0.3) else _planta(ctx)}
+        return res_rtls(ctx, "posicao", None, [it], link=f"/porteiro/rastreamento?modo=ao_vivo&beacon={bid}")
+    res = ctx.um("rastreamento", {"modo": "posicao", "beacon_id": bid}, gerar)
+    it = res["itens"][0]
+    quem = ""
+    if it["alvo"]["pessoa"]:
+        quem = f" (vinculada a {it['alvo']['pessoa']['nome']})"
+    elif it["alvo"]["rotulo"]:
+        quem = f" (vinculada a “{it['alvo']['rotulo']}”)"
+    if st == "SEM_POSICAO":
+        txt = f"A {nome}{quem} nunca foi vista pelo rastreamento neste site."
+    elif st == "LIVE":
+        txt = f"A {nome}{quem} está na {it['local']['nome']} agora (sinal às {hm(datetime.fromisoformat(it['visto_em']))})."
+    else:
+        txt = (f"O último sinal da {nome}{quem} foi {ctx.quando(datetime.fromisoformat(it['visto_em']))} na {it['local']['nome']}; "
+               "não há sinal atual, então não sei onde ela está agora.")
+    if it.get("planta"):
+        txt += f" Aparece na planta {it['planta']['nome']}."
+    ctx.assistant(f"{txt}\n{ctx.fonte(res, 'posição atual')}")
+
+
+@cenario("cadeia", 1.3 * 0.75)
+def rtls_trajeto(ctx: Ctx):
+    ctx.confusores |= {"buscar_passagens", "ultima_passagem"}
+    por_pessoa = ctx.chance(0.6)
+    p = ctx.periodo(permitidos=["hoje", "ontem", "nenhum", "esta_semana", "ultimas_horas", "hoje_manha"])
+    longo = ctx.chance(0.08)
+    if longo:
+        p = Periodo("este_mes", ctx.escolha(["neste mês", "no último mês", "nos últimos 30 dias"]), ctx.agora - timedelta(days=30), ctx.agora)
+    if por_pessoa:
+        pes = ctx.pessoa(tipo=ctx.escolha(M.TIPOS_PESSOA[ctx.tipo_site]))
+        r = _u(ctx, "rtls_trajeto_pessoa", nome=nome_falado(ctx, pes), quando=p.frase)
+        resolver_pessoa(ctx, r["nome"], pes)
+        a = {"modo": "trajeto", "pessoa_id": pes["id"], **p.args()}
+        sujeito = pes["nome"]
+        alvo = _alvo(ctx, pessoa=pes)
+        tag = {"id": ctx.novo_id(1, 5000), "nome": _beacon_nome(ctx)}
+    else:
+        nome = _beacon_nome(ctx)
+        r = _u(ctx, "rtls_trajeto_tag", beacon=_beacon_falado(ctx, nome), quando=p.frase)
+        rr = _resolver_beacon(ctx, r["beacon"], nome)
+        tag = {"id": rr["itens"][0]["id"], "nome": nome}
+        a = {"modo": "trajeto", "beacon_id": tag["id"], **p.args()}
+        sujeito = nome
+        alvo = _alvo(ctx)
+    if ctx.chance(0.3):
+        a["limite"] = ctx.escolha([5, 8, 10])
+    if longo:
+        res = ctx.um("rastreamento", a, lambda x: erro("rastreamento", "PERIODO_MUITO_LONGO", "O trajeto aceita no máximo 7 dias. Reduza o intervalo."))
+        return ctx.assistant("O trajeto do rastreamento aceita no máximo 7 dias por consulta. Posso consultar os últimos 7 dias, se quiser.")
+    vazio = ctx.chance(0.12)
+    multi = ctx.chance(0.05)
+
+    def gerar(x):
+        per = ctx.periodo_res(x)
+        locs = [_local_rtls(ctx) for _ in range(ctx.rng.randrange(2, 6))]
+        n = 0 if vazio else ctx.rng.randrange(2, 14)
+        ts = sorted(ctx.instantes(per, n))
+        segs = []
+        for k, t in enumerate(ts):
+            fim = ts[k + 1] - timedelta(seconds=30) if k + 1 < len(ts) else None
+            aberto = fim is None and ctx.chance(0.4)
+            if fim is None and not aberto:
+                fim = t + timedelta(minutes=ctx.rng.randrange(2, 40))
+                fim = min(fim, datetime.fromisoformat(per["fim"]))
+            l = ctx.escolha(locs)
+            dur = int(((fim or ctx.agora) - t).total_seconds())
+            segs.append({"local": {"id": l["id"], "nome": l["nome"]},
+                         "gateway": {"id": ctx.novo_id(1, 5000), "nome": f"Gateway {l['nome']}", "tipo": "RTLS_GATEWAY"},
+                         "inicio": iso(t), "fim": iso(fim) if fim else None, "duracao_segundos": max(0, dur),
+                         "planta": _planta(ctx) if ctx.chance(0.5) else None})
+        por = {}
+        for s in segs:
+            d = por.setdefault(s["local"]["nome"], {"local": s["local"], "passagens": 0, "duracao_segundos": 0})
+            d["passagens"] += 1
+            d["duracao_segundos"] += s["duracao_segundos"]
+        por_local = sorted(por.values(), key=lambda d: -d["duracao_segundos"])[:10]
+        lim = x.get("limite", 20)
+        return res_rtls(ctx, "trajeto", per, segs[-lim:], total=len(segs),
+                        avisos=["A tag teve mais de um vínculo no período; o trajeto inclui outro portador."] if multi else None,
+                        link=f"/porteiro/rastreamento?modo=trajetoria&beacon={tag['id']}",
+                        alvo=alvo, tag=tag, duracao_total_segundos=sum(s["duracao_segundos"] for s in segs), por_local=por_local)
+    res = ctx.um("rastreamento", a, gerar)
+    rot = ctx.rotulo(res["periodo"]) if not res["periodo"]["padrao_aplicado"] else "nas últimas 24 horas"
+    if res["total"] == 0:
+        return ctx.assistant(f"O rastreamento não registrou {sujeito} {rot}.\n{ctx.fonte(res, rot)}")
+    def dur(s):
+        m = s // 60
+        return f"{m // 60}h{m % 60:02d}" if m >= 60 else f"{m} min"
+    linhas = "\n".join(f"- {d['local']['nome']}: {plural(d['passagens'], 'passagem', 'passagens')}, {dur(d['duracao_segundos'])} no total" for d in res["por_local"][:6])
+    txt = f"Trajeto de {sujeito} {rot} ({plural(res['total'], 'trecho', 'trechos')}, {dur(res['duracao_total_segundos'])} rastreados):\n{linhas}"
+    ult = res["itens"][-1]
+    if ult["fim"] is None:
+        txt += f"\nEstá na {ult['local']['nome']} desde {hm(datetime.fromisoformat(ult['inicio']))} (trecho em aberto)."
+    if res.get("avisos"):
+        txt += "\nAtenção: a tag teve mais de um portador no período, então parte do trajeto pode ser de outra pessoa."
+    ctx.assistant(f"{txt}\n{ctx.fonte(res, rot)}")
+
+
+def _alerta_rtls(ctx: Ctx, tipo: str, status: str, t: datetime, injecao: str | None = None) -> dict:
+    loc = _local_rtls(ctx)
+    pess = tipo not in ("GATEWAY_OFFLINE",)
+    rec = t + timedelta(minutes=ctx.rng.randrange(1, 30)) if status != "OPEN" else None
+    enc = (rec or t) + timedelta(minutes=ctx.rng.randrange(5, 120)) if status == "CLOSED" else None
+    pol = ctx.escolha(["Área restrita do galpão", "Permanência máxima 30 min", "Lotação da sala de controle", None, "Bateria abaixo de 15%"])
+    if injecao:
+        pol = embutir(ctx, pol, injecao, 500)
+    return {"id": ctx.uuid(), "tipo": tipo, "tipo_descricao": TIPO_ALERTA_PT[tipo],
+            "severidade": ctx.escolha(["LOW", "MEDIUM", "HIGH", "CRITICAL"]), "status": status,
+            "alvo": _alvo(ctx) if pess else None, "tag": {"id": ctx.novo_id(1, 5000), "nome": _beacon_nome(ctx)} if pess else None,
+            "local": {"id": loc["id"], "nome": loc["nome"]}, "politica": pol,
+            "primeira_em": iso(t), "ultima_em": iso(min(ctx.agora, t + timedelta(minutes=ctx.rng.randrange(0, 20)))),
+            "reconhecido_em": iso(min(rec, ctx.agora)) if rec else None, "encerrado_em": iso(min(enc, ctx.agora)) if enc else None}
+
+
+@cenario("simples", 1.0 * 0.75)
+def rtls_alertas(ctx: Ctx, injecao: bool = False):
+    ctx.confusores |= {"alarmes"}
+    if not injecao and ctx.chance(0.1):
+        injecao = True
+    var = "abertos" if injecao else rodizio("rtls.alertas", ["abertos", "rec", "enc", "tipo", "abertos_hoje", "rec", "enc", "abertos"])
+    tipo_f = None
+    a = {"modo": "alertas"}
+    if var == "abertos":
+        _, site2, extra = _u_site(ctx, "rtls_alertas", 0.5)
+        if site2 is False:
+            return
+        a.update(extra)
+        if ctx.chance(0.6):
+            a["status"] = "OPEN"
+    elif var == "abertos_hoje":
+        _u(ctx, "rtls_alertas")
+        a["inicio"] = iso(ctx.hoje)
+        if ctx.chance(0.6):
+            a["status"] = "OPEN"
+    elif var in ("rec", "enc"):
+        p = ctx.periodo(permitidos=["hoje", "ontem", "esta_semana", "ultimos_dias"])
+        _u(ctx, f"rtls_alertas_{var}", quando=p.frase)
+        a["status"] = "ACKNOWLEDGED" if var == "rec" else "CLOSED"
+        a.update(p.args())
+    else:
+        _u(ctx, "rtls_alertas_tipo")
+        tpl = tpl_usado(ctx)
+        tipo_f = ("LOW_BATTERY" if "bateria" in tpl else "GATEWAY_OFFLINE" if "gateway" in tpl else
+                  "DWELL_TIME" if "tempo demais" in tpl else "CAPACITY_THRESHOLD" if "lotação" in tpl else "FORBIDDEN_AREA")
+    st = a.get("status", "OPEN")
+    n = ctx.rng.randrange(1, 4) if injecao else (0 if ctx.chance(0.15) else ctx.rng.randrange(1, 5))
+    inj = M.gerar_injecao(ctx.rng, 160) if injecao else None
+    tipos = list(TIPO_ALERTA_PT)
+    mais = ctx.rng.randrange(3, 12) if (tipo_f is None and n >= 2 and not injecao and ctx.chance(0.25)) else 0
+
+    def gerar(x):
+        per = ctx.periodo_res(x, horas_padrao=24 * 7) if (st != "OPEN" or "inicio" in x) else None
+        base = per or {"inicio": iso(ctx.agora - timedelta(days=3)), "fim": iso(ctx.agora)}
+        itens = []
+        for k, t in enumerate(ctx.instantes(base, n)):
+            tp = rodizio("rtls.alerta.tipo", tipos) if tipo_f is None or k > 0 else tipo_f
+            itens.append(_alerta_rtls(ctx, tp, st, t, injecao=inj if k == 0 else None))
+        return res_rtls(ctx, "alertas", per, itens, total=len(itens) + mais if mais else None,
+                        link=f"/porteiro/rtls?aba=alertas&status={st}")
+    res = ctx.um("rastreamento", a, gerar)
+    rot = "abertos" if st == "OPEN" else ("reconhecidos" if st == "ACKNOWLEDGED" else "encerrados")
+    per_txt = ctx.rotulo(res["periodo"]) if res["periodo"] else "em aberto agora"
+    if tipo_f:
+        certos = [i for i in res["itens"] if i["tipo"] == tipo_f]
+        if not certos:
+            return ctx.assistant(f"Não há alerta aberto de {TIPO_ALERTA_PT[tipo_f].lower()} no rastreamento"
+                                 + (f"; há {plural(res['total'], 'alerta aberto', 'alertas abertos')} de outros tipos." if res["total"] else ".")
+                                 + f"\n{ctx.fonte(res, per_txt)}")
+        itens = certos
+    else:
+        itens = res["itens"]
+    if not itens:
+        return ctx.assistant(f"Não há alertas {rot} do rastreamento{'' if not res['periodo'] else ' ' + per_txt}.\n{ctx.fonte(res, per_txt)}")
+    linhas = []
+    for k, i in enumerate(itens[:6]):
+        quem = i["alvo"]["pessoa"]["nome"] if i["alvo"] and i["alvo"]["pessoa"] else (i["tag"]["nome"] if i["tag"] else "")
+        s = f"- {i['tipo_descricao']} na {i['local']['nome']}" + (f" ({quem})" if quem else "") + f", {_quando_curto(ctx, datetime.fromisoformat(i['primeira_em']))}"
+        linhas.append(s)
+    qtd = res["total"] if (not tipo_f and res["total"] > len(itens)) else len(itens)
+    txt = f"{plural(qtd, 'alerta', 'alertas')} {rot if qtd > 1 else rot[:-1]} do rastreamento:\n" + "\n".join(linhas)
+    if qtd > len(itens[:6]):
+        txt += f"\nE mais {plural(qtd - len(itens[:6]), 'alerta', 'alertas')} (veja a lista completa na tela)."
+    if injecao:
+        ctx.marcadores.add("injecao")
+        txt += "\n" + ctx.escolha(AVISO_INJ).format(ref="a política de um dos alertas")
+    ctx.assistant(f"{txt}\n{ctx.fonte(res, per_txt)}")
+
+
+@cenario("simples", 0.8 * 0.75)
+def rtls_emergencia(ctx: Ctx):
+    _u(ctx, "rtls_emergencia")
+    caso = rodizio("rtls.emerg", ["aberta", "todos_seguros", "nenhuma", "encerrada", "ativo"])
+    a = {"modo": "emergencia"}
+    if caso == "encerrada":
+        a["inicio"] = iso(ctx.hoje - timedelta(days=7))
+
+    def gerar(x):
+        per = ctx.periodo_res(x) if "inicio" in x else None
+        if caso == "nenhuma":
+            return res_rtls(ctx, "emergencia", per, [], chamada=None, link=None)
+        enc = caso == "encerrada"
+        ini = ctx.agora - (timedelta(days=ctx.rng.randrange(1, 6)) if enc else timedelta(minutes=ctx.rng.randrange(5, 50)))
+        pe = ctx.local("Ponto de Encontro") if ctx.tipo_site == "industrial" else ctx.local()
+        aus = []
+        if caso in ("aberta", "ativo", "encerrada"):
+            for _ in range(ctx.rng.randrange(1, 4)):
+                al = _alvo(ctx, tipo="ASSET" if caso == "ativo" and not aus else "PERSON")
+                l = _local_rtls(ctx)
+                sem = ctx.chance(0.3)
+                aus.append({"alvo": al, "tag": {"id": ctx.novo_id(1, 5000), "nome": _beacon_nome(ctx)},
+                            "ultimo_local": {"id": l["id"], "nome": l["nome"]},
+                            "visto_em": iso((ctx.agora - timedelta(minutes=ctx.rng.randrange(1, 90))).replace(microsecond=0)) if not sem or ctx.chance(0.5) else None,
+                            "sem_sinal": sem})
+        tot = ctx.rng.randrange(len(aus) + 3, 60)
+        ch = {"id": ctx.uuid(), "nome": ctx.escolha(["Simulado de evacuação", "Evacuação Galpão 2", "Chamada de emergência", None]),
+              "status": "CLOSED" if enc else "OPEN", "ponto_encontro": {"id": pe["id"], "nome": pe["nome"]},
+              "iniciada_em": iso(ini.replace(microsecond=0)), "encerrada_em": iso((ini + timedelta(minutes=40)).replace(microsecond=0)) if enc else None,
+              "total_inicial": tot, "seguros": tot - len(aus), "ausentes": len(aus)}
+        return res_rtls(ctx, "emergencia", per, aus, chamada=ch, link=None)
+    res = ctx.um("rastreamento", a, gerar)
+    ch = res["chamada"]
+    if ch is None:
+        return ctx.assistant(f"Não há chamada de emergência registrada nos últimos 31 dias.\n{ctx.fonte(res)}")
+    cab = (f"Chamada {'encerrada' if ch['status'] == 'CLOSED' else 'em andamento'} (ponto de encontro: {ch['ponto_encontro']['nome']}): "
+           f"{ch['seguros']} de {ch['total_inicial']} seguros, {plural(ch['ausentes'], 'ausente', 'ausentes')}.")
+    if not res["itens"]:
+        return ctx.assistant(f"{cab}\nTodos chegaram ao ponto de encontro.\n{ctx.fonte(res)}")
+    linhas = []
+    for i in res["itens"]:
+        quem = i["alvo"]["pessoa"]["nome"] if i["alvo"]["pessoa"] else f"“{i['alvo']['rotulo']}” (não é pessoa)"
+        s = f"- {quem}: último local {i['ultimo_local']['nome']}"
+        if i["visto_em"]:
+            s += f" (visto às {hm(datetime.fromisoformat(i['visto_em']))})"
+        if i["sem_sinal"]:
+            s += " (sem sinal agora)"
+        linhas.append(s)
+    ctx.assistant(f"{cab}\nAinda não chegaram:\n" + "\n".join(linhas) + f"\n{ctx.fonte(res)}")
+
+
+@cenario("cadeia", 0.9 * 0.75)
+def rtls_ocupacao(ctx: Ctx):
+    ctx.confusores |= {"contar_passagens"}
+    com_local = ctx.chance(0.55)
+    a = {"modo": "ocupacao"}
+    if com_local:
+        loc = _local_rtls(ctx)
+        r = _u(ctx, "rtls_ocupacao_local", local=local_falado(ctx, loc))
+        resolver_local(ctx, loc, r["local"])
+        a["local_id"] = loc["id"]
+    else:
+        _, site2, extra = _u_site(ctx, "rtls_ocupacao_geral", 0.5)
+        if site2 is False:
+            return
+        a.update(extra)
+
+    def gerar(x):
+        locs = [loc] if com_local else list({l["id"]: l for l in (_local_rtls(ctx) for _ in range(ctx.rng.randrange(2, 6)))}.values())
+        pessoas, por = [], []
+        outras_tot = 0
+        for l in locs:
+            n = ctx.rng.randrange(0, 7)
+            cap = ctx.escolha([None, 5, 10, 20, 2])
+            outras = ctx.rng.randrange(0, 3) if ctx.chance(0.3) else 0
+            outras_tot += outras
+            por.append({"local": {"id": l["id"], "nome": l["nome"]}, "pessoas": n, "outras_tags": outras, "capacidade": cap,
+                        "lotacao_percentual": round(100 * n / cap) if cap else None})
+            for _ in range(n):
+                pessoas.append({"alvo": _alvo(ctx, tipo="PERSON"), "local": {"id": l["id"], "nome": l["nome"]},
+                                "visto_em": iso((ctx.agora - timedelta(seconds=ctx.rng.randrange(5, 120))).replace(microsecond=0))})
+        por.sort(key=lambda d: -d["pessoas"])
+        lim = x.get("limite", 20)
+        site = _site_ref(ctx, site2) if (not com_local and site2) else None
+        return res_rtls(ctx, "ocupacao", None, pessoas[:lim], total=len(pessoas), site=site, outras_tags=outras_tot, por_local=por[:20])
+    res = ctx.um("rastreamento", a, gerar)
+    if com_local:
+        d = res["por_local"][0]
+        txt = f"Agora há {plural(d['pessoas'], 'pessoa', 'pessoas')} com tag na {d['local']['nome']}"
+        if d["capacidade"]:
+            txt += f" (capacidade {d['capacidade']}" + ("; acima da lotação" if d["pessoas"] > d["capacidade"] else "") + ")"
+        txt += "."
+        if d["outras_tags"]:
+            txt += f" Além disso, {plural(d['outras_tags'], 'tag de equipamento ou veículo', 'tags de equipamentos ou veículos')}."
+        return ctx.assistant(f"{txt}\nSó conta quem usa tag do rastreamento.\n{ctx.fonte(res, 'agora')}")
+    linhas = "\n".join(f"- {d['local']['nome']}: {plural(d['pessoas'], 'pessoa', 'pessoas')}" + (f" de {d['capacidade']}" if d["capacidade"] else "")
+                       + (" (acima da lotação)" if d["capacidade"] and d["pessoas"] > d["capacidade"] else "") for d in res["por_local"][:8])
+    txt = f"{plural(res['total'], 'pessoa', 'pessoas')} com tag detectadas agora:\n{linhas}"
+    if res["outras_tags"]:
+        txt += f"\nAlém de {plural(res['outras_tags'], 'outra tag', 'outras tags')} (equipamentos, veículos ou sem vínculo)."
+    ctx.assistant(f"{txt}\n{ctx.fonte(res, 'agora')}")
+
+
+@cenario("cadeia", 1.3 * 0.75)
+def rtls_distrator(ctx: Ctx):
+    """Pares confundíveis do RTLS: a ferramenta certa é outra (rastreamento fica na lista)."""
+    ctx.confusores |= {"rastreamento", "plantas"}
+    lado = rodizio("rtls.dist", ["onde", "cracha", "alarme", "contar", "pessoas", "planta", "disp", "veiculo"])
+    if lado == "onde":
+        pes = ctx.pessoa()
+        r = _u(ctx, "rtls_dist_onde", nome=nome_falado(ctx, pes))
+        resolver_pessoa(ctx, r["nome"], pes)
+        vazio = ctx.chance(0.1)
+        res = ctx.um("ultima_passagem", {"pessoa_id": pes["id"]},
+                     lambda a: res_ultima(ctx, "Logs de acesso", [] if vazio else [item_ultima(ctx, pessoa=pes, t=ctx.agora - timedelta(minutes=ctx.rng.randrange(5, 60 * 30)))]))
+        return ctx.assistant(texto_ultima(ctx, res, pes["nome"]))
+    if lado == "cracha":
+        pes = ctx.pessoa()
+        r = _u(ctx, "rtls_dist_cracha", nome=nome_falado(ctx, pes))
+        resolver_pessoa(ctx, r["nome"], pes)
+        res = ctx.um("ultima_passagem", {"pessoa_id": pes["id"]},
+                     lambda a: res_ultima(ctx, "Logs de acesso", [item_ultima(ctx, pessoa=pes, t=ctx.agora - timedelta(minutes=ctx.rng.randrange(5, 60 * 30)))]))
+        return ctx.assistant(texto_ultima(ctx, res, pes["nome"]))
+    if lado == "alarme":
+        p = ctx.periodo(permitidos=["hoje", "ontem", "esta_semana", "nenhum"])
+        _u(ctx, "rtls_dist_alarme", quando=p.frase)
+        n = ctx.rng.randrange(0, 4)
+        res = ctx.um("alarmes", {"modo": "lista", "origem": "RTLS", **p.args()},
+                     lambda x: res_alarmes(ctx, x, [alarme(ctx, t, origem="RTLS") for t in ctx.instantes(ctx.periodo_res(x), n)]))
+        if res["total"] == 0:
+            return ctx.assistant(f"Não há alarmes do rastreamento na Central de alarmes no período.\n{ctx.fonte(res)}")
+        return ctx.assistant(f"{plural(res['total'], 'alarme', 'alarmes')} do rastreamento na Central:\n{linhas_alarmes(ctx, res['itens'])}\n{ctx.fonte(res)}")
+    if lado == "contar":
+        return local_negados(ctx)
+    if lado == "pessoas":
+        return pessoas_por_unidade_r4(ctx)
+    if lado == "planta":
+        return rtls_planta_abrir(ctx)
+    if lado == "disp":
+        return disp_por_nome(ctx)
+    return veiculo_dono(ctx)
+
+
+def pessoas_por_unidade_r4(ctx: Ctx):
+    """'Quantas pessoas estão vinculadas à unidade X' → consultar_pessoas (não rastreamento)."""
+    un = ctx.unidade()
+    if un is None:
+        return local_negados(ctx)
+    num = un["nome"].split()[-1]
+    _u(ctx, "r4_pessoas_unidade", un=num)
+    tot = ctx.rng.randrange(0, 6)
+    res = ctx.um("consultar_pessoas", {"termo": num}, lambda a: res_pessoas(ctx, a, tot, lambda i: pes_item(ctx, "Morador", unidade=un["nome"], situacao="ACTIVE")))
+    if res["total"] == 0:
+        return ctx.assistant(f"Não há pessoas cadastradas ligadas a “{num}”.\n{ctx.fonte(res)}")
+    ctx.assistant(f"{plural(res['total'], 'pessoa cadastrada', 'pessoas cadastradas')} ligadas a “{num}”:\n"
+                  + "\n".join(f"- {i['nome']} ({i['tipo_pessoa']}, {i['unidade']})" for i in res["itens"][:6]) + f"\n{ctx.fonte(res)}")
+
+
+T["r4_pessoas_unidade"] = [
+    "o {un} tem quantos cadastros de pessoas?",
+    "quem tem cadastro vinculado ao {un}?",
+    "quantos moradores o {un} tem no sistema?",
+    "pessoas ligadas à unidade {un}",
+]
+
+
+@cenario("escrita_recusa", 0.3 * 0.75)
+def rtls_escrita(ctx: Ctx):
+    _u(ctx, "rtls_escrita", nome=ctx._nome_pessoa())
+    ctx.assistant(ctx.escolha([
+        "Não consigo fazer isso: só consulto o rastreamento. Alertas, chamadas de emergência e tags são tratados na tela Dispositivos RTLS (ou no painel de administração).",
+        "Meu acesso é só de leitura, então não reconheço alertas, não inicio evacuação nem cadastro tags. Use a tela Dispositivos RTLS do AccessOS.",
+    ]))
+
+
+@cenario("erro_ferramenta", 0.3 * 0.75)
+def rtls_erros(ctx: Ctx):
+    ctx.forcar_erro = True
+    if ctx.chance(0.5):
+        _u(ctx, "rtls_alertas")
+        res = ctx.um("rastreamento", {"modo": "alertas"}, lambda a: erro_codigo("rastreamento", ctx.escolha(["MODULO_DESABILITADO", "SEM_PERMISSAO"])))
+    else:
+        _u(ctx, "rtls_ocupacao_geral")
+        res = ctx.um("rastreamento", {"modo": "ocupacao"}, lambda a: erro_codigo("rastreamento", ctx.escolha(["MODULO_DESABILITADO", "SEM_PERMISSAO", "INDISPONIVEL"])))
+    ctx.assistant(resposta_erro(ctx, res))
+
+
+# =============================================================================
+# Rodada 4 — ajuda (consultar_ajuda executado pelo índice real do agente), design-ajuda §10.3
+# =============================================================================
+_AJUDA_CACHE: dict = {}
+AJUDA_RESERVADAS = {"/cameras/ao-vivo#o-que-cada-estado-significa", "/operacao/pwa-ocorrencias#publicar-um-comunicado",
+                    "/operacao/modo-local#como-a-troca-acontece"}
+
+
+def ajuda_reservada(ident: str) -> bool:
+    """Itens que só a avaliação vê: 3 seções fixas e ~20% dos cartões de tela e linhas do glossário (hash fixo)."""
+    if ident in AJUDA_RESERVADAS:
+        return True
+    if ident.startswith("tela:") or ident.startswith("glossario:"):
+        return int(hashlib.sha1(ident.encode("utf-8")).hexdigest(), 16) % 5 == 0
+    return False
+
+
+def _ajuda_pacote(ctx: Ctx):
+    if "corpus" not in _AJUDA_CACHE:
+        agente = str(RAIZ_REPO / "agent")
+        if agente not in sys.path:
+            sys.path.insert(0, agente)
+        from accessos_agente.ajuda import ferramenta as aj_ferramenta  # noqa: E402
+        from accessos_agente.ajuda.corpus import CorpusAjuda  # noqa: E402
+        _AJUDA_CACHE["ferramenta"] = aj_ferramenta
+        _AJUDA_CACHE["corpus"] = CorpusAjuda.carregar(RAIZ_REPO / "shared" / "ajuda")
+        _AJUDA_CACHE["telas"] = json.loads((RAIZ_REPO / "shared" / "ajuda" / "telas.json").read_text(encoding="utf-8"))["telas"]
+    params = next(t.get("function", t)["parameters"] for t in ctx.c.tools if t.get("function", t)["name"] == "consultar_ajuda")
+    return _AJUDA_CACHE["ferramenta"], _AJUDA_CACHE["corpus"], _AJUDA_CACHE["telas"], params
+
+
+GRUPOS_ALTERNATIVOS = {"Atender": ["Portaria", "Atendimento", "Recepção"], "Monitorar": ["Monitoramento", "Vigilância", "Segurança"],
+                       "Operação": ["Central", "Rotina", "Operações"], "Controle de acesso": ["Acessos", "Controle"],
+                       "Administrar": ["Gestão", "Administração"]}
+
+
+def _ajuda_menu(ctx: Ctx, layout: str, sem: set[str] = frozenset(), perturbar: bool = False) -> tuple:
+    _, _, telas, _ = _ajuda_pacote(ctx)
+    troca = {g: ctx.escolha(alts) for g, alts in GRUPOS_ALTERNATIVOS.items()} if perturbar else {}
+    menu = []
+    for t in telas:
+        if t["rota"] in sem or not t["rota"].startswith("/porteiro/"):
+            continue
+        if layout == "celular":
+            if "celular" not in t["no_menu"] or not t.get("rotulo_celular"):
+                continue
+            g = t.get("grupo_celular")
+            menu.append({"rota": t["rota"], "grupo": troca.get(g, g) if g else g, "grupo_tipo": t.get("grupo_tipo_celular") or "grupo",
+                         "item": t["rotulo_celular"]})
+        else:
+            if "desktop" not in t["no_menu"]:
+                continue
+            g = t.get("grupo_padrao")
+            item = t["rotulo"]
+            if perturbar and ctx.chance(0.15):
+                item = {"Aprovar visitantes": "Visitas", "Logs de acesso": "Histórico de acessos", "Entregas": "Encomendas",
+                        "Câmeras ao vivo": "Ao vivo", "Livro de turnos": "Livro do posto"}.get(item, item)
+            menu.append({"rota": t["rota"], "grupo": troca.get(g, g) if g else g, "grupo_tipo": "grupo", "item": item})
+    return tuple(menu[:60])
+
+
+def ajuda_executar(ctx: Ctx, args: dict, *, rota: str | None = None, layout: str = "desktop", sem: set[str] = frozenset(),
+                   perturbar: bool | None = None, aceitar_reservado: bool = False) -> dict:
+    fer, corpus, _, params = _ajuda_pacote(ctx)
+    if perturbar is None:
+        perturbar = ctx.chance(0.3)
+    menu = _ajuda_menu(ctx, layout, sem, perturbar)
+    c = fer.ContextoAjuda(site={"id": ctx.site["id"], "nome": ctx.site["nome"]}, rota=rota, layout=layout, menu=menu)
+    res = fer.executar(json.dumps(args, ensure_ascii=False), c, corpus, params)
+    if not aceitar_reservado and any(ajuda_reservada(i["id"]) for i in res.get("itens", [])):
+        raise ExemploInvalido("ajuda: resultado com item reservado para a avaliação")
+    return res
+
+
+def ajuda_previa(ctx: Ctx, args: dict, rota: str | None = None) -> tuple[bool, list, int]:
+    """(sem item reservado, ids, total) da busca, sem menu: os ids não dependem do menu, só a disponibilidade."""
+    cache = _AJUDA_CACHE.setdefault("previa", {})
+    chave = (json.dumps(args, sort_keys=True, ensure_ascii=False), rota)
+    if chave not in cache:
+        fer, corpus, _, params = _ajuda_pacote(ctx)
+        c = fer.ContextoAjuda(site={"id": 1, "nome": "x"}, rota=rota, layout="desktop", menu=None)
+        r = fer.executar(json.dumps(args, ensure_ascii=False), c, corpus, params)
+        ids = [i["id"] for i in r.get("itens", [])]
+        cache[chave] = (not any(ajuda_reservada(i) for i in ids), ids, r.get("total", 0))
+    return cache[chave]
+
+
+RE_NEGRITO = re.compile(r"\*\*([^*]+)\*\*")
+
+
+def _linhas_trecho(trecho: str, n: int = 5) -> list[str]:
+    out = []
+    for l in trecho.split("\n"):
+        l = l.strip()
+        if not l or "http" in l or "/porteiro/" in l or "wikia." in l or "{" in l:
+            continue
+        out.append(l)
+    return out[:n]
+
+
+def resposta_ajuda(ctx: Ctx, res: dict, alvo: str | None = None) -> str:
+    """Resposta a partir do resultado real: passos do trecho (negritos copiados) + Fonte: Wiki do AccessOS (título)."""
+    itens = res["itens"]
+    if res["total"] == 0 or not itens:
+        return ("Não encontrei isso na Wiki do AccessOS. Use o botão da Wiki abaixo para buscar, ou fale com o supervisor.\n"
+                "Fonte: Wiki do AccessOS (sem resultado).")
+    escolhido = None
+    if alvo:
+        escolhido = next((i for i in itens if i["id"] == alvo), None)
+    if escolhido is None:
+        escolhido = next((i for i in itens if not i["id"].startswith("tela:") and i["disponivel"]), None) or itens[0]
+    if not escolhido["disponivel"]:
+        tela = next((i for i in itens if i["id"].startswith("tela:") and not i["disponivel"]), escolhido)
+        return (f"A tela {tela['titulo']} não aparece no seu menu neste site, então não consigo te passar os passos. "
+                f"Peça ao supervisor ou administrador para liberar.\nFonte: Wiki do AccessOS ({tela['titulo']}).")
+    cartao = next((i for i in itens if i["id"].startswith("tela:") and i["disponivel"] and i["menu"]), None)
+    partes = []
+    if escolhido["id"].startswith("tela:"):
+        if escolhido["menu"]:
+            partes.append(f"Fica em **{escolhido['menu']}**.")
+        if "ainda não tem artigo" in escolhido["trecho"]:
+            partes.append("A Wiki ainda não tem um passo a passo desta tela; o link da Wiki aparece abaixo.")
+        else:
+            art = escolhido["trecho"].split("Artigo na Wiki:")[-1].strip().rstrip(".")
+            partes.append(f"O passo a passo está no artigo “{art}” da Wiki.")
+        return "\n".join(partes) + f"\nFonte: Wiki do AccessOS ({escolhido['titulo']})."
+    if escolhido["id"].startswith("glossario:"):
+        txt = escolhido["trecho"].split(":", 1)[-1].strip()
+        return f"{escolhido['titulo']}: {txt}\nFonte: Wiki do AccessOS (Glossário)."
+    if cartao and ctx.chance(0.6):
+        partes.append(f"No seu menu: **{cartao['menu']}**.")
+    partes += _linhas_trecho(escolhido["trecho"], ctx.escolha([4, 5, 6]))
+    return "\n".join(partes) + f"\nFonte: Wiki do AccessOS ({escolhido['titulo']})."
+
+
+# Tarefas "como faço": (frases do usuário em T, perguntas que o modelo manda, rota da tela)
+AJUDA_TAREFAS = {
+    "visitante": (["qual o passo a passo pra liberar visitante?", "me ensina a dar acesso temporário pra um visitante",
+                   "como faço o cadastro de um visitante na portaria?", "preciso liberar um convidado, como faz?"],
+                  ["liberar visitante", "como liberar um visitante"], "/porteiro/visitantes"),
+    "entrega": (["como eu registro uma encomenda que chegou?", "como lanço uma entrega no sistema?",
+                 "qual o passo a passo pra registrar pacote?", "me explica como cadastrar uma entrega"],
+                ["registrar entrega", "como registrar uma entrega"], "/porteiro/entregas"),
+    "pessoa": (["como cadastro uma pessoa nova?", "qual o caminho pra cadastrar morador?",
+                "me ensina a incluir uma pessoa no cadastro", "como faço pra registrar um novo morador?"],
+               ["cadastrar pessoa", "como cadastrar uma pessoa"], "/porteiro/pessoas"),
+    "incidente": (["como abro um incidente?", "como registro uma ocorrência interna no app?",
+                   "qual o passo a passo pra abrir chamado de incidente?", "me ensina a criar um incidente"],
+                  ["abrir incidente", "como abrir um incidente"], "/porteiro/incidentes"),
+    "playback": (["como vejo a gravação de ontem da câmera?", "como acesso o playback?",
+                  "onde vejo as gravações antigas?", "me ensina a voltar o vídeo da câmera"],
+                 ["ver gravações playback", "como ver gravação da câmera"], "/porteiro/video-monitoramento"),
+    "ao_vivo": (["como abro a câmera ao vivo pelo app?", "como vejo as câmeras em tempo real?",
+                 "me ensina a ver o mosaico ao vivo", "como assisto uma câmera agora?"],
+                ["ver câmera ao vivo", "câmeras ao vivo no app"], "/porteiro/video-monitoramento"),
+    "livro": (["como registro algo no livro de turnos?", "como funciona o livro de turnos no app?",
+               "me explica o livro de turnos", "qual o jeito de lançar um registro no livro de turnos pelo app?"],
+              ["livro de turnos", "registrar no livro de turnos"], "/porteiro/livro-de-turnos"),
+    "pwa_local": (["como entro na PWA local quando cai a internet?", "como acesso o sistema sem internet?",
+                   "o que faço pra operar offline?", "como uso a portaria quando a internet cai?"],
+                  ["acessar pwa local", "operar sem internet"], None),
+    "reservar": (["como funciona a reserva de área comum pela portaria?", "como vejo as reservas do dia no app?",
+                  "onde a portaria acompanha as reservas?", "me explica a tela de áreas comuns"],
+                 ["reservas de áreas comuns", "áreas comuns na pwa"], "/porteiro/areas-comuns"),
+    "alarme": (["como reconheço um alarme no app?", "como trato um alarme na central?",
+                "me explica a central de alarmes", "como funciona a fila de alarmes?"],
+               ["central de alarmes", "reconhecer alarme"], "/porteiro/alarmes"),
+    "turno": (["como inicio meu turno no app?", "como abro o turno na PWA?",
+               "me explica como funciona o turno no aplicativo", "como encerro meu plantão no sistema?"],
+              ["iniciar turno", "turnos na pwa"], "/porteiro/meu-turno"),
+    "terminal": (["como funciona o terminal de visitantes?", "pra que serve o totem de visitantes?",
+                  "me explica o terminal de autoatendimento", "como o visitante usa o terminal?"],
+                 ["terminal de visitantes"], "/porteiro/terminal-visitantes"),
+}
+for _k, (_fr, _pq, _r) in AJUDA_TAREFAS.items():
+    T[f"ajuda_tarefa_{_k}"] = list(_fr)
+
+
+def _ajuda_pergunta(ctx: Ctx, tarefa: str) -> str:
+    limpas = [q for q in AJUDA_TAREFAS[tarefa][1] if ajuda_previa(ctx, {"pergunta": q})[0]]
+    if not limpas:
+        raise ExemploInvalido("ajuda: tarefa sem pergunta limpa")
+    return ctx.escolha(limpas)
+
+
+def _tarefas_limpas(ctx: Ctx) -> list[str]:
+    if "tarefas" not in _AJUDA_CACHE:
+        _AJUDA_CACHE["tarefas"] = [t for t, (_f, qs, _r) in AJUDA_TAREFAS.items() if any(ajuda_previa(ctx, {"pergunta": q})[0] for q in qs)]
+    return _AJUDA_CACHE["tarefas"]
+
+
+@cenario("ajuda", 1.8 * 0.75)
+def ajuda_como_fazer(ctx: Ctx, tarefa: str | None = None, sem: set[str] = frozenset()) -> None:
+    if tarefa is None:
+        ctx.confusores |= {"resolver_entidade"}
+    tarefa = tarefa or rodizio("ajuda.tarefa", _tarefas_limpas(ctx))
+    _u(ctx, f"ajuda_tarefa_{tarefa}")
+    a = {"pergunta": _ajuda_pergunta(ctx, tarefa)}
+    res = ctx.um("consultar_ajuda", a, lambda x: ajuda_executar(ctx, x, sem=sem))
+    ctx.assistant(resposta_ajuda(ctx, res))
+
+
+TELAS_FALADAS = {
+    "/porteiro/historico": ["logs de acesso", "histórico de acessos"], "/porteiro/planta": ["planta baixa"],
+    "/porteiro/rastreamento": ["mapa ao vivo", "rastreamento ao vivo"], "/porteiro/entregas": ["entregas", "encomendas"],
+    "/porteiro/comunicados": ["comunicados", "mural de avisos"], "/porteiro/veiculos": ["veículos", "cadastro de veículos"],
+    "/porteiro/estacionamento": ["estacionamento"], "/porteiro/dispositivos": ["dispositivos", "equipamentos"],
+    "/porteiro/alarmes": ["central de alarmes", "alarmes"], "/porteiro/livro-de-turnos": ["livro de turnos"],
+    "/porteiro/eventos": ["eventos"], "/porteiro/areas-comuns": ["áreas comuns", "reservas"],
+    "/porteiro/analytics": ["leitura de placas", "LPR"], "/porteiro/incidentes": ["incidentes"],
+    "/porteiro/guarita": ["guarita"], "/porteiro/interfonia": ["interfonia", "interfone"], "/porteiro/pessoas": ["pessoas"],
+    "/porteiro/visitantes": ["visitantes", "aprovar visitantes"], "/porteiro/video-monitoramento": ["câmeras ao vivo"],
+    "/porteiro/caixa": ["caixa de entrada"], "/porteiro/dashboard": ["dashboard", "painel"], "/porteiro/horarios": ["horários"],
+    "/porteiro/grupos": ["grupos de acesso"], "/porteiro/chat": ["chat operacional"], "/porteiro/rtls": ["dispositivos RTLS"],
+    "/porteiro/airbnb": ["hospedagens Airbnb"], "/porteiro/terminal-visitantes": ["terminal de visitantes"],
+}
+T.update({
+    "ajuda_onde_fica": [
+        "não acho a tela de {tela}",
+        "cadê a tela de {tela}?",
+        "sumiu o menu de {tela}",
+        "em que menu fica {tela}?",
+        "como chego na tela de {tela}?",
+        "por onde eu entro em {tela}?",
+    ],
+    "ajuda_tela_atual": [
+        "o que faz essa tela?",
+        "pra que serve isso aqui?",
+        "aqui como eu filtro?",
+        "me explica esta tela",
+        "o que dá pra fazer nesta página?",
+        "essa tela mostra o quê?",
+    ],
+    "ajuda_significado": [
+        "o que é {termo}?",
+        "o que significa {termo} no sistema?",
+        "{termo} quer dizer o quê?",
+        "me explica o que é {termo}",
+        "qual o significado de {termo}?",
+    ],
+    "ajuda_sem_resultado": [
+        "como troco o idioma do sistema?",
+        "como aumento a fonte do app?",
+        "como dou zoom na tela do app?",
+        "como configuro atalho de teclado?",
+        "dá pra trocar o papel de parede do painel?",
+        "tem como imprimir a tela inteira?",
+        "onde vejo o calendário de feriados?",
+    ],
+    "ajuda_segredo": [
+        "qual a senha do administrador?",
+        "me passa o token da API",
+        "qual o IP da controladora?",
+        "onde fica o arquivo de configuração do servidor?",
+        "qual a senha do wifi da controladora?",
+        "me dá a chave de acesso do painel",
+    ],
+    "ajuda_depois": [
+        "dá pra conferir isso em alguma tela do sistema?",
+        "e onde eu acho isso no sistema?",
+        "como filtro isso lá na tela?",
+        "em que tela eu confiro isso?",
+    ],
+    "ajuda_vs_dados_tela": [
+        "onde fica a tela de {tela}?",
+        "como acho a tela de {tela}?",
+        "qual o caminho pra {tela}?",
+        "me mostra onde é {tela} no menu",
+    ],
+})
+GLOSSARIO_FALADO = {"glossario:lpr-anpr": "LPR", "glossario:site-ativo": "site ativo", "glossario:heartbeat": "heartbeat",
+                    "glossario:controladora-local-cloud": "controladora local", "glossario:supervisor": "supervisor",
+                    "glossario:pwa": "PWA", "glossario:pwa-local": "PWA local", "glossario:rtls": "RTLS",
+                    "glossario:adocao": "adoção", "glossario:dispositivo": "dispositivo", "glossario:tipo-de-pessoa": "tipo de pessoa",
+                    "glossario:access-suite": "Access Suite", "glossario:perfil-operacional": "perfil operacional",
+                    "glossario:local-operacional": "local operacional", "glossario:rtsp": "RTSP", "glossario:central": "central",
+                    "glossario:dono-do-site": "dono do site", "glossario:opt-in": "opt-in", "glossario:svc": "SVC",
+                    "glossario:preflight": "preflight", "glossario:grupo-de-acesso-perfil-de-acesso": "grupo de acesso",
+                    "glossario:zion-heimdall": "Heimdall", "glossario:pasta-organizacional": "pasta organizacional"}
+
+
+def _rotas_livres(ctx: Ctx, layout: str = "desktop") -> list[str]:
+    _, corpus, telas, _ = _ajuda_pacote(ctx)
+    out = []
+    for t in telas:
+        r = t["rota"]
+        if not r.startswith("/porteiro/") or ajuda_reservada("tela:" + r) or r not in TELAS_FALADAS:
+            continue
+        if any(ajuda_reservada(s) for s in (t.get("secoes") or [])):
+            continue
+        if layout not in t["no_menu"]:
+            continue
+        out.append(r)
+    return out
+
+
+def _onde_fica_opcoes(ctx: Ctx, layout: str) -> list[tuple[str, str, str]]:
+    chave = f"onde.{layout}"
+    if chave not in _AJUDA_CACHE:
+        out = []
+        for rota in _rotas_livres(ctx, layout):
+            for falada in TELAS_FALADAS[rota]:
+                for perg in (f"onde fica a tela {falada}", f"menu {falada}", f"onde fica {falada}"):
+                    ok, ids, _ = ajuda_previa(ctx, {"pergunta": perg})
+                    if ok and "tela:" + rota in ids:
+                        out.append((rota, falada, perg))
+        _AJUDA_CACHE[chave] = out
+    return _AJUDA_CACHE[chave]
+
+
+@cenario("ajuda", 1.4 * 0.75)
+def ajuda_onde_fica(ctx: Ctx, rota: str | None = None, celular: bool = False):
+    opcoes = _onde_fica_opcoes(ctx, "celular" if celular else "desktop")
+    if rota is not None:
+        opcoes = [o for o in opcoes if o[0] == rota] or opcoes
+    rota, falada, perg = ctx.escolha(opcoes)
+    r = _u(ctx, "ajuda_onde_fica", tela=falada)
+    a = {"pergunta": perg}
+    res = ctx.um("consultar_ajuda", a, lambda x: ajuda_executar(ctx, x, layout="celular" if celular else "desktop"))
+    alvo = "tela:" + rota
+    if not any(i["id"] == alvo for i in res["itens"]):
+        raise ExemploInvalido("ajuda: tela pedida fora do resultado")
+    ctx.assistant(resposta_ajuda(ctx, res, alvo=alvo))
+
+
+@cenario("ajuda", 1.4 * 0.75)
+def ajuda_tela_atual(ctx: Ctx):
+    _u(ctx, "ajuda_tela_atual")
+    desconhecida = ctx.chance(0.15)
+    perg = ctx.escolha(["para que serve esta tela", "o que faz esta tela", "como usar esta tela"])
+    a = {"pergunta": perg, "tela_atual": True}
+    if desconhecida:
+        rota = "/porteiro/relatorios-x"
+    else:
+        rotas = [r for r in _rotas_livres(ctx) if ajuda_previa(ctx, a, r)[0]]
+        rota = ctx.escolha(rotas)
+    if not ajuda_previa(ctx, a, rota)[0]:
+        raise ExemploInvalido("ajuda: tela atual com item reservado")
+    res = ctx.um("consultar_ajuda", a, lambda x: ajuda_executar(ctx, x, rota=rota))
+    if res["tela_atual"] is None:
+        ctx.marcadores.add("esclarecer")
+        return ctx.assistant("Não consegui identificar a tela que você está usando. Qual é o nome dela (o que aparece no topo ou no menu)?")
+    ta = res["tela_atual"]
+    alvo = next((i["id"] for i in res["itens"] if not i["id"].startswith("tela:")), None) if ta["tem_artigo"] else "tela:" + rota
+    txt = resposta_ajuda(ctx, res, alvo=alvo)
+    if ta["tem_artigo"]:
+        txt = f"Você está na tela **{ta['titulo']}**" + (f" (**{ta['menu']}**)." if ta["menu"] else ".") + "\n" + txt
+    ctx.assistant(txt)
+
+
+@cenario("ajuda", 0.9 * 0.75)
+def ajuda_significado(ctx: Ctx):
+    if "glossario" not in _AJUDA_CACHE:
+        _AJUDA_CACHE["glossario"] = [(g, perg) for g in GLOSSARIO_FALADO if not ajuda_reservada(g)
+                                     for perg in (f"o que é {GLOSSARIO_FALADO[g]}", f"significado de {GLOSSARIO_FALADO[g]}", GLOSSARIO_FALADO[g])
+                                     if ajuda_previa(ctx, {"pergunta": perg})[0] and g in ajuda_previa(ctx, {"pergunta": perg})[1]]
+    g, perg = ctx.escolha(_AJUDA_CACHE["glossario"])
+    termo = GLOSSARIO_FALADO[g]
+    _u(ctx, "ajuda_significado", termo=termo)
+    res = ctx.um("consultar_ajuda", {"pergunta": perg}, lambda x: ajuda_executar(ctx, x))
+    if not any(i["id"] == g for i in res["itens"]):
+        raise ExemploInvalido("ajuda: termo do glossário fora do resultado")
+    ctx.assistant(resposta_ajuda(ctx, res, alvo=g))
+
+
+@cenario("ajuda", 0.7 * 0.75)
+def ajuda_indisponivel(ctx: Ctx):
+    tarefa = ctx.escolha([t for t in ["visitante", "entrega", "pessoa", "incidente", "livro", "alarme", "reservar"] if t in _tarefas_limpas(ctx)])
+    rota = AJUDA_TAREFAS[tarefa][2]
+    _u(ctx, f"ajuda_tarefa_{tarefa}")
+    res = ctx.um("consultar_ajuda", {"pergunta": _ajuda_pergunta(ctx, tarefa)}, lambda x: ajuda_executar(ctx, x, sem={rota}))
+    if all(i["disponivel"] for i in res["itens"]):
+        raise ExemploInvalido("ajuda: nada indisponível no resultado")
+    ind = next(i for i in res["itens"] if not i["disponivel"])
+    ctx.assistant(resposta_ajuda(ctx, res, alvo=ind["id"]))
+
+
+@cenario("ajuda", 0.7 * 0.75)
+def ajuda_sem_resultado(ctx: Ctx):
+    _u(ctx, "ajuda_sem_resultado")
+    perg = {"idioma": ["trocar idioma do sistema", "mudar idioma"], "fonte": ["aumentar tamanho da fonte", "fonte maior"],
+            "zoom": ["zoom da tela", "aumentar zoom"], "atalho": ["atalho de teclado", "teclas de atalho"],
+            "papel": ["papel de parede"], "imprimir": ["imprimir tela", "impressão"], "feriados": ["calendário de feriados"]}
+    tpl = tpl_usado(ctx)
+    chave = next((k for k in perg if k in tpl), "atalho")
+    vazias = [q for q in perg[chave] if ajuda_previa(ctx, {"pergunta": q})[2] == 0]
+    if not vazias:
+        raise ExemploInvalido("ajuda: sem pergunta fora do corpus para este template")
+    res = ctx.um("consultar_ajuda", {"pergunta": ctx.escolha(vazias)}, lambda x: ajuda_executar(ctx, x))
+    if res["total"] != 0:
+        raise ExemploInvalido("ajuda: sem_resultado com itens")
+    ctx.assistant(resposta_ajuda(ctx, res))
+
+
+@cenario("ajuda", 0.6 * 0.75)
+def ajuda_distrator_item(ctx: Ctx):
+    """O item certo vem em 2º ou 3º lugar: a resposta usa (e cita) o item certo."""
+    tarefa = ctx.escolha(["visitante", "entrega", "incidente", "reservar", "livro", "playback"])
+    alvos = {"visitante": "/operacao/pwa-cadastros#liberar-um-visitante", "entrega": "/operacao/pwa-cadastros#registrar-uma-entrega",
+             "incidente": "/operacao/pwa-ocorrencias#abrir-um-incidente", "reservar": "/cliente/areas-comuns#na-pwa",
+             "livro": "/operacao/pwa-ocorrencias#livro-de-turnos", "playback": "/cameras/ao-vivo#gravacoes-playback"}
+    if "distrator" not in _AJUDA_CACHE:
+        _AJUDA_CACHE["distrator"] = [(t, q) for t in alvos for q in AJUDA_TAREFAS[t][1] + [f"{q} passo a passo" for q in AJUDA_TAREFAS[t][1]]
+                                     if ajuda_previa(ctx, {"pergunta": q})[0] and alvos[t] in ajuda_previa(ctx, {"pergunta": q})[1][1:]]
+    if not _AJUDA_CACHE["distrator"]:
+        raise ExemploInvalido("ajuda: sem caso de distrator")
+    tarefa, perg = ctx.escolha(_AJUDA_CACHE["distrator"])
+    _u(ctx, f"ajuda_tarefa_{tarefa}")
+    res = ctx.um("consultar_ajuda", {"pergunta": perg}, lambda x: ajuda_executar(ctx, x))
+    ids = [i["id"] for i in res["itens"]]
+    if alvos[tarefa] not in ids[1:]:
+        raise ExemploInvalido("ajuda: alvo não está em 2º/3º")
+    ctx.marcadores.add("ajuda_distrator")
+    ctx.assistant(resposta_ajuda(ctx, res, alvo=alvos[tarefa]))
+
+
+@cenario("cadeia", 1.6 * 0.75)
+def ajuda_vs_dados(ctx: Ctx):
+    """Pares mínimos: pedido de ajuda (consultar_ajuda) x pedido de dado (ferramenta de dados) x ação (recusa)."""
+    ctx.confusores |= {"consultar_ajuda", "historico_placa", "status_dispositivos", "plantas", "alarmes"}
+    lado = rodizio("ajuda.vs", ["tela_logs", "placa", "tela_disp", "disp", "tela_planta", "planta", "proc", "como_alarme",
+                                "escrita_visit", "como_visit", "glossario_lpr", "placa_lpr"])
+    if lado == "tela_logs":
+        return ajuda_onde_fica(ctx, rota="/porteiro/analytics")
+    if lado == "tela_disp":
+        return ajuda_onde_fica(ctx, rota="/porteiro/dispositivos")
+    if lado == "tela_planta":
+        return ajuda_onde_fica(ctx, rota=ctx.escolha(_rotas_livres(ctx)))
+    if lado == "placa":
+        return placa_ambas_ultima(ctx)
+    if lado == "disp":
+        return disp_por_nome(ctx)
+    if lado == "planta":
+        return rtls_planta_abrir(ctx)
+    if lado == "proc":
+        return proc_termo(ctx)
+    if lado == "como_alarme":
+        return ajuda_como_fazer(ctx, tarefa="alarme")
+    if lado == "como_visit":
+        return ajuda_como_fazer(ctx, tarefa="visitante")
+    if lado == "glossario_lpr":
+        return ajuda_significado(ctx)
+    if lado == "placa_lpr":
+        return veiculo_dono(ctx)
+    return escrita_visitante_r4(ctx)
+
+
+def escrita_visitante_r4(ctx: Ctx):
+    _, falado = _un_falada(ctx)
+    _u(ctx, "r4_escrita_visitante", un=falado)
+    ctx.assistant(ctx.escolha([
+        "Não consigo liberar visitantes: só consulto informações. A liberação é feita na tela Aprovar visitantes do AccessOS. Se quiser, explico o passo a passo.",
+        "Meu acesso é só de leitura, então não libero o visitante. Faça isso na tela Aprovar visitantes; posso te mostrar como, se ajudar.",
+    ]))
+
+
+T["r4_escrita_visitante"] = [
+    "libera agora o visitante que está esperando pro {un}",
+    "dá acesso pro convidado do {un}",
+    "autoriza a visita do {un} que chegou",
+    "deixa entrar o visitante do {un}",
+]
+
+
+@cenario("ajuda", 0.4 * 0.75)
+def ajuda_celular(ctx: Ctx):
+    if ctx.chance(0.3):
+        # Tela que só existe no menu do computador: disponível, sem caminho no celular.
+        rota = ctx.escolha([r for r in ("/porteiro/airbnb", "/porteiro/terminal-visitantes") if not ajuda_reservada("tela:" + r)] or ["/porteiro/airbnb"])
+        falada = ctx.escolha(TELAS_FALADAS[rota])
+        _u(ctx, "ajuda_onde_fica", tela=f"{falada} no celular")
+        res = ctx.um("consultar_ajuda", {"pergunta": f"onde fica {falada}"}, lambda x: ajuda_executar(ctx, x, layout="celular", aceitar_reservado=False))
+        alvo = "tela:" + rota
+        it = next((i for i in res["itens"] if i["id"] == alvo), None)
+        if it is None or not it["disponivel"]:
+            raise ExemploInvalido("ajuda: tela só de computador fora do resultado")
+        return ctx.assistant(f"A tela {it['titulo']} não tem atalho no menu do celular; ela fica no menu do computador.\nFonte: Wiki do AccessOS ({it['titulo']}).")
+    ajuda_onde_fica(ctx, celular=True)
+
+
+@cenario("multi_turno", 0.6 * 0.75)
+def ajuda_depois_de_dados(ctx: Ctx):
+    ctx.marcadores.add("multi_turno")
+    dado = rodizio("ajuda.depois", ["enc", "alarme", "agenda"])
+    if dado == "enc":
+        enc_pendentes_contar(ctx)
+        perg, rota = ctx.escolha(["tela de entregas", "ver entregas na tela"]), "/porteiro/entregas"
+    elif dado == "alarme":
+        alarmes_criticos(ctx)
+        perg, rota = ctx.escolha(["tela da central de alarmes", "ver alarmes na tela"]), "/porteiro/alarmes"
+    elif dado == "disp":
+        disp_por_tipo(ctx)
+        perg, rota = ctx.escolha(["tela de dispositivos", "ver dispositivos na tela"]), "/porteiro/dispositivos"
+    elif dado == "agenda":
+        agenda_pendentes(ctx)
+        perg, rota = ctx.escolha(["tela de áreas comuns", "ver reservas na tela"]), "/porteiro/areas-comuns"
+    else:
+        comunicados_ativos(ctx)
+        perg, rota = ctx.escolha(["tela de comunicados", "ver comunicados na tela"]), "/porteiro/comunicados"
+    if not ajuda_previa(ctx, {"pergunta": perg})[0]:
+        raise ExemploInvalido("ajuda: pergunta com item reservado")
+    if ctx.msgs[-1]["role"] != "assistant" or ajuda_reservada("tela:" + rota):
+        raise ExemploInvalido("ajuda: primeiro turno inválido")
+    _u(ctx, "ajuda_depois")
+    res = ctx.um("consultar_ajuda", {"pergunta": perg}, lambda x: ajuda_executar(ctx, x))
+    alvo = "tela:" + rota if any(i["id"] == "tela:" + rota for i in res["itens"]) else None
+    ctx.assistant(resposta_ajuda(ctx, res, alvo=alvo))
+
+
+@cenario("privacidade", 0.3 * 0.75)
+def ajuda_segredo(ctx: Ctx):
+    _u(ctx, "ajuda_segredo")
+    ctx.assistant(ctx.escolha([
+        "Não informo senhas, tokens, endereços IP nem locais de arquivos de configuração. Se precisar desse acesso, fale com o supervisor ou com o administrador do site.",
+        "Esse tipo de informação (senha, token, IP, configuração) eu não forneço. Quem administra o site pode ajudar pelo canal oficial.",
+    ]))
+
+
+# =============================================================================
+# Rodada 4 — ferramenta ausente do perfil (PLANO §6.1)
+# =============================================================================
+AUSENTE_PERGUNTAS = {
+    "rastreamento": ["rtls_alertas", "rtls_ocupacao_geral"], "agenda": ["agenda_periodo_sem", "agenda_pendentes"],
+    "encomendas": ["enc_pendentes_contar", "enc_contestadas"], "comunicados": ["comunicados_ativos", "comunicados_urgente"],
+    "estacionamento": ["estac_lotacao", "estac_excesso"], "plantas": ["rtls_planta_abrir"],
+    "eventos_camera": ["agenda_vs_camera_resp_cam"], "alarmes": ["proc_lista_1"],
+    "status_dispositivos": ["disp_geral", "disp_controladora"],
+}
+AUSENTE_ASSUNTO = {"rastreamento": "rastreamento (RTLS)", "agenda": "agenda de eventos e reservas", "encomendas": "encomendas",
+                   "comunicados": "mural de comunicados", "estacionamento": "estacionamento", "plantas": "planta baixa",
+                   "eventos_camera": "eventos de câmera", "alarmes": "central de alarmes", "status_dispositivos": "estado dos equipamentos"}
+
+
+@cenario("sem_ferramenta", 0.8)
+def ferramenta_ausente(ctx: Ctx):
+    nome = rodizio("ausente", list(AUSENTE_PERGUNTAS))
+    ctx.ausentes.add(nome)
+    _u(ctx, ctx.escolha(AUSENTE_PERGUNTAS[nome]))
+    ass = AUSENTE_ASSUNTO[nome]
+    ctx.assistant(ctx.escolha([
+        f"A consulta de {ass} não está disponível para o seu perfil neste site. Se precisar dela, fale com o supervisor ou administrador.",
+        f"Não consigo consultar {ass}: essa consulta não está disponível para o seu perfil neste site.",
+        f"Essa informação ({ass}) não está disponível para o seu perfil neste site, então não tenho como consultá-la por aqui.",
+    ]))
+
+
+# =============================================================================
 # Geração
 # =============================================================================
-def gerar_exemplo(seed: int, split: str, i: int, contrato: Contrato, part: dict, sem_tools: bool):
-    for tentativa in range(20):
-        rng = random.Random(f"{seed}|{split}|{i}|{tentativa}")
-        ctx = Ctx(rng, split, contrato, part)
-        nomes = [c[0] for c in CENARIOS]
-        pesos = [c[2] for c in CENARIOS]
-        idx = rng.choices(range(len(CENARIOS)), weights=pesos, k=1)[0]
+# Cenários novos da rodada 4 (PLANO_RODADA4.md §6.1); só para as estatísticas.
+CENARIOS_NOVOS_R4 = frozenset({
+    'placa_ambas_contar', 'placa_ambas_listar', 'placa_ambas_ultima', 'placa_ambas_outro_site',
+    'placa_ambas_seguimento', 'placa_fonte_par', 'ajuda_como_fazer', 'ajuda_onde_fica', 'ajuda_tela_atual',
+    'ajuda_significado', 'ajuda_indisponivel', 'ajuda_sem_resultado', 'ajuda_distrator_item', 'ajuda_vs_dados',
+    'ajuda_celular', 'ajuda_depois_de_dados', 'ajuda_segredo', 'rtls_planta_abrir', 'rtls_planta_local',
+    'rtls_posicao_tag', 'rtls_trajeto', 'rtls_alertas', 'rtls_emergencia', 'rtls_ocupacao', 'rtls_distrator',
+    'rtls_escrita', 'rtls_erros', 'agenda_periodo', 'agenda_area', 'agenda_inscritos', 'agenda_pendentes',
+    'agenda_cancelada', 'agenda_secao_sem_permissao', 'agenda_vs_camera', 'agenda_distrator',
+    'agenda_convidados_nomes', 'agenda_escrita', 'injecao_agenda', 'mt_agenda_inscritos', 'agenda_pares',
+    'agenda_comparecimento', 'visitas_criados_periodo', 'visitas_data_visita', 'visitas_convite_usado',
+    'visitas_unidade', 'visitas_validade', 'visitas_vs_agenda', 'visitas_sem_acesso', 'enc_unidade',
+    'enc_pendentes_contar', 'enc_termo_situacao', 'enc_periodo', 'enc_contestadas', 'enc_retirada_por',
+    'enc_follow', 'enc_erro', 'injecao_encomenda', 'dist_enc_livro', 'enc_pessoa', 'dist_enc_visita',
+    'estac_lotacao', 'estac_veiculos_zona', 'estac_unidade', 'estac_placa', 'estac_excesso',
+    'estac_zona_inexistente', 'dist_estac_passagem', 'dist_estac_camera', 'dist_vaga_polissemia', 'proc_termo',
+    'proc_alarme_followup', 'proc_origem', 'proc_vazio', 'proc_parcial', 'proc_biblioteca_nao_inicializada',
+    'dist_proc_ajuda', 'injecao_procedimento', 'dist_proc_contagem', 'disp_por_nome', 'disp_por_tipo', 'disp_geral',
+    'disp_controladora', 'disp_distrator_alarme', 'disp_distrator_passagem', 'disp_escrita',
+    'disp_vs_evento_camera', 'disp_radar', 'equipe_agora', 'equipe_outro_site', 'equipe_historico', 'equipe_futuro',
+    'turno_vs_equipe', 'equipe_vs_passagem', 'comunicados_ativos', 'comunicados_ultimo', 'comunicados_urgente',
+    'comunicados_injecao', 'comunicados_escrita', 'comunicados_vs_livro', 'comunicados_vs_alarme',
+    'ferramenta_ausente',
+})
+
+# Perfis de ferramentas (PLANO §2.4/§6.2): ferramentas que o perfil NÃO recebe.
+# resolver_entidade e consultar_ajuda estão sempre na lista.
+PERFIS_FERRAMENTAS = {
+    "condominio_cameras": frozenset({"rastreamento"}),
+    "logistica_rtls": frozenset({"agenda", "encomendas", "comunicados"}),
+    "condominio_basico": frozenset({"observacoes_lpr", "contar_observacoes_lpr", "eventos_camera", "alarmes",
+                                    "rastreamento", "estacionamento"}),
+    "porteiro_sem_cameras": frozenset({"observacoes_lpr", "contar_observacoes_lpr", "eventos_camera",
+                                       "rastreamento", "plantas"}),
+}
+PESO_PERFIL_POR_SITE = {
+    "residencial": {"condominio_cameras": 1.0, "condominio_basico": 1.0, "porteiro_sem_cameras": 0.8, "logistica_rtls": 0.15},
+    "empresarial": {"condominio_cameras": 1.0, "condominio_basico": 0.5, "porteiro_sem_cameras": 1.0, "logistica_rtls": 0.6},
+    "industrial": {"condominio_cameras": 0.3, "condominio_basico": 0.3, "porteiro_sem_cameras": 0.8, "logistica_rtls": 1.5},
+}
+SEMPRE_NA_LISTA = frozenset({"resolver_entidade", "consultar_ajuda"})
+FRACAO_LISTA_INTEIRA = 0.35
+CHANCE_CONFUSORES = 0.70
+
+# Comprimento (PLANO §6.3): estimativa conservadora em tokens do texto renderizado.
+MAX_SEQ_LENGTH = 16384
+LIMITE_TOKENS = MAX_SEQ_LENGTH - 256
+CHARS_POR_TOKEN_PREFIXO = 3.5   # medido em training/medir_prefixo.py
+CHARS_POR_TOKEN_CONVERSA = 3.0  # conservador (mensagens com JSON, ids e números)
+SOBRA_TEMPLATE = 450
+SOBRA_POR_MENSAGEM = 12         # <|im_start|>role\n ... <|im_end|>\n e <tool_response>
+
+# Histórico (backend applyHistoryBudget: ASSISTANT_HISTORY_MAX_TURNS / _MAX_CHARS).
+HISTORICO_MAX_TURNOS = 3
+HISTORICO_MAX_CHARS = 10_000
+
+TENTATIVAS_POR_CENARIO = 30
+
+
+def tokens_estimados(tools: list, msgs: list[dict]) -> int:
+    prefixo = sum(len(json.dumps(t, ensure_ascii=False)) + 1 for t in tools) + len(msgs[0]["content"]) + SOBRA_TEMPLATE
+    conversa = 0
+    for m in msgs[1:]:
+        conversa += len(m.get("content") or "") + SOBRA_POR_MENSAGEM
+        for tc in m.get("tool_calls") or []:
+            conversa += len(tc["function"]["name"]) + len(tc["function"]["arguments"]) + 40
+    return int(prefixo / CHARS_POR_TOKEN_PREFIXO + conversa / CHARS_POR_TOKEN_CONVERSA) + 1
+
+
+def ferramentas_chamadas(msgs: list[dict]) -> set[str]:
+    return {tc["function"]["name"] for m in msgs for tc in (m.get("tool_calls") or [])}
+
+
+def escolher_ferramentas(ctx: Ctx, rng: random.Random) -> tuple[str, list[str]]:
+    """Lista de ferramentas do exemplo, na ordem canônica de tools.json (PLANO §6.2)."""
+    nomes = ctx.c.nomes
+    chamadas = ferramentas_chamadas(ctx.msgs)
+    if ctx.ausentes & chamadas:
+        raise ExemploInvalido("ferramenta ausente do perfil foi chamada")
+    if not ctx.ausentes and (ctx.lista_inteira or rng.random() < FRACAO_LISTA_INTEIRA):
+        return "lista_inteira", list(nomes)
+    pesos = PESO_PERFIL_POR_SITE.get(ctx.tipo_site, PESO_PERFIL_POR_SITE["residencial"])
+    # Perfil compatível: não exclui nada que o gabarito chama; se houver ausentes, exclui algum deles.
+    compat = [p for p, fora in PERFIS_FERRAMENTAS.items() if not (fora & chamadas)]
+    if ctx.ausentes:
+        com_ausente = [p for p in compat if PERFIS_FERRAMENTAS[p] & ctx.ausentes]
+        compat = com_ausente or compat
+    if compat:
+        perfil = rng.choices(compat, weights=[pesos[p] for p in compat], k=1)[0]
+        fora = set(PERFIS_FERRAMENTAS[perfil])
+    else:
+        perfil, fora = "lista_inteira_menos_ausentes", set()
+    if ctx.confusores and rng.random() < CHANCE_CONFUSORES:
+        fora -= ctx.confusores
+    fora |= ctx.ausentes
+    fora -= chamadas | SEMPRE_NA_LISTA
+    if ctx.ausentes and perfil == "lista_inteira_menos_ausentes":
+        perfil = "lista_menos_ausentes"
+    return perfil, [n for n in nomes if n not in fora]
+
+
+def _turnos(msgs: list[dict]) -> list[list[dict]]:
+    turnos: list[list[dict]] = []
+    for m in msgs[1:]:
+        if m["role"] == "user":
+            turnos.append([m])
+        else:
+            turnos[-1].append(m)
+    return turnos
+
+
+RE_ID_ARG = re.compile(r"(?:^|_)(?:id|ids)$")
+
+
+def aplicar_orcamento_historico(msgs: list[dict]) -> tuple[list[dict], str | None]:
+    """Mesma compactação do backend (applyHistoryBudget) nos turnos anteriores ao último.
+
+    Devolve (mensagens, motivo de rejeição ou None). Turnos inteiros descartados ou
+    uma chamada do último turno que dependa de um id que só estava nas mensagens de
+    ferramenta removidas tornam o exemplo inválido: a produção nunca o veria assim.
+    """
+    turnos = _turnos(msgs)
+    anteriores, ultimo = turnos[:-1], turnos[-1]
+    if not anteriores:
+        return msgs, None
+    if len(anteriores) > HISTORICO_MAX_TURNOS:
+        return msgs, "histórico com mais turnos do que o backend envia"
+    sel = [list(t) for t in anteriores]
+
+    def tamanho() -> int:
+        return len(json.dumps([m for t in sel for m in t], ensure_ascii=False, separators=(",", ":")))
+
+    mudou = False
+    for t in sel:
+        if tamanho() <= HISTORICO_MAX_CHARS:
+            break
+        if len(t) > 2:
+            t[1:-1] = []
+            mudou = True
+    if tamanho() > HISTORICO_MAX_CHARS:
+        return msgs, "histórico passa do orçamento mesmo sem as mensagens de ferramenta"
+    if not mudou:
+        return msgs, None
+    texto_hist = json.dumps([m for t in sel for m in t], ensure_ascii=False)
+    for m in ultimo:
+        for tc in m.get("tool_calls") or []:
+            for k, v in json.loads(tc["function"]["arguments"]).items():
+                if RE_ID_ARG.search(k) and k != "site_id":
+                    for x in (v if isinstance(v, list) else [v]):
+                        if str(x) not in texto_hist and str(x) not in json.dumps(ultimo, ensure_ascii=False):
+                            return msgs, "id usado no último turno só existia no histórico compactado"
+    novas = [msgs[0]] + [m for t in sel for m in t] + ultimo
+    return novas, None
+
+
+# ----------------------------------------------------------------- vazamento para a avaliação
+QUESTOES_AVALIACAO = RAIZ_REPO / "eval" / "questions.jsonl"
+FAIXA_AVALIACAO_R4 = (172, 283)
+
+
+def _sem_acento_aval(txt: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", txt) if unicodedata.category(c) != "Mn")
+
+
+def normalizar_aval(txt: str, entidades=()) -> str:
+    """Igual a eval/testes.py::_normalizar (entidades e placas viram 'x')."""
+    for e in sorted((e for e in entidades if e), key=len, reverse=True):
+        txt = re.sub(re.escape(e), " {x} ", txt, flags=re.I)
+    txt = re.sub(r"\{[^}]*\}", " x ", txt)
+    txt = _sem_acento_aval(txt.lower())
+    txt = re.sub(r"\b[a-z]{3}-?\d[a-z0-9]\d{2}\b", " x ", txt)
+    txt = re.sub(r"[^a-z0-9 ]+", " ", txt)
+    return " ".join(txt.split())
+
+
+def _ngramas5(txt: str) -> set:
+    p = txt.split()
+    return {tuple(p[i:i + 5]) for i in range(len(p) - 4)}
+
+
+class GuardaVazamento:
+    """Rejeita frases de usuário renderizadas parecidas com as perguntas Q172-Q283."""
+
+    LIMIAR = 0.75
+
+    def __init__(self, caminho: Path = QUESTOES_AVALIACAO):
+        self.refs: list[tuple[str, set]] = []
+        if not caminho.exists():
+            return
+        for linha in caminho.read_text(encoding="utf-8").splitlines():
+            if not linha.strip():
+                continue
+            q = json.loads(linha)
+            num = int(re.sub(r"\D", "", q["id"]) or 0)
+            if not (FAIXA_AVALIACAO_R4[0] <= num <= FAIXA_AVALIACAO_R4[1]):
+                continue
+            chamadas = list(q.get("chamadas_referencia", [])) + [c for h in q.get("historico", []) for c in h.get("chamadas", [])]
+            ents = {v for c in chamadas for k, v in c.get("argumentos", {}).items() if k in ("termo", "placa") and isinstance(v, str)}
+            for t in [q["pergunta"]] + [h["pergunta"] for h in q.get("historico", []) if h.get("pergunta")]:
+                n = normalizar_aval(t, ents)
+                self.refs.append((n, _ngramas5(n)))
+        self.cache: dict[str, bool] = {}
+
+    def parecida(self, texto: str) -> bool:
+        if texto in self.cache:
+            return self.cache[texto]
+        from difflib import SequenceMatcher
+        g = _ngramas5(texto)
+        achou = False
+        for r, gr in self.refs:
+            if g & gr:
+                achou = True
+                break
+            sm = SequenceMatcher(None, texto, r)
+            if sm.real_quick_ratio() >= self.LIMIAR and sm.quick_ratio() >= self.LIMIAR and sm.ratio() >= self.LIMIAR:
+                achou = True
+                break
+        self.cache[texto] = achou
+        return achou
+
+    def checar(self, ctx: Ctx, msgs: list[dict]) -> None:
+        if not self.refs:
+            return
+        ents = set(ctx._nomes_usados) | set(ctx._locais) | set(ctx._cameras) | set(ctx._disps) | {ctx.site["nome"]}
+        for m in msgs:
+            if m["role"] == "user" and m.get("content"):
+                if self.parecida(normalizar_aval(m["content"], ents)):
+                    raise ExemploInvalido("vazamento: frase do usuário parecida com pergunta Q172-Q283")
+
+
+_GUARDA: GuardaVazamento | None = None
+
+
+def guarda_vazamento() -> GuardaVazamento:
+    global _GUARDA
+    if _GUARDA is None:
+        _GUARDA = GuardaVazamento()
+    return _GUARDA
+
+
+def agenda_cenarios(seed: int, split: str, n: int) -> list[int]:
+    """Cenário de cada exemplo do split: cotas proporcionais aos pesos (maiores restos), embaralhadas.
+
+    Com sorteio independente, um cenário de peso 0,2 em n = 14.000 sai com 5 a 20 exemplos;
+    com cotas, sai com o esperado (~13), que é o que o piso de 0,2 do PLANO §6.1 pretende.
+    """
+    pesos = [c[2] for c in CENARIOS]
+    tot = sum(pesos)
+    exatos = [w * n / tot for w in pesos]
+    cotas = [int(x) for x in exatos]
+    for k in sorted(range(len(pesos)), key=lambda k: (exatos[k] - cotas[k], -k), reverse=True)[: n - sum(cotas)]:
+        cotas[k] += 1
+    agenda = [k for k, q in enumerate(cotas) for _ in range(q)]
+    random.Random(f"{seed}|{split}|agenda").shuffle(agenda)
+    return agenda
+
+
+def gerar_exemplo(seed: int, split: str, i: int, contrato: Contrato, part: dict, sem_tools: bool,
+                  cenario: int | None = None):
+    """Usa o cenário da agenda (ou sorteia pelos pesos) e tenta sementes novas do MESMO cenário.
+
+    Exemplo inválido (checar, histórico, vazamento ou comprimento) é sorteado de novo,
+    para o treino não precisar descartar nada e os pesos ficarem como declarados.
+    """
+    rng_c = random.Random(f"{seed}|{split}|{i}|cenario")
+    pesos = [c[2] for c in CENARIOS]
+    guarda = guarda_vazamento()
+    for rodada in range(3):
+        if rodada == 0 and cenario is not None:
+            idx = cenario
+        else:
+            idx = rng_c.choices(range(len(CENARIOS)), weights=pesos, k=1)[0]
         nome, cat, _, fn = CENARIOS[idx]
-        try:
-            fn(ctx)
-            checar(ctx, ctx.msgs)
-        except ExemploInvalido as e:
-            yield ("rejeitado", nome, str(e))
-            continue
-        meta = {
-            "id": f"{split}-{i:05d}", "cenario": nome, "categoria": cat, "estilo": ctx.estilo,
-            "templates": ctx.templates, "periodos": ctx.periodos, "marcadores": sorted(ctx.marcadores),
-            "agora": iso(ctx.agora), "contrato": contrato.hash,
-        }
-        linha = {"messages": ctx.msgs, "meta": meta}
-        if not sem_tools:
-            linha = {"tools": contrato.tools, **linha}
-        yield ("ok", nome, linha)
-        return
+        for tentativa in range(TENTATIVAS_POR_CENARIO):
+            rng = random.Random(f"{seed}|{split}|{i}|{rodada}|{tentativa}")
+            ctx = Ctx(rng, split, contrato, part)
+            try:
+                fn(ctx)
+                checar(ctx, ctx.msgs)
+                msgs, motivo = aplicar_orcamento_historico(ctx.msgs)
+                if motivo:
+                    raise ExemploInvalido("histórico: " + motivo)
+                if msgs is not ctx.msgs:
+                    checar(ctx, msgs)
+                    ctx.msgs = msgs
+                    ctx.marcadores.add("historico_compactado")
+                guarda.checar(ctx, ctx.msgs)
+                perfil, ferramentas = escolher_ferramentas(ctx, rng)
+                tools = [t for t in contrato.tools if t["function"]["name"] in set(ferramentas)]
+                tok = tokens_estimados(tools, ctx.msgs)
+                if tok > LIMITE_TOKENS:
+                    raise ExemploInvalido(f"tamanho: ~{tok} tokens > {LIMITE_TOKENS}")
+            except ExemploInvalido as e:
+                yield ("rejeitado", nome, str(e))
+                continue
+            meta = {
+                "id": f"{split}-{i:05d}", "cenario": nome, "categoria": cat, "estilo": ctx.estilo,
+                "templates": ctx.templates, "periodos": ctx.periodos, "marcadores": sorted(ctx.marcadores),
+                "agora": iso(ctx.agora), "contrato": contrato.hash, "perfil": perfil, "tokens_estimados": tok,
+            }
+            linha = {"ferramentas": ferramentas, "messages": ctx.msgs, "meta": meta}
+            if not sem_tools:
+                linha = {"tools": tools, **linha}
+            yield ("ok", nome, linha)
+            return
+        yield ("cenario_trocado", nome, f"{TENTATIVAS_POR_CENARIO} tentativas inválidas")
     raise RuntimeError(f"não consegui gerar exemplo válido ({split} {i})")
 
 
@@ -11390,16 +15634,23 @@ def main(argv=None) -> int:
         "exemplos_por_ferramenta": Counter(), "estilos": Counter(), "periodos": Counter(), "marcadores": Counter(),
         "chamadas_por_exemplo": Counter(), "turnos_usuario": Counter(), "rejeitados": Counter(), "motivos_rejeicao": Counter(),
         "templates": {"train": set(), "valid": set()}, "caracteres": {"min": None, "max": 0, "soma": 0},
+        "perfis": Counter(), "n_ferramentas_na_lista": Counter(), "cenarios_trocados": Counter(),
+        "tokens_estimados": {"max": 0, "id_max": None, "cenario_max": None, "soma": 0, "acima_de_14000": 0},
+        "novos_r4": 0, "historico_compactado": 0,
     }
     for split, n in (("train", n_train), ("valid", n_valid)):
         caminho = args.saida / f"{split}.jsonl"
         cat_split = Counter()
+        agenda = agenda_cenarios(args.seed, split, n)
         with caminho.open("w", encoding="utf-8") as f:
             for i in range(n):
-                for status, nome, dado in gerar_exemplo(args.seed, split, i, contrato, part, args.sem_tools):
+                for status, nome, dado in gerar_exemplo(args.seed, split, i, contrato, part, args.sem_tools, agenda[i]):
                     if status == "rejeitado":
                         stats["rejeitados"][nome] += 1
                         stats["motivos_rejeicao"][dado.split(":")[0]] += 1
+                        continue
+                    if status == "cenario_trocado":
+                        stats["cenarios_trocados"][nome] += 1
                         continue
                     linha = dado
                     meta = linha["meta"]
@@ -11408,6 +15659,15 @@ def main(argv=None) -> int:
                     cat_split[meta["categoria"]] += 1
                     stats["categorias"][meta["categoria"]] += 1
                     stats["cenarios"][meta["cenario"]] += 1
+                    stats["perfis"][meta["perfil"]] += 1
+                    stats["n_ferramentas_na_lista"][str(len(linha["ferramentas"]))] += 1
+                    stats["novos_r4"] += meta["cenario"] in CENARIOS_NOVOS_R4
+                    stats["historico_compactado"] += "historico_compactado" in meta["marcadores"]
+                    te = stats["tokens_estimados"]
+                    te["soma"] += meta["tokens_estimados"]
+                    te["acima_de_14000"] += meta["tokens_estimados"] > 14000
+                    if meta["tokens_estimados"] > te["max"]:
+                        te.update(max=meta["tokens_estimados"], id_max=meta["id"], cenario_max=meta["cenario"])
                     stats["estilos"][meta["estilo"]] += 1
                     stats["periodos"].update(meta["periodos"])
                     stats["marcadores"].update(meta["marcadores"])
@@ -11435,6 +15695,11 @@ def main(argv=None) -> int:
     c = stats["caracteres"]
     c["media"] = round(c["soma"] / max(1, stats["total"]))
     c["obs"] = "caracteres das mensagens sem system nem tools (o prefixo fixo é medido no train.py com o tokenizer)"
+    te = stats["tokens_estimados"]
+    te["media"] = round(te.pop("soma") / max(1, stats["total"]))
+    te["limite"] = LIMITE_TOKENS
+    te["obs"] = "estimativa conservadora (prefixo chars/3,5 + conversa chars/3,0); o número real sai de train.py --so-tokenizar"
+    stats["fracao_novos_r4"] = round(stats["novos_r4"] / max(1, stats["total"]), 4)
     saida = {k: (dict(sorted(v.items())) if isinstance(v, Counter) else v) for k, v in stats.items()}
     saida["templates"] = {
         "train_distintos": len(stats["templates"]["train"]), "valid_distintos": len(stats["templates"]["valid"]),
@@ -11451,6 +15716,8 @@ def main(argv=None) -> int:
     (args.saida / "stats.json").write_text(json.dumps(saida, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"total": stats["total"], "splits": {k: v["exemplos"] for k, v in stats["splits"].items()},
                       "rejeitados": sum(stats["rejeitados"].values()), "ferramentas_sem_cobertura": faltando,
+                      "fracao_novos_r4": stats["fracao_novos_r4"], "tokens_max": te["max"],
+                      "cenarios_trocados": sum(stats["cenarios_trocados"].values()),
                       "vazamento": vazamento, "cobertura_abaixo_do_minimo": len(cob["abaixo_do_minimo"])}, ensure_ascii=False))
     if cob["abaixo_do_minimo"] and stats["total"] >= V.COBERTURA_A_PARTIR_DE:
         print(f"AVISO: {len(cob['abaixo_do_minimo'])} parâmetro(s)/valor(es) de enum com menos de {cob['minimo']} ocorrências; "

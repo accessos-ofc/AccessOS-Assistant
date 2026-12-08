@@ -342,7 +342,7 @@ LIVRO = {
 CATEGORIA_FALADA = {
     "RONDA": ["ronda", "rondas", "rondas feitas"],
     "MANUTENCAO": ["manutenção", "serviços de manutenção"],
-    "ENTREGA": ["entrega", "entregas", "encomendas"],
+    "ENTREGA": ["entrega", "entregas"],
     "ORIENTACAO": ["orientação", "orientações", "orientações dadas"],
     "OCORRENCIA": ["ocorrência"],
     "OUTRO": ["outros assuntos", "registros diversos"],
@@ -419,6 +419,8 @@ ACOES_ESCRITA = [
     (["abre uma ocorrência de vazamento na garagem", "encerra a ocorrência do portão", "muda o status da ocorrência pra resolvida", "adiciona um comentário na ocorrência de furto", "registra uma ocorrência de barulho no bloco A", "fecha a ocorrência do interfone", "anexa uma foto na ocorrência da garagem", "reabre a ocorrência do vazamento"], "abrir ou encerrar ocorrências", "Incidentes"),
     (["bloqueia a placa {placa}", "coloca a placa {placa} na lista de bloqueio", "cadastra o carro {placa} pro apartamento 101", "tira a placa {placa} da lista negra", "libera a placa {placa} nas cancelas", "inclui o veículo {placa} no cadastro", "remove o bloqueio do carro {placa}", "vincula a placa {placa} ao morador do 302"], "cadastrar ou bloquear veículos", "Veículos"),
     (["anota no livro que a ronda das 22h foi feita", "registra no livro do posto a troca de turno", "escreve no livro que o elevador parou", "fecha a pendência do portão no livro", "lança no livro que o técnico chegou", "anota a ronda da madrugada no livro", "registra no livro a entrega da encomenda", "apaga aquela anotação errada do livro"], "escrever no livro do posto", "Livro de turnos"),
+    (["dá baixa na encomenda do {nome}", "registra a encomenda que chegou pro 1104", "marca a caixa da Amazon como entregue", "avisa o morador do 702 que chegou pacote", "lança a retirada da encomenda do bloco C", "exclui a entrega duplicada do 305"], "registrar ou dar baixa em encomendas", "Entregas"),
+    (["registra a entrada do carro {placa} no subsolo", "dá saída no veículo {placa}", "zera as vagas do apartamento 81", "libera uma vaga extra pro 1203", "lança a estadia do {placa} na zona de visitantes", "ajusta a ocupação da garagem G1"], "registrar entradas, saídas ou ajustar vagas", "Estacionamento"),
     (["reinicia a leitora facial da portaria", "atualiza o firmware da catraca 2", "desliga a cancela da garagem", "manda a catraca 1 ficar liberada", "coloca a leitora facial em modo livre", "reinicia a câmera da garagem", "religa a cancela de saída", "sincroniza as digitais da catraca"], "comandar dispositivos", "Dispositivos"),
 ]
 
