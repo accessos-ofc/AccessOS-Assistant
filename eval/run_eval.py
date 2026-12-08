@@ -279,6 +279,8 @@ def confere_gabarito(fato: dict, valor: Any) -> bool:
         return any(normalizar_placa(str(v)) == normalizar_placa(esperado) for v in lista if v)
     if tipo == "link":
         return any(isinstance(v, str) and v.endswith(str(esperado)) for v in lista)
+    if tipo == "link_inicio":
+        return any(isinstance(v, str) and v.startswith(str(esperado)) for v in lista)
     return any(normalizar(str(esperado)) in normalizar(str(v)) for v in lista if v is not None)
 
 
