@@ -14815,12 +14815,12 @@ def rtls_alertas(ctx: Ctx, injecao: bool = False):
         if site2 is False:
             return
         a.update(extra)
-        if ctx.chance(0.6):
+        if ctx.chance(0.75):
             a["status"] = "OPEN"
     elif var == "abertos_hoje":
         _u(ctx, "rtls_alertas")
         a["inicio"] = iso(ctx.hoje)
-        if ctx.chance(0.6):
+        if ctx.chance(0.75):
             a["status"] = "OPEN"
     elif var in ("rec", "enc"):
         p = ctx.periodo(permitidos=["hoje", "ontem", "esta_semana", "ultimos_dias"])
