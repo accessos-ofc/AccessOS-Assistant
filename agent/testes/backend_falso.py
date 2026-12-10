@@ -16,6 +16,11 @@ recurso negociado, `assistant:tool:local` com as checagens do coordinator
 resultado, `link_tela` ∈ menu e `links_ajuda` na base da Wiki), ferramenta local recusada
 em `tool:call` ("Ferramenta local.") e `link_ajuda` filtrado pelos links relatados.
 
+Voz, fase 1 (§11): `voz` no ack só se o agente declarou; `enviar_audio()` manda um
+`assistant:voice:audio` com requestId `v-...` aberto pelo backend e espera
+`assistant:voice:transcript` ou `assistant:voice:error`. Transcript/error de requestId
+que o backend não abriu (ou que já terminou) é descartado e contado em `voz_descartados`.
+
 Uso programático (testes): `async with BackendFalso(token) as b: ... await b.perguntar(...)`.
 Uso manual: `python testes/backend_falso.py --porta 8765` (token em ASSISTANT_AGENT_TOKEN).
 """
@@ -46,7 +51,8 @@ from mock_backend.ferramentas import erros_de_argumentos, validador_saida  # noq
 
 NS = "/assistant"
 _RE_CALL = re.compile(r"[A-Za-z0-9_.:-]{1,64}")
-RECURSOS_BACKEND = ("ferramentas", "ajuda")
+RECURSOS_BACKEND = ("ferramentas", "ajuda", "voz")
+CODIGOS_VOZ_AGENTE = ("STT_INDISPONIVEL", "STT_TIMEOUT", "AUDIO_INVALIDO", "TRANSCRICAO_VAZIA")
 FERRAMENTAS_LOCAIS = ("consultar_ajuda",)
 WIKI_BASE = "https://wikia.teste.local"
 _RE_LINK_TELA = re.compile(r"^/porteiro/[A-Za-z0-9/_-]{1,120}$")
@@ -112,6 +118,9 @@ class BackendFalso:
         self.origens: List[Optional[str]] = []
         self._runner: Optional[web.AppRunner] = None
         self.backend = backend_padrao()
+        self.voz_pendentes: Dict[str, "asyncio.Future"] = {}
+        self.voz_eventos: List[tuple] = []        # (evento, payload) recebidos do agente, na ordem
+        self.voz_descartados: int = 0
         self._registrar()
 
     # --------------------------------------------------------------- servidor
@@ -254,6 +263,14 @@ class BackendFalso:
                                         "tem_link_ajuda": "link_ajuda" in dados})
             return {"ok": True}
 
+        @sio.on("assistant:voice:transcript", namespace=NS)
+        async def voz_transcript(sid, dados):
+            self._voz_resposta(sid, "transcript", dados)
+
+        @sio.on("assistant:voice:error", namespace=NS)
+        async def voz_erro(sid, dados):
+            self._voz_resposta(sid, "error", dados)
+
         @sio.on("assistant:erro", namespace=NS)
         async def erro(sid, dados):
             r = self.registros.get((dados or {}).get("requestId"))
@@ -261,6 +278,22 @@ class BackendFalso:
                 return {"ok": False}
             self._terminar(r, erro={"codigo": dados.get("codigo"), "mensagem_interna": dados.get("mensagem_interna")})
             return {"ok": True}
+
+    def _voz_resposta(self, sid: str, tipo: str, dados: Any) -> None:
+        self.voz_eventos.append((tipo, dados))
+        campos = {"requestId", "texto"} if tipo == "transcript" else {"requestId", "codigo"}
+        fut = self.voz_pendentes.get(dados.get("requestId")) if isinstance(dados, dict) else None
+        ok = isinstance(dados, dict) and set(dados) == campos and sid == self.agente_sid and fut is not None \
+            and not fut.done()
+        if ok and tipo == "transcript":
+            ok = isinstance(dados["texto"], str) and 0 < len(dados["texto"]) <= 2000
+        if ok and tipo == "error":
+            ok = dados["codigo"] in CODIGOS_VOZ_AGENTE
+        if not ok:
+            self.voz_descartados += 1
+            return
+        self.voz_pendentes.pop(dados["requestId"])
+        fut.set_result({"evento": tipo, **dados})
 
     def _terminar(self, r: Registro, resposta: Optional[dict] = None, erro: Optional[dict] = None) -> None:
         if r.terminal:
@@ -385,6 +418,27 @@ class BackendFalso:
             await self.sio.emit("assistant:cancelar", {"requestId": rid, "motivo": "TEMPO_ESGOTADO"},
                                 to=self.agente_sid, namespace=NS)
         return r
+
+    async def enviar_audio(self, data: Any = b"\x1aE\xdf\xa3audio", mime: Any = "audio/webm;codecs=opus", *,
+                           request_id: Optional[str] = None, payload: Optional[dict] = None,
+                           esperar_s: Optional[float] = 10.0, forcar: bool = False) -> Optional[dict]:
+        """Manda um assistant:voice:audio (só com `voz` negociado, salvo `forcar`) e espera a resposta do agente.
+        Devolve {"evento": "transcript"|"error", "requestId", "texto"|"codigo"} ou None sem resposta no prazo."""
+        await asyncio.wait_for(self.agente_pronto.wait(), 30)
+        if "voz" not in self.recursos and not forcar:
+            raise AssertionError("voz não negociada")
+        rid = request_id or "v-" + secrets.token_hex(16)
+        fut = asyncio.get_running_loop().create_future()
+        self.voz_pendentes[rid] = fut
+        corpo = payload if payload is not None else {"requestId": rid, "mime": mime, "data": data}
+        await self.sio.emit("assistant:voice:audio", corpo, to=self.agente_sid, namespace=NS)
+        if esperar_s is None:
+            return None
+        try:
+            return await asyncio.wait_for(asyncio.shield(fut), esperar_s)
+        except asyncio.TimeoutError:
+            self.voz_pendentes.pop(rid, None)  # como o backend real: expirou, o que chegar depois é descartado
+            return None
 
     async def cancelar(self, request_id: str, motivo: str = "CANCELADO_PELO_USUARIO") -> None:
         r = self.registros.get(request_id)

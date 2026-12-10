@@ -13,6 +13,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Mapping, Optional
 
+from .voz import caminho_socket_padrao
+
 RAIZ_REPO = Path(__file__).resolve().parents[2]
 
 
@@ -88,6 +90,13 @@ class Config:
     # Ajuda (consultar_ajuda, PROTOCOLO_AGENTE.md §3.9): valem só quando o ack do hello não traz `ajuda`
     wiki_base_url: str = "https://wikia.acessos.cloud"
     apps_dominio: str = "acessos.cloud"
+    # Voz, fase 1 (PROTOCOLO_AGENTE.md §11): "voz" no hello só com STT_HABILITADO=1 e o health do STT ok
+    stt_habilitado: bool = False
+    stt_socket: str = ""             # STT_SOCKET; padrão ASSISTANT_DATA_DIR/run/voz/stt.sock
+    stt_timeout_s: float = 20.0      # fila + transcrição; o backend corta em 25 s
+    stt_simultaneas: int = 1         # transcrições ao mesmo tempo (1..2)
+    stt_fila: int = 2                # esperando além das simultâneas; fila cheia = STT_INDISPONIVEL
+    stt_saude_s: float = 15.0        # intervalo do health do STT
 
     @classmethod
     def do_ambiente(cls, env: Optional[Mapping[str, str]] = None) -> "Config":
@@ -117,4 +126,10 @@ class Config:
             concorrencia=_int(env, "ASSISTANT_MAX_CONCORRENCIA", cls.concorrencia, 1, 16),
             wiki_base_url=base_wiki(env.get("ASSISTANT_WIKI_BASE_URL") or cls.wiki_base_url),
             apps_dominio=dominio_apps(env.get("ASSISTANT_APPS_DOMINIO") or cls.apps_dominio),
+            stt_habilitado=(env.get("STT_HABILITADO") or "0").strip() == "1",
+            stt_socket=caminho_socket_padrao(env),
+            stt_timeout_s=_float(env, "STT_TIMEOUT_S", cls.stt_timeout_s, 1.0),
+            stt_simultaneas=_int(env, "STT_MAX_SIMULTANEAS", cls.stt_simultaneas, 1, 2),
+            stt_fila=_int(env, "STT_FILA", cls.stt_fila, 0, 8),
+            stt_saude_s=_float(env, "STT_SAUDE_S", cls.stt_saude_s, 0.1),
         )
