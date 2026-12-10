@@ -309,7 +309,8 @@ mesmo usuário e sessão; caso contrário, não faz nada e responde `ok: true` d
 
 ```ts
 type AssistantReady  = { socketId: string };
-type AssistantStatus = { disponivel: boolean; motivo?: 'AGENTE_DESCONECTADO'|'MODELO_INDISPONIVEL'|'MODULO_DESABILITADO' };
+type AssistantStatus = { disponivel: boolean; motivo?: 'AGENTE_DESCONECTADO'|'MODELO_INDISPONIVEL'|'MODULO_DESABILITADO';
+                         voz: boolean };   // (voz, fase 1) §11.1; sempre false com disponivel false
 type AssistantDelta  = { requestId: string; seq: number; texto: string; descartar?: true };
 type AssistantResposta = {
   requestId: string; conversaId: string;
@@ -849,7 +850,8 @@ Um registro por pedido, gravado ao chegar a um estado terminal, por
     ferramentas: Array<{ nome: string, argumentos: object | null, codigo: 'OK' | CodigoErro,
                          total: number | null, itens: number | null, truncado: boolean | null,
                          latencia_ms: number, efeito_colateral?: string }>,
-    entrada?: { tipo: 'voz', duracaoMs: number, bytes: number, mime: string }, // (voz, §11.5) nunca a transcrição
+    entrada?: 'voz',               // (voz, §11.5) pergunta ditada; nunca a transcrição
+    voz?: { duracao_ms: number, bytes: number, mime: string } | null, // (voz, §11.5) só com entrada
     resposta: { chars: number, fontes: string[], link_tela: string | null } | null,
     estado: 'CONCLUIDO' | 'ERRO' | 'TEMPO_ESGOTADO' | 'CANCELADO',
     codigo_erro: string | null,
@@ -1006,8 +1008,12 @@ hashes do contrato (§1.1), e `assistant:pergunta` (§3.5) mantém o conjunto ex
 - **PWA:** o mesmo `assistant:status` (§3.3) ganha um booleano, sem canal novo:
   `type AssistantStatus = { disponivel: boolean; voz: boolean; motivo?: ... }`. Como `voz`
   depende do tenant do socket, o backend o calcula por socket (o payload continua sem dado de
-  tenant, só o booleano) e reemite quando muda o agente ou o módulo (`tenant-modules:updated`).
-  `voz` é sempre `false` quando `disponivel` é `false`.
+  tenant, só o booleano) e reemite quando muda o agente ou o estado do modelo. O módulo do tenant
+  é lido na conexão e de novo a cada `assistant:voice:start`: se `ASSISTANT_VOICE` mudou com o
+  socket aberto, o socket só recebe o `assistant:status` novo no próximo `start` (o que foi
+  recusado com `VOZ_DESABILITADA` já vem seguido do status com `voz:false`) ou na reconexão; o
+  `/assistant-user` não escuta `tenant-modules:updated`. `voz` é sempre `false` quando
+  `disponivel` é `false` (inclusive no status de `MODULO_DESABILITADO`).
 
 ### 11.2 PWA ↔ backend (`/assistant-user`, o mesmo socket do assistente)
 
@@ -1026,10 +1032,14 @@ type VoiceStart  = { clientRef: string; mime: string };          // clientRef: u
 type VoiceStartAck =
   | { ok: true; requestId: string; maxBytes: 1048576; maxDurationMs: 35000; maxChunkBytes: 65536 }
   | { ok: false; codigo: 'VOZ_DESABILITADA' | 'AGENTE_INDISPONIVEL' | 'GRAVACAO_EM_ANDAMENTO'
-                       | 'LIMITE_TAXA' | 'MIME_INVALIDO' | 'SEM_PERMISSAO' };
+                       | 'LIMITE_TAXA' | 'MIME_INVALIDO' | 'SEM_PERMISSAO'
+                       | 'PEDIDO_INVALIDO' };   // payload malformado (clientRef, campo extra)
 type VoiceChunk  = { requestId: string; seq: number; data: ArrayBuffer };   // seq inteiro a partir de 0
 type VoiceEnd    = { requestId: string; duracaoMs: number };              // inteiro
-type VoiceEndAck = { ok: true } | { ok: false; codigo: string };          // ex.: AUDIO_LONGO, AUDIO_VAZIO
+type VoiceEndAck = { ok: true }
+  | { ok: false; codigo: 'AUDIO_LONGO' | 'AUDIO_VAZIO' | 'AGENTE_INDISPONIVEL'
+                       | 'AUDIO_INVALIDO'      // payload do end malformado (a gravação é descartada)
+                       | 'CANCELADO' };        // gravação desconhecida, de outro socket ou já encerrada
 type VoiceCancel = { requestId: string };
 // backend → PWA
 type VoiceTranscript = { requestId: string; texto: string };              // trim, até 2000 caracteres
@@ -1041,18 +1051,26 @@ type VoiceError = { requestId: string;
 - **`mime`**, lista branca, comparada sem espaços nem maiúsculas e sem parâmetros além de
   `codecs`: `audio/webm;codecs=opus`, `audio/ogg;codecs=opus`, `audio/mp4`, `audio/webm`,
   `audio/ogg`. Fora dela, `MIME_INVALIDO` no ack do `start`.
-- **`start`:** o ack de sucesso traz o `requestId` de voz (espaço próprio, prefixo `v-` ou
-  registro separado; nunca se confunde com o `requestId` de pergunta). Os pedaços só começam
+- **`start`:** o ack de sucesso traz o `requestId` de voz (espaço próprio: `v-` + 32 hex,
+  `^v-[0-9a-f]{32}$`; nunca se confunde com o `requestId` de pergunta). `clientRef` segue
+  `^[A-Za-z0-9_-]{8,64}$` (o PWA manda um UUID v4); o mesmo `clientRef` no mesmo socket antes do
+  primeiro pedaço devolve o mesmo ack (ack perdido). `PEDIDO_INVALIDO` é extensão do backend para
+  payload malformado; o PWA trata código desconhecido como falha genérica. Os pedaços só começam
   **depois** desse ack (o gate de admissão de pacotes do socket, `socket-packet-admission.ts`,
   continua valendo).
 - **`chunk`:** o backend confere `seq` estritamente crescente e sem buraco, pedaço com até 64 KB e
   total até 1 MB. Violação descarta tudo e emite `assistant:voice:error` com `AUDIO_INVALIDO`
   (seq) ou `AUDIO_GRANDE` (tamanho).
-- **`end`:** `duracaoMs > 35000` → `AUDIO_LONGO`; total de 0 bytes → `AUDIO_VAZIO`. O backend junta
-  os pedaços **só em memória** e envia **um** `assistant:voice:audio` ao agente (§11.3).
+- **`end`:** `duracaoMs > 35000` → `AUDIO_LONGO`; total de 0 bytes → `AUDIO_VAZIO`. Essas recusas
+  (e `AGENTE_INDISPONIVEL`, `AUDIO_INVALIDO`, `CANCELADO`) voltam **só no ack** do `end`, sem
+  `assistant:voice:error` à parte. O backend junta os pedaços **só em memória** e envia **um**
+  `assistant:voice:audio` ao agente (§11.3).
 - **`cancel`:** descarta os buffers; se o áudio já foi ao agente, a transcrição que voltar é
-  ignorada.
-- **Limites:** uma gravação ativa por socket (`GRAVACAO_EM_ANDAMENTO`); gravação aberta sem `end`
+  ignorada. O cancelamento pelo usuário não emite nada; `assistant:voice:error` com `CANCELADO`
+  só sai quando a gravação fica 45 s aberta sem `end`.
+- **Limites:** uma gravação ativa por socket e por usuário em todas as abas, gravando ou esperando
+  a transcrição (`GRAVACAO_EM_ANDAMENTO`); até 8 ativas por tenant e 32 gravando no backend
+  inteiro (`LIMITE_TAXA`); pedaços com teto próprio de 60 pacotes/10 s por socket; gravação aberta sem `end`
   por 45 s é descartada; sem transcrição do agente em 25 s, `STT_TIMEOUT`. Desconexão do socket
   do usuário descarta tudo, e a transcrição **nunca** vai para outro socket. Taxa de voz separada
   da de texto, no padrão de `assistant-rate-limiter.ts`: 12 gravações/min por usuário e 120/min
@@ -1117,8 +1135,9 @@ type AgentVoiceError = { requestId: string;
 - A transcrição bruta **não** vai para auditoria nem para log, no backend, no agente e no STT. Os
   logs do agente e do STT trazem só o prefixo do `requestId`, bytes, MIME, tempos e códigos.
 - Auditoria (§7): o registro `ASSISTANT_QUERY` da pergunta que o usuário **enviar** depois ganha
-  só metadados de voz, `entrada: { tipo: 'voz', duracaoMs: number, bytes: number, mime: string }`,
+  só metadados de voz, `entrada: 'voz'` e `voz: { duracao_ms: number, bytes: number, mime: string }`,
   casando o `voiceRequestId` de `assistant:ask.entrada` com os metadados que o backend guardou em
-  memória por alguns minutos (só do mesmo usuário e sessão; sem casamento, a pergunta é auditada
-  como texto). Transcrições canceladas ou não enviadas não geram registro.
+  memória por 5 minutos, de uso único (só do mesmo usuário e sessão; sem casamento, o registro
+  fica com `entrada: 'voz'` e `voz: null`). `entrada` malformado recusa a pergunta com
+  `PEDIDO_INVALIDO` (detalhe `entrada`). Transcrições canceladas ou não enviadas não geram registro.
 - UI: aviso fixo curto perto do botão: "A voz é transcrita no servidor da empresa e não é gravada."
