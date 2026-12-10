@@ -306,12 +306,61 @@ class TestServidorSTT(ComSTT):
         self.motor.liberar.set()
         self.assertEqual(await primeira, TEXTO_SECRETO)
 
-    async def test_timeout_do_cliente(self):
+    async def _esperar(self, cond, vezes: int = 100) -> None:
+        for _ in range(vezes):
+            if cond():
+                return
+            await asyncio.sleep(0.02)
+
+    async def test_timeout_do_cliente_na_fila_nao_transcreve(self):
+        # simultaneas=1, fila=2: um pedido no motor e dois que o cliente abandona na fila.
+        await self.subir_stt()
+        self.motor.liberar.clear()
+        c = ClienteSTT(self.caminho)
+        primeira = asyncio.ensure_future(c.transcrever(AUDIO_SECRETO, WEBM, 5))
+        await self._esperar(lambda: self.srv.em_andamento)
+        with self.assertLogs("accessos_agente.voz", level=logging.DEBUG) as cap:
+            for _ in range(2):
+                with self.assertRaises(ErroVoz) as e:
+                    await c.transcrever(AUDIO_SECRETO, WEBM, 0.3)
+                self.assertEqual(e.exception.codigo, "STT_TIMEOUT")
+            # As vagas da fila voltam sem esperar o motor: só o pedido em andamento segue ocupando.
+            await self._esperar(lambda: self.srv.ocupacao == 1)
+        _sem_conteudo(self, cap)
+        self.assertEqual((self.srv.ocupacao, self.srv.abandonados), (1, 2))
+        nova = asyncio.ensure_future(c.transcrever(AUDIO_SECRETO, WEBM, 5))  # fila livre: não é STT_INDISPONIVEL
+        await self._esperar(lambda: self.srv.ocupacao == 2)
+        self.motor.liberar.set()
+        self.assertEqual(await primeira, TEXTO_SECRETO)
+        self.assertEqual(await nova, TEXTO_SECRETO)
+        self.assertEqual(len(self.motor.recebidos), 2)  # os abandonados nunca chegaram ao motor
+        self.assertEqual(self.srv.atendidos, 2)
+        self.assertEqual((await c.saude())["abandonados"], 2)
+
+    async def test_bytes_alem_do_corpo_na_fila_descartados(self):
+        await self.subir_stt()
+        self.motor.liberar.clear()
+        c = ClienteSTT(self.caminho)
+        primeira = asyncio.ensure_future(c.transcrever(AUDIO_SECRETO, WEBM, 5))
+        await self._esperar(lambda: self.srv.em_andamento)
+        r, w = await asyncio.open_unix_connection(self.caminho)
+        w.write(montar({"v": 1, "op": "transcrever", "mime": WEBM, "bytes": 10}) + b"z" * 10 + b"sobra")
+        await w.drain()
+        self.assertEqual(await asyncio.wait_for(r.read(), 5), b"")  # fora do protocolo: fecha sem resposta
+        w.close()
+        self.assertEqual(self.srv.ocupacao, 1)
+        self.motor.liberar.set()
+        self.assertEqual(await primeira, TEXTO_SECRETO)
+        self.assertEqual(len(self.motor.recebidos), 1)
+
+    async def test_timeout_do_cliente_em_andamento(self):
+        # Já no motor não dá para interromper a thread: termina, a resposta vai para ninguém e a vaga volta.
         await self.subir_stt()
         self.motor.liberar.clear()
         with self.assertRaises(ErroVoz) as e:
             await ClienteSTT(self.caminho).transcrever(AUDIO_SECRETO, WEBM, 0.3)
         self.assertEqual(e.exception.codigo, "STT_TIMEOUT")
+        self.assertEqual(len(self.motor.recebidos), 1)
         self.motor.liberar.set()
         for _ in range(100):  # o servidor termina, tenta responder a quem já foi embora e libera a vaga
             if self.srv.ocupacao == 0:

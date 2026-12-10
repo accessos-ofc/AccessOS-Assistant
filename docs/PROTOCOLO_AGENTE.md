@@ -1298,7 +1298,10 @@ type AgentVoiceError = { requestId: string;
   big-endian com o tamanho do cabeçalho JSON, o cabeçalho e, na transcrição, o corpo.
   `{"v":1,"op":"saude"}` → `{"ok":true,"pronto":true,"modelo",...}`;
   `{"v":1,"op":"transcrever","mime","bytes":N}` + N octetos → `{"ok":true,"texto"}` ou
-  `{"ok":false,"codigo"}`.
+  `{"ok":false,"codigo"}`. O cliente não faz half-close: fecha a conexão só quando desiste
+  (prazo do agente, queda do backend, cancelamento). Pedido cuja conexão fechou enquanto esperava
+  a vez na fila do STT é descartado sem transcrever e libera a vaga na hora (o health conta em
+  `abandonados`); o que já está no motor termina, e a resposta é descartada.
 - Decodificação com PyAV a partir de `BytesIO` (nada em disco), demuxer escolhido pelo MIME, só
   opus/vorbis/aac, para PCM 16 kHz mono float32, até 35 s decodificados. Falha de decodificação
   ou áudio longo demais → `AUDIO_INVALIDO`. O corpo e o PCM são zerados no fim.
