@@ -3,6 +3,7 @@
 #   - vLLM: PID, processos da sessão, /health, /v1/models, vigia, violações;
 #   - GPU por PID: em que GPU cada processo do assistente aparece (e a GPU 0);
 #   - treino: PID e GPU, se houver um em execução;
+#   - voz (STT): PID, GPU, vigia, health e permissão do socket, depois da 1ª subir_voz.sh;
 #   - disco: espaço livre em / e no disco de ASSISTANT_DATA_DIR, tamanhos de
 #     logs, venvs, modelo e caches, e caches conhecidos no disco do sistema
 #     alterados depois da instalação (deve sair vazio).
@@ -34,7 +35,11 @@ indice_da_gpu() { awk -F', *' -v u="${1,,}" 'tolower($2) == u {print $1}' <<< "$
 mostrar_processo() {
   local papel="$1" arq="$2" pid pids linhas parar religar
   parar="deploy/nativo/parar_${papel}.sh"
-  if [[ "$papel" == "vllm" ]]; then religar="deploy/nativo/subir_vllm.sh --so-vigia"; else religar="deploy/nativo/treinar.sh vigia"; fi
+  case "$papel" in
+    vllm) religar="deploy/nativo/subir_vllm.sh --so-vigia" ;;
+    voz) religar="deploy/nativo/subir_voz.sh --recriar" ;;
+    *) religar="deploy/nativo/treinar.sh vigia" ;;
+  esac
   echo "-- ${papel} --"
   [[ -f "${N_RUN}/${papel}.violacao" ]] && falha "   VIOLAÇÃO registrada: $(cat "${N_RUN}/${papel}.violacao") (a próxima subida exige --violacao-conferida)"
   if [[ ! -f "$arq" ]]; then echo "   não registrado (${arq})"; return 1; fi
@@ -90,6 +95,17 @@ for m in json.load(sys.stdin).get("data", []):
   [[ -f "${N_RUN}/vllm.info" ]] && sed 's/^/   info: /' "${N_RUN}/vllm.info" | grep -E 'INICIO|LOGGING|LORA_NAME|ADAPTADOR|NUMA|MEMORIA'
 fi
 mostrar_processo treino "${N_RUN}/treino.pid" || true
+# STT da voz (fase 1): só aparece depois da primeira subir_voz.sh.
+if [[ -f "${N_RUN}/voz.info" || -f "${N_RUN}/voz.pid" ]] && mostrar_processo voz "${N_RUN}/voz.pid"; then
+  sock="$(sed -n 's/^STT_SOCKET=//p' "${N_RUN}/voz.info" 2>/dev/null | tail -1)"
+  if [[ -n "$sock" ]] && saude="$(cd "${REPO_DIR}/agent" && STT_SOCKET="$sock" "$PY_HOST" -s -B -m accessos_agente.voz.servidor saude 2>/dev/null)"; then
+    echo "   health: OK ${saude}"
+  else
+    echo "   health: sem resposta em ${sock:-?} (carregando o modelo ou com erro; veja ${N_LOGS}/voz.log)"
+  fi
+  [[ -n "$sock" && -S "$sock" ]] && echo "   socket: ${sock} ($(stat -c '%a %U:%G' "$sock" 2>/dev/null))"
+  [[ -f "${N_RUN}/voz.info" ]] && sed 's/^/   info: /' "${N_RUN}/voz.info" | grep -E 'INICIO|STT_MODELO|STT_DEVICE|STT_GPU|NUMA|MEMORIA'
+fi
 
 echo "-- GPUs --"
 if [[ -n "$GPUS" ]]; then
@@ -106,7 +122,7 @@ alerta="${PREFLIGHT_ALERTA_RAIZ_GB:-15}"
 livre_raiz="$(df -P -B1G / | awk 'NR == 2 {print $4}')"
 (( livre_raiz < alerta )) && aviso "   Disco do sistema com ${livre_raiz} GB livres (< ${alerta} GB): a produção está enchendo o disco; o assistente não grava lá."
 du -sh "$N_LOGS" "$N_VENVS" "$N_MODELS" "$N_CACHE" "$N_TREINO" 2>/dev/null | awk '{printf "   %-8s %s\n", $1, $2}'
-for l in "$N_LOGS"/vllm.log* "$N_LOGS"/treino*.log* "$N_LOGS"/vigia-*.log; do
+for l in "$N_LOGS"/vllm.log* "$N_LOGS"/treino*.log* "$N_LOGS"/voz.log* "$N_LOGS"/vigia-*.log; do
   [[ -e "$l" ]] && printf '   log %-8s %s\n' "$(du -shL "$l" 2>/dev/null | awk '{print $1}')" "$l"
 done
 vaz="$(verificar_vazamentos)"

@@ -115,6 +115,7 @@ VENV_VLLM="${N_VENVS}/venv-vllm"
 VENV_TREINO="${N_VENVS}/venv-treino"
 VENV_EVAL="${N_VENVS}/venv-eval"
 VENV_AGENTE="${N_VENVS}/venv-agente"
+VENV_VOZ="${N_VENVS}/venv-voz"
 UV_BIN="${N_FERRAMENTAS}/bin/uv"
 MODELO_DIR="${N_MODELS}/${BASE_MODEL_DIRNAME:-Qwen3.5-9B}"
 # Saídas do treino: por padrão dentro de ASSISTANT_DATA_DIR (o .env não aceita referências).
