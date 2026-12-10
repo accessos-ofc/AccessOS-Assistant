@@ -62,6 +62,8 @@ em Enviar. TTS é a fase 2. Detalhes: PROTOCOLO_AGENTE.md §11.
 - Até `STT_MAX_SIMULTANEAS` transcrições e `STT_FILA` esperando (fila cheia: `STT_INDISPONIVEL`),
   prazo `STT_TIMEOUT_S` (`STT_TIMEOUT`); MIME fora da lista ou áudio vazio/maior que 1 MiB:
   `AUDIO_INVALIDO`; texto em branco: `TRANSCRICAO_VAZIA`. Tudo assíncrono, sem bloquear o laço.
+- Pedido que o agente abandona (prazo, queda do backend) enquanto espera na fila do STT é
+  descartado pelo servidor sem transcrever, e a vaga da fila volta na hora.
 - Servidor: `python -m accessos_agente.voz.servidor` (venv-voz, `requirements-voz.txt`),
   `python -m accessos_agente.voz.servidor saude` para conferir. Sobe com
   `deploy/nativo/subir_voz.sh` (RUNBOOK N12).

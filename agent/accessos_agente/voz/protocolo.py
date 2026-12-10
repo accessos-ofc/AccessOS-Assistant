@@ -7,7 +7,9 @@ Cada mensagem é `u32 big-endian` com o tamanho do cabeçalho, o cabeçalho em J
     pedido  {"v":1, "op":"transcrever", "mime":"audio/webm;codecs=opus", "bytes":N} + N octetos
     resposta {"ok":true, ...} | {"ok":false, "codigo":"AUDIO_INVALIDO"|...}
 
-Uma conexão por pedido. Só biblioteca padrão.
+Uma conexão por pedido. O cliente não faz half-close: depois do corpo, espera a resposta
+com a conexão aberta e só fecha quando desiste (prazo, cancelamento). O servidor trata EOF
+antes da vez do pedido como abandono e descarta o pedido sem transcrever. Só biblioteca padrão.
 """
 
 from __future__ import annotations

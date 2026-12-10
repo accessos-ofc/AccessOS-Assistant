@@ -16,7 +16,9 @@ STT_THREADS, language="pt", vad_filter=True, beam_size=1, sem initial_prompt
 
 Limites: 1 MiB por áudio, 35 s decodificados, STT_MAX_SIMULTANEAS transcrições ao
 mesmo tempo (1 ou 2) e STT_FILA esperando; acima disso responde STT_INDISPONIVEL na
-hora. O áudio só existe em memória (bytearray e arrays numpy zerados no fim).
+hora. Pedido cuja conexão fechou enquanto esperava a vez (prazo do agente, queda do
+backend, cancelamento) é descartado sem transcrever e libera a vaga na hora. O áudio só
+existe em memória (bytearray e arrays numpy zerados no fim).
 Log: tamanhos, MIME, tempos e códigos. Nunca o áudio nem o texto.
 """
 
@@ -209,6 +211,7 @@ class ServidorSTT:
         self.em_andamento = 0
         self.conexoes = 0
         self.atendidos = 0
+        self.abandonados = 0       # descartados na fila porque o cliente fechou antes da vez
         self._servidor: Optional[asyncio.AbstractServer] = None
         self._parar = asyncio.Event()
 
@@ -259,7 +262,8 @@ class ServidorSTT:
                 await self._responder(writer, {"ok": True, "pronto": True, "versao": VERSAO, **self.info,
                                                "simultaneas": self.cfg.simultaneas, "fila": self.cfg.fila,
                                                "em_andamento": self.em_andamento, "ocupacao": self.ocupacao,
-                                               "atendidos": self.atendidos})
+                                               "atendidos": self.atendidos,
+                                               "abandonados": self.abandonados})
                 return
             await self._transcrever(cab, reader, writer)
         finally:
@@ -267,6 +271,41 @@ class ServidorSTT:
             writer.close()
             with contextlib.suppress(Exception):
                 await writer.wait_closed()
+
+    def _soltar_se_adquiriu(self, vez: asyncio.Task[bool]) -> None:
+        if not vez.cancelled() and vez.exception() is None:
+            self._sem.release()
+
+    async def _aguardar_vez(self, reader: asyncio.StreamReader) -> Optional[str]:
+        """Espera a vez no semáforo vigiando a conexão do pedido (o corpo já foi lido inteiro).
+
+        None: a vaga foi adquirida e quem chama a libera. Senão, o motivo do descarte, sem vaga:
+        "abandonado" (EOF ou erro na conexão: o cliente desistiu enquanto esperava) ou
+        "excedente" (bytes além do corpo anunciado, fora do protocolo). O cliente não faz
+        half-close: EOF depois do corpo só acontece quando ele fechou a conexão.
+        """
+        loop = asyncio.get_running_loop()
+        vez = loop.create_task(self._sem.acquire())
+        vigia = loop.create_task(reader.read(1))
+        try:
+            await asyncio.wait((vez, vigia), return_when=asyncio.FIRST_COMPLETED)
+            vigia.cancel()
+            vez.cancel()
+            await asyncio.wait((vez, vigia))
+        except BaseException:  # servidor encerrando: não perder a vaga se o acquire já tinha passado
+            vigia.cancel()
+            vez.cancel()
+            vez.add_done_callback(self._soltar_se_adquiriu)
+            raise
+        adquiriu = not vez.cancelled() and vez.exception() is None
+        motivo: Optional[str] = None
+        if not vigia.cancelled():
+            motivo = "excedente" if vigia.exception() is None and vigia.result() else "abandonado"
+        elif reader.at_eof() or reader.exception() is not None or not adquiriu:
+            motivo = "abandonado"
+        if motivo is not None and adquiriu:
+            self._sem.release()
+        return motivo
 
     async def _transcrever(self, cab: Dict[str, Any], reader: asyncio.StreamReader,
                            writer: asyncio.StreamWriter) -> None:
@@ -290,13 +329,21 @@ class ServidorSTT:
             except (asyncio.IncompleteReadError, asyncio.TimeoutError, ConnectionError):
                 log.warning("transcrição descartada: corpo incompleto (%d bytes esperados)", n)
                 return
-            async with self._sem:
+            motivo = await self._aguardar_vez(reader)
+            if motivo is not None:
+                # Cliente foi embora (prazo do agente, queda do backend, cancelamento) antes da vez:
+                # não transcreve áudio cuja resposta ninguém vai ler e libera a vaga da fila já.
+                self.abandonados += 1
+                log.warning("transcrição descartada antes da vez: %s em %.2fs (%d bytes, %s)", motivo,
+                            time.monotonic() - t0, n, mime)
+                return
+            try:
                 self.em_andamento += 1
-                try:
-                    r = await asyncio.get_running_loop().run_in_executor(self._pool, self.motor.transcrever,
-                                                                         corpo, mime)
-                finally:
-                    self.em_andamento -= 1
+                r = await asyncio.get_running_loop().run_in_executor(self._pool, self.motor.transcrever,
+                                                                     corpo, mime)
+            finally:
+                self.em_andamento -= 1
+                self._sem.release()
             self.atendidos += 1
             log.info("transcrição ok em %.2fs (%d bytes, %s, %.1fs de áudio)", time.monotonic() - t0, n, mime,
                      float(r.get("duracao_s") or 0.0))
