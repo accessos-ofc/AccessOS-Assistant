@@ -30,6 +30,7 @@
 #   deploy/nativo/instalar.sh treino     # só o venv do treino
 #   deploy/nativo/instalar.sh eval       # só o venv da avaliação (Python puro)
 #   deploy/nativo/instalar.sh agente     # só o venv do agente (cliente Socket.IO, sem GPU)
+#   deploy/nativo/instalar.sh voz        # só o venv do STT da voz (faster-whisper + PyAV; fora de "tudo")
 #   deploy/nativo/instalar.sh --verificar   # não instala: só confere versões e espaço
 set -euo pipefail
 
@@ -39,10 +40,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/ambiente.sh"
 ALVO="${1:-tudo}"
 VERIFICAR=0
 case "$ALVO" in
-  tudo|vllm|treino|eval|agente) ;;
+  tudo|vllm|treino|eval|agente|voz) ;;
   --verificar) VERIFICAR=1; ALVO=tudo ;;
-  -h|--help) sed -n '2,27p' "${BASH_SOURCE[0]}"; exit 0 ;;
-  *) abortar "Alvo desconhecido '${ALVO}'. Use: tudo, vllm, treino, eval, agente ou --verificar." ;;
+  -h|--help) sed -n '2,34p' "${BASH_SOURCE[0]}"; exit 0 ;;
+  *) abortar "Alvo desconhecido '${ALVO}'. Use: tudo, vllm, treino, eval, agente, voz ou --verificar." ;;
 esac
 faz() { [[ "$ALVO" == "tudo" || "$ALVO" == "$1" ]]; }
 
@@ -340,6 +341,19 @@ if faz agente; then
   if (( ! VERIFICAR )); then
     "${VENV_AGENTE}/bin/python" -I -c 'import socketio, aiohttp; print("[INFO] venv-agente: python-socketio", socketio.__version__ if hasattr(socketio, "__version__") else "?", "| aiohttp", aiohttp.__version__)'
     registrar_freeze "$VENV_AGENTE"
+  fi
+fi
+
+# venv-voz só quando pedido explicitamente: ~1 GB (CTranslate2, onnxruntime, PyAV) que
+# quem roda sem voz não precisa.
+if [[ "$ALVO" == "voz" ]]; then
+  echo; echo "-- venv-voz --"
+  # agent/accessos_agente/voz/servidor.py: faster-whisper + PyAV + numpy (requisitos/voz.in -> agent/requirements-voz.txt).
+  criar_venv "$VENV_VOZ"
+  instalar_lock "$VENV_VOZ" "${REQUISITOS_DIR}/voz.lock.txt"
+  if (( ! VERIFICAR )); then
+    "${VENV_VOZ}/bin/python" -I -c 'import faster_whisper, av, numpy; print("[INFO] venv-voz: faster-whisper", faster_whisper.__version__, "| av", av.__version__, "| numpy", numpy.__version__)'
+    registrar_freeze "$VENV_VOZ"
   fi
 fi
 

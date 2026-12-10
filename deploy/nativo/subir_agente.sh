@@ -9,7 +9,8 @@
 # Ordem (falha fechada):
 #   1. recusa se já houver um agente rodando (--recriar para antes o atual);
 #   2. confere venv-agente, ASSISTANT_BACKEND_URL e ASSISTANT_AGENT_TOKEN (sem imprimir o token);
-#   3. confere o vLLM e o modelo (python -m accessos_agente saude);
+#   3. confere o vLLM e o modelo (python -m accessos_agente saude) e, com
+#      STT_HABILITADO=1, o STT da voz (só avisa: sem STT o agente sobe sem "voz");
 #   4. lança em segundo plano com CUDA_VISIBLE_DEVICES vazio, CPUs no NUMA1,
 #      nice/ionice leves e limite de memória; PID em run/agente.pid, log em
 #      logs/agente.log (rotacionado);
@@ -31,7 +32,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --recriar) RECRIAR=1; shift ;;
     --timeout) [[ $# -ge 2 ]] || abortar "--timeout exige um valor."; TIMEOUT="$2"; shift 2 ;;
-    -h|--help) sed -n '2,22p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '2,23p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) abortar "Argumento desconhecido: $1" ;;
   esac
 done
@@ -76,6 +77,16 @@ info "Conferindo o vLLM e o modelo ${VLLM_MODEL}..."
 (cd "$AGENT_DIR" && "$PY_AGENTE" -s -B -m accessos_agente saude > "${N_TMP}/agente-saude.json" 2>&1) \
   || { sed 's/^/        /' "${N_TMP}/agente-saude.json" >&2; abortar "vLLM ou modelo ${VLLM_MODEL} indisponível (deploy/nativo/status.sh)."; }
 ok "vLLM pronto com ${VLLM_MODEL}."
+
+# Voz (fase 1): o agente só declara "voz" no hello com STT_HABILITADO=1 e o STT respondendo.
+export STT_SOCKET="${STT_SOCKET:-${DADOS}/run/voz/stt.sock}"
+if [[ "${STT_HABILITADO:-0}" == "1" ]]; then
+  if (cd "$AGENT_DIR" && "$PY_AGENTE" -s -B -m accessos_agente.voz.servidor saude > /dev/null 2>&1); then
+    ok "STT da voz respondendo em ${STT_SOCKET}: o agente vai declarar \"voz\" no hello."
+  else
+    aviso "STT_HABILITADO=1, mas o STT não respondeu em ${STT_SOCKET} (deploy/nativo/subir_voz.sh): o agente sobe SEM voz; depois de subir o STT, rode subir_agente.sh --recriar."
+  fi
+fi
 
 numa_prefixo "${AGENTE_CPUSET:-16-31,48-63}" "${AGENTE_CPUSET_MEMS:-1}" preferido
 memoria_prefixo agente "${AGENTE_MEM_LIMIT:-2g}"
