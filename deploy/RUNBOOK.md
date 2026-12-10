@@ -238,6 +238,7 @@ deploy/scripts/teste_carga_lora.sh accessos-lora-carga
 | Validar/trocar adaptador | `deploy/scripts/load_adapter.sh v2` (mostra os passos; a quente com `VLLM_ALLOW_RUNTIME_LORA_UPDATING=1`) |
 | Parar o vLLM | `deploy/nativo/parar_vllm.sh` |
 | Parar o treino | `deploy/nativo/parar_treino.sh` (checkpoints ficam; retome com `treinar.sh completo <nome> --retomar`) |
+| Subir / parar o STT da voz (N12) | `deploy/nativo/subir_voz.sh [--recriar]` / `deploy/nativo/parar_voz.sh` |
 | Religar a vigia (status.sh avisou que não está rodando) | `deploy/nativo/subir_vllm.sh --so-vigia` / `deploy/nativo/treinar.sh vigia` |
 | Remover tudo (mantém `treino/`) | `deploy/nativo/parar_treino.sh && deploy/nativo/parar_vllm.sh && deploy/scripts/remover_dados.sh` |
 
@@ -267,6 +268,49 @@ depois da troca de modo). **Nunca** use `pkill python`,
 | vLLM some depois do logout | escopo `systemd-run --user` sem linger | Só acontece com linger desligado e `NATIVO_LIMITE_MEMORIA` forçado; o padrão `auto` não usa cgroup sem linger |
 | Caches listados em `status.sh` como alterados no disco do sistema | algum processo ignorou HOME/XDG | Veja o caminho listado e acrescente a variável em `nativo/ambiente.sh` |
 | `Já existe um vLLM nativo rodando` | segunda subida | `deploy/nativo/subir_vllm.sh --recriar` |
+
+### N12. Voz, fase 1: servidor de STT (só transcrição)
+
+O agente transcreve o áudio do PWA num **processo separado** de STT (faster-whisper,
+`python -m accessos_agente.voz.servidor`), que escuta **só** num unix socket
+(`ASSISTANT_DATA_DIR/run/voz/stt.sock`, 0600) e **não abre porta**. Protocolo e privacidade:
+[`docs/PROTOCOLO_AGENTE.md` §11](../docs/PROTOCOLO_AGENTE.md#11-voz-fase-1). TTS é a fase 2.
+
+```bash
+deploy/nativo/instalar.sh voz            # venv-voz (~1 GB; fora de "tudo"), lock com hash
+# deploy/.env: STT_HABILITADO=1 (o resto tem padrão: CPU, large-v3-turbo, int8)
+deploy/nativo/subir_voz.sh               # 1ª vez baixa o modelo para cache/huggingface (minutos)
+deploy/nativo/subir_agente.sh --recriar  # o agente só declara "voz" no hello com o STT respondendo
+deploy/nativo/status.sh                  # seção "voz": PID, GPU por PID, vigia, health, socket
+deploy/nativo/parar_voz.sh               # o agente segue no ar e responde STT_INDISPONIVEL ao áudio
+```
+
+- **Ordem fixa:** backend com voz → vLLM → STT → agente. Se o STT subir depois do agente, rode
+  `subir_agente.sh --recriar` (o recurso `voz` só entra no `hello`). Se o STT cair, o agente
+  responde `STT_INDISPONIVEL` até ele voltar; não precisa reiniciar o agente.
+- **CPU por padrão** (`STT_DEVICE=cpu`, `int8`, `CUDA_VISIBLE_DEVICES` vazio, CPUs `VOZ_CPUSET` no
+  NUMA1, memória `VOZ_MEM_LIMIT`, padrão 6g). A vigia sobe com o papel `voz` e mata o processo se
+  ele aparecer em qualquer GPU.
+- **GPU (opcional):** `STT_DEVICE=cuda` + `STT_GPU_UUID` (UUID de `nvidia-smi -L`; **nunca a GPU
+  0**, a guarda recusa a GPU 0 e `GPU_PROIBIDA_UUID`). A GPU pode ser a do vLLM, que precisa
+  estar no ar antes: nela só se aceitam os processos da sessão do vLLM. A vigia do papel `voz`
+  confere por PID que o STT fica só nessa GPU. O lock não traz cuBLAS 12/cuDNN 9: instale-os no
+  venv-voz antes de usar a GPU. Meça a folga de VRAM antes (PLANO §4.2).
+- **Grupo:** se o agente rodar com outro usuário, `STT_SOCKET_GRUPO=<grupo do agente>` deixa o
+  socket 0660 e o diretório 0750 (o usuário do STT precisa estar no grupo).
+- **Logs** (`logs/voz.log`): só bytes, MIME, duração, tempo e código; nunca áudio nem texto. O
+  áudio só existe em memória (nada em disco nem em `/dev/shm`).
+
+| Sintoma | Causa provável | Ação |
+| --- | --- | --- |
+| `hello aceito: limites=...` sem `recursos=['voz']` | `STT_HABILITADO` ≠ 1 ou STT fora na hora do `hello` | `status.sh`; suba o STT e `subir_agente.sh --recriar` |
+| `hello aceito: ... recursos=[]` | o backend não aceitou `voz` (backend sem voz) | publique o backend da linha com voz; a voz fica desligada e o texto segue normal |
+| `hello recusado: PAYLOAD_INVALIDO` e saída 3 com `STT_HABILITADO=1` | backend da rodada 3 sem voz recusa `recursos` no `hello` | publique o backend com voz, ou `STT_HABILITADO=0` e `subir_agente.sh --recriar` |
+| `STT sem health em 600s` | download do modelo lento ou sem acesso ao Hugging Face | `--timeout 1800`, ou baixe antes e use `STT_SO_LOCAL=1` |
+| `já há um servidor de STT em ...` | outro STT no mesmo socket | `parar_voz.sh` (ou `subir_voz.sh --recriar`) |
+| `STT_SOCKET longo demais` | caminho > 100 bytes | encurte `ASSISTANT_DATA_DIR` ou defina `STT_SOCKET` |
+| Muitos `STT_INDISPONIVEL (fila cheia)` no `agente.log` | mais gravações simultâneas que `STT_MAX_SIMULTANEAS` + `STT_FILA` | aumente com cuidado (CPU) ou use GPU |
+| `STT_TIMEOUT` frequente | CPU lento para o áudio (p95 alvo ≤ 5 s para 15 s de áudio) | `STT_THREADS`, modelo menor (`STT_MODELO`) ou GPU |
 
 Checklist "apto para validação" (nativo): preflight `tudo` aprovado; foto da
 GPU 0; `status.sh` mostra o vLLM só na GPU 2 e a vigia ativa; prova N8 vazia;
