@@ -4,9 +4,16 @@
 > `src/module/assistant/` do AccessOS-backend e `src/features/assistant/` do AccessOS-pwa
 > implementa **exatamente** o que está aqui. O que não está aqui fica fora da rodada.
 >
-> Escopo desta rodada: **só texto**. Sem voz, sem `consultar_ajuda` (o modelo atual não foi
-> treinado nela) e sem bloco `<contexto_sessao>`. O PWA já envia o contexto de tela; o backend
-> valida e guarda no registro, mas **não** o injeta no prompt.
+> Escopo desta rodada: **só texto** (a voz, só transcrição, entrou depois: §11). Sem
+> `consultar_ajuda` (o modelo atual não foi treinado nela) e sem bloco `<contexto_sessao>`. O PWA
+> já envia o contexto de tela; o backend valida e guarda no registro, mas **não** o injeta no
+> prompt.
+>
+> **Voz, fase 1 (§11), na linha de release da rodada 3.** Só transcrição, negociada pelo recurso
+> `voz` do `hello` (§3.4), sem mudar o contrato do modelo (`shared/` e os hashes de §1.1): o áudio
+> vai do PWA ao agente, volta como texto editável e segue como pergunta escrita. TTS é a fase 2.
+> Nesta linha, `voz` é o único recurso; o formato de `recursos` no `hello` e no ack é o mesmo do
+> `main` (rodada 4), então o mesmo agente fala com os dois backends.
 > Convenção: `repo/caminho:linha`. **(novo)** marca o que ainda não existe.
 > Base: [PLANO_V1_AJUDA_VOZ.md](PLANO_V1_AJUDA_VOZ.md) §2.0, §2.1, §4.4, §5.2 e §5.3;
 > contrato do modelo em [`shared/`](../shared/README.md).
@@ -123,8 +130,8 @@ O código não deixa o `/ws` mais simples nem mais seguro para este caso:
 2. **Sem salas.** O `/ws` coloca todo socket nas salas do tenant (`:94-96`). No namespace
    dedicado não há sala alguma, e a resposta só sai por `socket.emit` no socket dono. Isso torna
    impossível um vazamento por broadcast.
-3. **Limites próprios.** Buffer, taxa e concorrência ficam separados. A voz (fora desta rodada)
-   vai precisar de pedaços binários e de limites que não cabem no `/ws`.
+3. **Limites próprios.** Buffer, taxa e concorrência ficam separados. A voz (§11) usa pedaços
+   binários e limites que não cabem no `/ws`.
 4. **Acoplamento.** `WebsocketGateway` depende de `ControllersService` via `forwardRef`
    (`:55-56`). O módulo do assistente fica independente e pode ser desligado sem tocar no `/ws`.
 5. **Custo baixo.** É um socket a mais por aba, aberto **só** quando o usuário abre o painel pela
@@ -227,6 +234,9 @@ A taxa é contada em memória, por janela deslizante, no aceite. Pergunta recusa
 | agente → backend | `assistant:resposta:delta` | não | streaming |
 | agente → backend | `assistant:resposta` | sim | fim do pedido |
 | agente → backend | `assistant:erro` | sim | falha do lado do agente |
+| PWA ↔ backend | `assistant:voice:*` | §11.2 | voz, fase 1 (só com a voz disponível) |
+| backend → agente | `assistant:voice:audio` | não | voz, fase 1 (recurso `voz`, §11.3) |
+| agente → backend | `assistant:voice:transcript` / `assistant:voice:error` | não | voz, fase 1 (§11.3) |
 
 Payload inválido (tipo, tamanho, campo extra) é recusado: no ack quando há ack, senão
 descartado com log de aviso sem conteúdo. Todos os objetos são `additionalProperties: false`.
@@ -336,13 +346,26 @@ type AgentHello = {
   contrato: { tools_sha256: string; results_sha256: string; prompt_sha256: string };
   modelo: string;                      // nome servido no vLLM, ex.: accessos-lora-v1
   max_concorrencia: number;            // 1..16
+  recursos?: string[];                 // (voz) até 8, ^[a-z_]{1,32}$; nesta linha só "voz" (§11)
 };
 type AgentHelloAck =
-  | { ok: true; limites: { max_ferramentas: 6; timeout_ferramenta_ms: 15000; timeout_pedido_ms: 90000 } }
+  | { ok: true; limites: { max_ferramentas: 6; timeout_ferramenta_ms: 15000; timeout_pedido_ms: 90000 };
+      recursos?: string[] }            // (voz) os recursos do hello que o backend aceitou
   | { ok: false; motivo: 'CONTRATO_DIVERGENTE' | 'PAYLOAD_INVALIDO' };
 ```
 
 Sem `hello` aceito em 10 s, o backend desconecta. Depois de `ok: false`, o backend desconecta.
+
+**Recursos (voz).** Campo opcional, no mesmo formato do `main` (rodada 4, onde existem também
+`ferramentas` e `ajuda`). Recurso desconhecido é ignorado e não recusa o `hello`. Sem `recursos`
+no `hello`, o ack é o de sempre (sem o campo) e nada muda em relação à rodada 3; com o campo, o ack
+devolve em `recursos` só os que o backend entende (nesta linha, no máximo `["voz"]`; pode ser `[]`).
+Cada lado só usa um recurso que aparece **nos dois**: `voz` habilita `assistant:voice:audio`,
+`assistant:voice:transcript` e `assistant:voice:error` (§11.3). O agente só manda `recursos` quando
+vai declarar `voz` (§11.1), então um agente sem voz manda exatamente o `hello` da rodada 3. Ack sem
+`recursos` = backend sem voz: a voz fica desligada e o resto funciona igual. O backend da rodada 3
+sem voz recusa o campo (`PAYLOAD_INVALIDO`): publique o backend com voz antes de ligar
+`STT_HABILITADO=1` no agente.
 
 **`assistant:agent:heartbeat`** (agente → backend, a cada 10 s):
 `{em_andamento: number, modelo_ok: boolean}`. `modelo_ok` vem de `GET {VLLM_BASE_URL}/models`
@@ -826,6 +849,7 @@ Um registro por pedido, gravado ao chegar a um estado terminal, por
     ferramentas: Array<{ nome: string, argumentos: object | null, codigo: 'OK' | CodigoErro,
                          total: number | null, itens: number | null, truncado: boolean | null,
                          latencia_ms: number, efeito_colateral?: string }>,
+    entrada?: { tipo: 'voz', duracaoMs: number, bytes: number, mime: string }, // (voz, §11.5) nunca a transcrição
     resposta: { chars: number, fontes: string[], link_tela: string | null } | null,
     estado: 'CONCLUIDO' | 'ERRO' | 'TEMPO_ESGOTADO' | 'CANCELADO',
     codigo_erro: string | null,
@@ -843,7 +867,7 @@ Um registro por pedido, gravado ao chegar a um estado terminal, por
 - Logs de aplicação (`Logger`) do módulo trazem só `auditId`, nomes de ferramenta, códigos e
   tempos. O `LogInterceptor` não se aplica a gateways e não deve ser acrescentado (PLANO §5.2).
 - Retenção e exportação seguem a auditoria operacional existente. A política específica do
-  assistente (PLANO §4.5) é pré-requisito da voz, não desta rodada.
+  assistente (PLANO §4.5) é pré-requisito para ligar `ASSISTANT_VOICE` em qualquer tenant (§11.1).
 
 ## 8. Configuração
 
@@ -878,6 +902,10 @@ serviço (os `.env.example` recebem as chaves sem valor).
 | `ASSISTANT_SHARED_DIR` | `../shared` | de onde carregar `tools.json`, schema e prompt |
 | `ASSISTANT_MAX_CONCORRENCIA` | `4` | enviado no `hello` |
 | `ASSISTANT_MAX_PASSOS` / `ASSISTANT_MAX_TOKENS` / `ASSISTANT_TEMPERATURA` | `6` / `1024` / `0` | §3.7 |
+| `STT_HABILITADO` | `0` | (voz) `1` = declara `voz` no `hello` quando o STT responde (§11.1) |
+| `STT_SOCKET` | `ASSISTANT_DATA_DIR/run/voz/stt.sock` | (voz) unix socket do STT (§11.4) |
+| `STT_TIMEOUT_S` / `STT_MAX_SIMULTANEAS` / `STT_FILA` / `STT_SAUDE_S` | `20` / `1` / `2` / `15` | (voz) §11.3 |
+| `STT_MODELO` / `STT_DEVICE` / `STT_COMPUTE_TYPE` / `STT_THREADS` | `large-v3-turbo` / `cpu` / `int8` / `4` | (voz) servidor de STT, §11.4 |
 
 Cliente Socket.IO do agente: `python-socketio[asyncio_client]` 5.x,
 `AsyncClient(reconnection=True, reconnection_delay=1, reconnection_delay_max=30)`,
@@ -942,8 +970,152 @@ paridade de políticas (§4.1); orçamento do histórico; máscara da auditoria.
 
 ## 10. Fora desta rodada
 
-Voz (`assistant:voice:*`, PLANO §2.2 e §4), `consultar_ajuda`, bloco `<contexto_sessao>` e
+Resposta falada (TTS, `assistant:voice:reply:*`, PLANO §2.2.5: fase 2 da voz; a fase 1 está em §11),
+flag de voz por site, `consultar_ajuda`, bloco `<contexto_sessao>` e
 pós-filtro (PLANO §3), resolução e autorização dos `selecionados`, `AssistantSelectionContext`,
 registro compartilhado entre instâncias, fuso por site, mapeamento persona → papel e APK.
 Quando o contrato do modelo mudar (PLANO §5.1), os hashes de §1.1 mudam juntos no backend e no
 agente.
+
+## 11. Voz (fase 1)
+
+Só **transcrição**: o usuário segura o botão de microfone no PWA, o áudio vai ao backend e dele ao
+agente, o agente transcreve com STT local (faster-whisper no CPU) e devolve o texto. O PWA mostra a
+transcrição **editável** no campo da pergunta, e ela só é enviada quando o usuário toca em
+**Enviar**, pelo `assistant:ask` de sempre (§3.2). A resposta continua em texto.
+**TTS / resposta falada é a fase 2** (PLANO §2.2.5 e §4.1) e não faz parte deste protocolo.
+
+Nada muda em `shared/` (`tools.json`, `tool_results.schema.json`, `system_prompt.md`) nem nos
+hashes do contrato (§1.1), e `assistant:pergunta` (§3.5) mantém o conjunto exato de campos.
+
+### 11.1 Negociação e disponibilidade
+
+- **Recurso `voz`** no array `recursos` do `hello` (§3.4). O agente só o declara com
+  `STT_HABILITADO=1` **e** o health do serviço de STT respondendo antes do `hello` (o agente
+  confere de novo antes de cada `hello`, inclusive nas reconexões). O backend só devolve `voz` no
+  ack quando entende o recurso. Os eventos `assistant:voice:*` entre backend e agente só circulam
+  com `voz` nos dois lados; sem isso, o agente descarta `assistant:voice:audio` (log de aviso sem
+  conteúdo) e o backend não o envia.
+- **STT caído depois do `hello`:** o agente confere o health a cada `STT_SAUDE_S` (15 s) e, com o
+  serviço fora, responde `STT_INDISPONIVEL` a todo áudio até ele voltar. O recurso só sai do
+  `hello` na próxima conexão (o `hello` não é refeito na mesma conexão).
+- **Módulo do tenant `ASSISTANT_VOICE`** **(novo)**, desligado por padrão, depende de `ASSISTANT`
+  (`MODULE_MANIFEST_OVERRIDES` com `dependencies: ['ASSISTANT']`). A voz está disponível ao
+  usuário quando `ASSISTANT_VOICE` está ativo para o tenant **e** há agente conectado com `voz`
+  aceito. Flag por site fica para depois.
+- **PWA:** o mesmo `assistant:status` (§3.3) ganha um booleano, sem canal novo:
+  `type AssistantStatus = { disponivel: boolean; voz: boolean; motivo?: ... }`. Como `voz`
+  depende do tenant do socket, o backend o calcula por socket (o payload continua sem dado de
+  tenant, só o booleano) e reemite quando muda o agente ou o módulo (`tenant-modules:updated`).
+  `voz` é sempre `false` quando `disponivel` é `false`.
+
+### 11.2 PWA ↔ backend (`/assistant-user`, o mesmo socket do assistente)
+
+| Sentido | Evento | Ack |
+| --- | --- | --- |
+| PWA → backend | `assistant:voice:start` | sim |
+| PWA → backend | `assistant:voice:chunk` | não |
+| PWA → backend | `assistant:voice:end` | sim |
+| PWA → backend | `assistant:voice:cancel` | não |
+| backend → PWA | `assistant:voice:transcript` | não |
+| backend → PWA | `assistant:voice:error` | não |
+
+```ts
+// PWA → backend
+type VoiceStart  = { clientRef: string; mime: string };          // clientRef: uuid do cliente
+type VoiceStartAck =
+  | { ok: true; requestId: string; maxBytes: 1048576; maxDurationMs: 35000; maxChunkBytes: 65536 }
+  | { ok: false; codigo: 'VOZ_DESABILITADA' | 'AGENTE_INDISPONIVEL' | 'GRAVACAO_EM_ANDAMENTO'
+                       | 'LIMITE_TAXA' | 'MIME_INVALIDO' | 'SEM_PERMISSAO' };
+type VoiceChunk  = { requestId: string; seq: number; data: ArrayBuffer };   // seq inteiro a partir de 0
+type VoiceEnd    = { requestId: string; duracaoMs: number };              // inteiro
+type VoiceEndAck = { ok: true } | { ok: false; codigo: string };          // ex.: AUDIO_LONGO, AUDIO_VAZIO
+type VoiceCancel = { requestId: string };
+// backend → PWA
+type VoiceTranscript = { requestId: string; texto: string };              // trim, até 2000 caracteres
+type VoiceError = { requestId: string;
+  codigo: 'STT_INDISPONIVEL' | 'STT_TIMEOUT' | 'AUDIO_INVALIDO' | 'AUDIO_GRANDE' | 'AUDIO_LONGO'
+        | 'AUDIO_VAZIO' | 'TRANSCRICAO_VAZIA' | 'AGENTE_INDISPONIVEL' | 'CANCELADO' };
+```
+
+- **`mime`**, lista branca, comparada sem espaços nem maiúsculas e sem parâmetros além de
+  `codecs`: `audio/webm;codecs=opus`, `audio/ogg;codecs=opus`, `audio/mp4`, `audio/webm`,
+  `audio/ogg`. Fora dela, `MIME_INVALIDO` no ack do `start`.
+- **`start`:** o ack de sucesso traz o `requestId` de voz (espaço próprio, prefixo `v-` ou
+  registro separado; nunca se confunde com o `requestId` de pergunta). Os pedaços só começam
+  **depois** desse ack (o gate de admissão de pacotes do socket, `socket-packet-admission.ts`,
+  continua valendo).
+- **`chunk`:** o backend confere `seq` estritamente crescente e sem buraco, pedaço com até 64 KB e
+  total até 1 MB. Violação descarta tudo e emite `assistant:voice:error` com `AUDIO_INVALIDO`
+  (seq) ou `AUDIO_GRANDE` (tamanho).
+- **`end`:** `duracaoMs > 35000` → `AUDIO_LONGO`; total de 0 bytes → `AUDIO_VAZIO`. O backend junta
+  os pedaços **só em memória** e envia **um** `assistant:voice:audio` ao agente (§11.3).
+- **`cancel`:** descarta os buffers; se o áudio já foi ao agente, a transcrição que voltar é
+  ignorada.
+- **Limites:** uma gravação ativa por socket (`GRAVACAO_EM_ANDAMENTO`); gravação aberta sem `end`
+  por 45 s é descartada; sem transcrição do agente em 25 s, `STT_TIMEOUT`. Desconexão do socket
+  do usuário descarta tudo, e a transcrição **nunca** vai para outro socket. Taxa de voz separada
+  da de texto, no padrão de `assistant-rate-limiter.ts`: 12 gravações/min por usuário e 120/min
+  por tenant (`LIMITE_TAXA`).
+- **Envio da pergunta transcrita:** é o `assistant:ask` normal, com um campo opcional a mais,
+  `entrada?: { tipo: 'voz'; voiceRequestId: string }`. O backend usa `entrada` **só** para a
+  auditoria (§11.5) e **não** o repassa ao agente.
+
+### 11.3 Backend ↔ agente (`/assistant`)
+
+```ts
+// backend → agente (sem ack)
+type VoiceAudio = { requestId: string; mime: string; data: Buffer };       // binário, 1 B a 1 MiB
+// agente → backend (sem ack), uma das duas por requestId
+type AgentVoiceTranscript = { requestId: string; texto: string };          // trim, 1..2000 caracteres
+type AgentVoiceError = { requestId: string;
+  codigo: 'STT_INDISPONIVEL' | 'STT_TIMEOUT' | 'AUDIO_INVALIDO' | 'TRANSCRICAO_VAZIA' };
+```
+
+- **Agente:** `assistant:voice:audio` com campos diferentes de `{requestId, mime, data}`, `mime`
+  fora da lista, `data` não binário, vazio ou maior que 1 MiB → `assistant:voice:error`
+  `AUDIO_INVALIDO`. `requestId` fora de `^[A-Za-z0-9_-]{1,80}$` ou repetido em andamento: descarta
+  sem responder. Até `STT_MAX_SIMULTANEAS` (1..2) transcrições ao mesmo tempo e `STT_FILA`
+  esperando; fila cheia ou STT fora → `STT_INDISPONIVEL` na hora. Prazo do agente
+  (`STT_TIMEOUT_S`, 20 s, fila + transcrição) → `STT_TIMEOUT`. Texto em branco depois do trim →
+  `TRANSCRICAO_VAZIA`. Queda da conexão com o backend descarta as transcrições em andamento.
+- **Backend:** só aceita `transcript`/`error` de `requestId` de voz que ele abriu e que ainda está
+  pendente para **aquele** agente (o socket atual); qualquer outro é descartado e logado só com
+  metadados (prefixo do id, evento, tamanho), nunca com o texto. Os códigos do agente chegam ao PWA
+  como estão.
+
+### 11.4 STT no agente
+
+- Processo separado: `python -m accessos_agente.voz.servidor` (venv-voz, `agent/requirements-voz.txt`),
+  com faster-whisper: `STT_MODELO` (padrão `large-v3-turbo`), `STT_DEVICE` (padrão `cpu`),
+  `compute_type` `int8` no CPU (`STT_COMPUTE_TYPE`), `STT_THREADS`, `language="pt"`,
+  `vad_filter=True`, `beam_size=1`, sem `initial_prompt` (nunca dado de tenant).
+- Só unix socket (nenhuma porta TCP), `STT_SOCKET`, padrão `ASSISTANT_DATA_DIR/run/voz/stt.sock`,
+  permissão 0600 (0660 com `STT_SOCKET_GRUPO`, o grupo do agente) num diretório 0700/0750 do
+  próprio usuário. O socket só aparece depois que o modelo carregou e aqueceu.
+- Protocolo do socket (`accessos_agente/voz/protocolo.py`), uma conexão por pedido: `u32`
+  big-endian com o tamanho do cabeçalho JSON, o cabeçalho e, na transcrição, o corpo.
+  `{"v":1,"op":"saude"}` → `{"ok":true,"pronto":true,"modelo",...}`;
+  `{"v":1,"op":"transcrever","mime","bytes":N}` + N octetos → `{"ok":true,"texto"}` ou
+  `{"ok":false,"codigo"}`.
+- Decodificação com PyAV a partir de `BytesIO` (nada em disco), demuxer escolhido pelo MIME, só
+  opus/vorbis/aac, para PCM 16 kHz mono float32, até 35 s decodificados. Falha de decodificação
+  ou áudio longo demais → `AUDIO_INVALIDO`. O corpo e o PCM são zerados no fim.
+- O agente fala com o STT por cliente asyncio (`accessos_agente/voz/cliente.py`), sem bloquear o
+  laço.
+- Deploy: `deploy/nativo/subir_voz.sh` e `parar_voz.sh` (venv próprio em `/srv/dados`, PID, vigia
+  com o papel `voz`, CPU por padrão; com `STT_DEVICE=cuda`, só em `STT_GPU_UUID`, nunca na GPU 0).
+
+### 11.5 Privacidade (LGPD)
+
+- O áudio **nunca** é persistido: nada de banco, MinIO, arquivo, `ChatService` ou
+  `LogInterceptor`. Os buffers ficam só em memória e são descartados (e, onde a linguagem deixa,
+  zerados) no fim. O log de pacotes de socket continua suprimido para os eventos `assistant:voice:*`.
+- A transcrição bruta **não** vai para auditoria nem para log, no backend, no agente e no STT. Os
+  logs do agente e do STT trazem só o prefixo do `requestId`, bytes, MIME, tempos e códigos.
+- Auditoria (§7): o registro `ASSISTANT_QUERY` da pergunta que o usuário **enviar** depois ganha
+  só metadados de voz, `entrada: { tipo: 'voz', duracaoMs: number, bytes: number, mime: string }`,
+  casando o `voiceRequestId` de `assistant:ask.entrada` com os metadados que o backend guardou em
+  memória por alguns minutos (só do mesmo usuário e sessão; sem casamento, a pergunta é auditada
+  como texto). Transcrições canceladas ou não enviadas não geram registro.
+- UI: aviso fixo curto perto do botão: "A voz é transcrita no servidor da empresa e não é gravada."
