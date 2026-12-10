@@ -1,0 +1,5 @@
+# venv-voz do modo nativo (deploy/nativo/instalar.sh voz). Lock: voz.lock.txt (gerar_locks.sh).
+# Servidor de STT da voz, fase 1 (agent/accessos_agente/voz/servidor.py): faster-whisper
+# (CTranslate2, CPU int8 por padrão), PyAV para decodificar webm/ogg/mp4 em memória e numpy.
+# A lista vive em agent/requirements-voz.txt; aqui só a referência, para um lugar só.
+-r ../../../agent/requirements-voz.txt

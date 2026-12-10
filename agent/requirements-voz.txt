@@ -1,0 +1,13 @@
+# Dependências do servidor de STT (voz, fase 1): python -m accessos_agente.voz.servidor.
+# Separado do agente para não pesar quem roda sem voz (o agente em si continua só com
+# a biblioteca padrão + python-socketio). Lock com hash para o servidor:
+# deploy/nativo/requisitos/voz.lock.txt (gerado de voz.in por gerar_locks.sh).
+#
+# Os testes unitários (agent/testes/test_voz.py) NÃO precisam destes pacotes:
+# o STT é simulado e a decodificação real com PyAV é pulada quando `av` falta.
+#
+# CPU por padrão (int8). STT_DEVICE=cuda também exige as bibliotecas do CUDA 12 que o
+# CTranslate2 carrega (cuBLAS 12 e cuDNN 9), fora deste arquivo de propósito.
+faster-whisper>=1.2,<2
+av>=14,<20
+numpy>=1.26,<3
