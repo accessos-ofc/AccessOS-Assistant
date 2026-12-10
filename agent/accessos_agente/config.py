@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Mapping, Optional
 
+from .voz import caminho_socket_padrao
+
 RAIZ_REPO = Path(__file__).resolve().parents[2]
 
 
@@ -65,6 +67,13 @@ class Config:
     concorrencia: int = 4            # max_concorrencia do hello (1..16)
     heartbeat_s: float = 10.0
     saude_modelo_s: float = 30.0
+    # Voz, fase 1 (PROTOCOLO_AGENTE.md §11): "voz" no hello só com STT_HABILITADO=1 e o health do STT ok
+    stt_habilitado: bool = False
+    stt_socket: str = ""             # STT_SOCKET; padrão ASSISTANT_DATA_DIR/run/voz/stt.sock
+    stt_timeout_s: float = 20.0      # fila + transcrição; o backend corta em 25 s
+    stt_simultaneas: int = 1         # transcrições ao mesmo tempo (1..2)
+    stt_fila: int = 2                # esperando além das simultâneas; fila cheia = STT_INDISPONIVEL
+    stt_saude_s: float = 15.0        # intervalo do health do STT
 
     @classmethod
     def do_ambiente(cls, env: Optional[Mapping[str, str]] = None) -> "Config":
@@ -92,4 +101,10 @@ class Config:
             agente_token=(env.get("ASSISTANT_AGENT_TOKEN") or "").strip(),
             tls_ca_file=(env.get("ASSISTANT_TLS_CA_FILE") or "").strip(),
             concorrencia=_int(env, "ASSISTANT_MAX_CONCORRENCIA", cls.concorrencia, 1, 16),
+            stt_habilitado=(env.get("STT_HABILITADO") or "0").strip() == "1",
+            stt_socket=caminho_socket_padrao(env),
+            stt_timeout_s=_float(env, "STT_TIMEOUT_S", cls.stt_timeout_s, 1.0),
+            stt_simultaneas=_int(env, "STT_MAX_SIMULTANEAS", cls.stt_simultaneas, 1, 2),
+            stt_fila=_int(env, "STT_FILA", cls.stt_fila, 0, 8),
+            stt_saude_s=_float(env, "STT_SAUDE_S", cls.stt_saude_s, 0.1),
         )
