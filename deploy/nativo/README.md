@@ -22,6 +22,8 @@ Passo a passo copiável: [RUNBOOK.md, seção "Modo nativo (padrão)"](../RUNBOO
 | `subir_vllm.sh` | Preflight, guarda de GPU, `vllm serve` com os argumentos de `vllm/argumentos.sh` (os mesmos do container) em `127.0.0.1`, NUMA1, nice/ionice, limite de memória, segundo plano, PID e log rotacionado, vigia logo após o lançamento, espera `/health`, conferência com `ss` de que nenhuma porta da sessão está fora do loopback. Recusa subir com `run/vllm.violacao` sem `--violacao-conferida`; `--so-vigia` religa a vigia |
 | `parar_vllm.sh` | SIGTERM no grupo da sessão, espera, SIGKILL; só depois de provar que o PID é nosso (dono + marca `ACCESSOS_ASSISTANT_PAPEL=vllm`). Funciona com qualquer `MODO_EXECUCAO` |
 | `parar_treino.sh` | O mesmo para o treino (`run/treino.pid`, marca `ACCESSOS_ASSISTANT_PAPEL=treino`) |
+| `subir_voz.sh` | Servidor de STT da voz, fase 1 (`python -m accessos_agente.voz.servidor`, `venv-voz`): CPU por padrão (`CUDA_VISIBLE_DEVICES` vazio); com `STT_DEVICE=cuda`, só em `STT_GPU_UUID` (nunca a GPU 0; GPU do vLLM aceita só com os processos da sessão do vLLM). NUMA1, nice/ionice, limite de memória, `run/voz.pid`, vigia com o papel `voz`, espera o health no unix socket e confere permissão 0600/0660, nenhuma porta TCP e GPU por PID (RUNBOOK N12) |
+| `parar_voz.sh` | Para a vigia e a sessão do STT (marca `ACCESSOS_ASSISTANT_PAPEL=voz`) e remove socket velho |
 | `status.sh` | PID, `/health`, `/v1/models`, GPU por PID, GPU 0, vigia (e como religá-la), violações, disco de `/` e de dados, logs, caches vazados no disco do sistema. Funciona com qualquer `MODO_EXECUCAO` |
 | `treinar.sh` | Mesmos comandos de `training/run_train.sh` (gerar, destilar, ambiente, tokens, carga, smoke, completo) no `venv-treino`; `vigia` religa a vigia de um treino em execução |
 | `avaliar.sh` | `eval/run_eval.py`, `compare.py` e `testes.py` com o Python do `venv-eval` (ou o `python3` do host) |
@@ -41,11 +43,13 @@ venvs/venv-vllm             vLLM 0.34.0, torch 2.14.0 (CUDA 13.0)
 venvs/venv-treino           Unsloth 2026.11.8, transformers 5.17.0, TRL 1.15.0, PEFT 0.22.0, FLA 0.6.1
 venvs/venv-eval             Python 3.12 puro (eval/ só usa a biblioteca padrão)
 venvs/venv-ferramentas      só se o host não tiver compilador C: ziglang (zig cc) -> ferramentas/bin/zig-cc, zig-c++
+venvs/venv-voz              só com "instalar.sh voz": faster-whisper, PyAV, numpy (requisitos/voz.lock.txt)
 models/Qwen3.5-9B           snapshot BF16 + SHA256SUMS + .accessos-revision
 cache/{uv,pip,huggingface,vllm,torch,torchinductor,triton,cuda-compute,flashinfer-base,unsloth_compiled_cache,...}
 home/ config/ share/ state/ HOME e XDG_* isolados    tmp/  TMPDIR
 logs/vllm.log*  logs/vigia-*.log  logs/freeze-*.txt  logs/treino-atual.log  logs/violacoes/
 run/vllm.pid  run/vllm.info  run/treino.pid  run/treino.info  run/*.violacao
+run/voz.pid  run/voz.info  run/voz/stt.sock (0600, diretório 0700)   logs/voz.log*
 treino/data  treino/output/<experimento>/{adapter,checkpoints,logs,...}
 ```
 

@@ -22,7 +22,8 @@ PWA ──/assistant-user──> backend ──/assistant (conexão de SAÍDA do
 | `orquestrador.py` | `responder()`: até 6 passos, lote de ferramentas por passo com argumentos crus, gate de streaming (só repassa texto depois do 1º caractere não branco sem tool_calls; senão `descartar`), uma nova tentativa em falha do vLLM, prazo, turno devolvido ao backend |
 | `executor.py` | Interface `ExecutorDeFerramentas.executar_lote`, o `ExecutorSimulado` (eval/mock_backend) e o `ExecutorComLocais` (rodada 4): percorre o lote na ordem, manda os trechos remotos ao backend e roda as ferramentas locais (`consultar_ajuda`) na hora, relatando cada uma com `assistant:tool:local` |
 | `ajuda/` | (rodada 4) `consultar_ajuda` local: carga do corpus `shared/ajuda/` com conferência do `MANIFESTO`, BM25 com normalização PT-BR (acentos, stopwords, sinônimos, prefixo de 5 letras), cartões de tela com o caminho do menu do usuário, disponibilidade pelo menu do pedido, `link_ajuda` e a porta de `neutralizarMarcadores`. Só biblioteca padrão |
-| `transporte.py` | Cliente Socket.IO: `hello` (com `recursos: ["ferramentas", "ajuda"]` e o sha256 do corpus), heartbeat (10 s), saúde do vLLM (30 s), `assistant:pergunta` (ack em 5 s, `OCUPADO`/`PAYLOAD_INVALIDO`), `tool:call`/`tool:result`, `tool:local`, deltas agrupados (~40 caracteres ou 100 ms, `seq` contínuo), `resposta` (com `link_ajuda`), `erro`, `cancelar`, reconexão com backoff 1 → 30 s |
+| `voz/` | Voz, fase 1 (só transcrição, PROTOCOLO_AGENTE.md §11): `servidor.py` (processo separado de STT com faster-whisper, só unix socket 0600), `decodificar.py` (PyAV em memória para PCM 16 kHz mono, até 35 s), `protocolo.py` (quadro do socket), `cliente.py` (cliente asyncio usado pelo transporte). Só biblioteca padrão fora do servidor |
+| `transporte.py` | Cliente Socket.IO: `hello` (com `recursos: ["ferramentas", "ajuda"]`, mais `"voz"` com o STT no ar, e o sha256 do corpus), heartbeat (10 s), saúde do vLLM (30 s), `assistant:pergunta` (ack em 5 s, `OCUPADO`/`PAYLOAD_INVALIDO`), `tool:call`/`tool:result`, `tool:local`, deltas agrupados (~40 caracteres ou 100 ms, `seq` contínuo), `resposta` (com `link_ajuda`), `erro`, `cancelar`, reconexão com backoff 1 → 30 s |
 
 O núcleo (`config`, `contrato`, `cliente_vllm`, `orquestrador`, `executor`) usa só a
 biblioteca padrão. `transporte` precisa do `venv-agente` (python-socketio 5.x,
@@ -43,6 +44,10 @@ códigos. Nunca pergunta, argumentos, resultados ou resposta.
 | `ASSISTANT_MAX_CONCORRENCIA` | 4 (anunciado no `hello`) |
 | `ASSISTANT_MAX_PASSOS` / `ASSISTANT_MAX_TOKENS` / `ASSISTANT_TEMPERATURA` | 6 / 1024 / 0 |
 | `ASSISTANT_WIKI_BASE_URL` / `ASSISTANT_APPS_DOMINIO` | `https://wikia.acessos.cloud` / `acessos.cloud` (só sem `ajuda` no ack do `hello`) |
+| `STT_HABILITADO` | 0 (1 = declara `voz` no `hello` quando o STT responde) |
+| `STT_SOCKET` | `ASSISTANT_DATA_DIR/run/voz/stt.sock` |
+| `STT_TIMEOUT_S` / `STT_MAX_SIMULTANEAS` / `STT_FILA` / `STT_SAUDE_S` | 20 / 1 / 2 / 15 |
+| `STT_MODELO` / `STT_DEVICE` / `STT_COMPUTE_TYPE` / `STT_THREADS` (servidor de STT) | `large-v3-turbo` / `cpu` / `int8` (cpu) ou `int8_float16` (cuda) / 4 |
 
 ## Rodada 4: ferramentas por pedido e ajuda local
 
@@ -60,6 +65,23 @@ Os dois recursos só valem quando aparecem no `hello` do agente **e** no ack do 
   responde `INDISPONIVEL`. Sem o recurso, a chamada vai ao backend como as outras e volta
   `PARAMETRO_INVALIDO` ("Ferramenta local.").
 
+## Voz, fase 1: só transcrição
+
+O PWA grava, o backend junta os pedaços em memória e manda um `assistant:voice:audio` ao agente;
+o agente transcreve no STT local e devolve `assistant:voice:transcript` (ou
+`assistant:voice:error`). O texto volta editável ao PWA e só vira pergunta quando o usuário toca
+em Enviar. TTS é a fase 2. Detalhes: PROTOCOLO_AGENTE.md §11.
+
+- `voz` vai no `hello` só com `STT_HABILITADO=1` e o health do STT ok (conferido antes de cada
+  `hello`); só vale se voltar no ack. STT que cai depois: `STT_INDISPONIVEL` até voltar.
+- Até `STT_MAX_SIMULTANEAS` transcrições e `STT_FILA` esperando (fila cheia: `STT_INDISPONIVEL`),
+  prazo `STT_TIMEOUT_S` (`STT_TIMEOUT`); MIME fora da lista ou áudio vazio/maior que 1 MiB:
+  `AUDIO_INVALIDO`; texto em branco: `TRANSCRICAO_VAZIA`. Tudo assíncrono, sem bloquear o laço.
+- Servidor: `python -m accessos_agente.voz.servidor` (venv-voz, `requirements-voz.txt`),
+  `python -m accessos_agente.voz.servidor saude` para conferir. Sobe com
+  `deploy/nativo/subir_voz.sh` (RUNBOOK N12).
+- Áudio nunca em disco nem em log; texto transcrito nunca em log (nem no agente, nem no STT).
+
 ## Operação
 
 ```bash
@@ -67,6 +89,9 @@ deploy/nativo/instalar.sh agente        # venv-agente (uma vez)
 deploy/nativo/subir_agente.sh           # sobe em segundo plano; espera o "hello aceito"
 deploy/nativo/subir_agente.sh --recriar # depois de mudar o .env
 deploy/nativo/parar_agente.sh
+deploy/nativo/instalar.sh voz           # venv-voz (só com voz)
+deploy/nativo/subir_voz.sh              # STT antes do agente; depois subir_agente.sh --recriar
+deploy/nativo/parar_voz.sh
 ```
 
 `subir_agente.sh` confere o vLLM e o modelo antes, lança com `CUDA_VISIBLE_DEVICES`
@@ -80,7 +105,7 @@ reconectar: atualize o contrato no backend ou no agente.
 ```bash
 cd agent
 PY=/srv/dados/accessos-assistant/venvs/venv-agente/bin/python
-$PY -m unittest testes.test_nucleo testes.test_ajuda testes.test_transporte   # vLLM falso + backend falso, sem GPU
+$PY -m unittest testes.test_nucleo testes.test_ajuda testes.test_transporte testes.test_voz   # vLLM, backend e STT falsos, sem GPU
 $PY -m accessos_agente saude                                  # vLLM real, modelo e hashes do contrato
 $PY -m accessos_agente perguntar "Quantas vezes a placa RVK3B17 passou hoje?"
 $PY testes/avaliar_agente.py --rotulo agente-socket-v2       # 171 perguntas pelo caminho completo
@@ -89,6 +114,12 @@ $PY testes/avaliar_agente.py --rotulo agente-socket-v2       # 171 perguntas pel
 - `testes/test_ajuda.py`: corpus (hash, allowlist, sem segredo), busca, disponibilidade pelo menu,
   `tela_atual`, links, neutralização, recall@3 de `eval/busca` e o gerador (`--verificar` contra
   `AccessOS-infra`, quando o repositório está ao lado).
+- `testes/test_voz.py`: `voz` no hello com e sem STT, backend sem voz, handler de
+  `assistant:voice:audio` (sucesso, erros do STT, timeout, áudio inválido, fila cheia, STT que cai
+  e volta, queda do backend), servidor de STT (health, socket 0600, limites, fila, buffers zerados,
+  `MotorWhisper` com decodificação mockada) e log sem texto nem áudio. Não precisa de
+  faster-whisper nem de av; a decodificação real com PyAV roda só quando `av` e `numpy` estão
+  instalados (venv-voz) e é pulada fora dele.
 - `testes/backend_falso.py`: o lado `/assistant` do backend em python-socketio
   (token, recusa de `Origin`, hashes do contrato, `recursos`, recusas de `tool:call` e
   `tool:local`, `seq` dos deltas, filtro de `fontes`/`link_tela`/`link_ajuda`), executando as ferramentas no
