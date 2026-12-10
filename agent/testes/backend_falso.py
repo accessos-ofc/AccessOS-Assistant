@@ -92,6 +92,7 @@ class BackendFalso:
         self.recursos_backend = recursos          # None = não devolve `recursos` no ack
         self.hello_estrito = hello_estrito        # True = backend da rodada 3 sem voz: recusa `recursos`
         self.recursos: set = set()                # aceitos no último hello
+        self.hellos_recebidos: List[Any] = []     # todos os hellos, aceitos ou não, na ordem
         self.sio = socketio.AsyncServer(async_mode="aiohttp", cors_allowed_origins=[], logger=False,
                                         engineio_logger=False, max_http_buffer_size=1_048_576)
         self.app = web.Application()
@@ -154,6 +155,7 @@ class BackendFalso:
 
         @sio.on("assistant:agent:hello", namespace=NS)
         async def hello(sid, dados):
+            self.hellos_recebidos.append(dados)
             base = {"versao_agente", "contrato", "modelo", "max_concorrencia"}
             extras = set() if self.hello_estrito else {"recursos"}
             if not isinstance(dados, dict) or not base <= set(dados) or set(dados) - base - extras or \

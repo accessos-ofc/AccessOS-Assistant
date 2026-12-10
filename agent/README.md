@@ -57,7 +57,8 @@ em Enviar. TTS é a fase 2. Detalhes: PROTOCOLO_AGENTE.md §11.
 - `recursos: ["voz"]` vai no `hello` só com `STT_HABILITADO=1` e o health do STT ok (conferido
   antes de cada `hello`); sem isso o `hello` é exatamente o da rodada 3, sem o campo. A voz só vale
   se `voz` voltar em `recursos` no ack; ack sem `recursos` (backend sem voz) = voz desligada e o
-  resto igual. O backend da rodada 3 sem voz recusa o campo (`PAYLOAD_INVALIDO`, saída 3): suba o
+  resto igual. O backend da rodada 3 sem voz recusa o campo (`PAYLOAD_INVALIDO`): o agente reconecta
+  uma vez com o `hello` da rodada 3 e segue sem voz (texto normal) até ser reiniciado. Suba o
   backend com voz antes de ligar `STT_HABILITADO=1`. STT que cai depois: `STT_INDISPONIVEL` até voltar.
 - Até `STT_MAX_SIMULTANEAS` transcrições e `STT_FILA` esperando (fila cheia: `STT_INDISPONIVEL`),
   prazo `STT_TIMEOUT_S` (`STT_TIMEOUT`); MIME fora da lista ou áudio vazio/maior que 1 MiB:

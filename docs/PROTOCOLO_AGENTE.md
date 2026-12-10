@@ -365,7 +365,9 @@ Cada lado só usa um recurso que aparece **nos dois**: `voz` habilita `assistant
 `assistant:voice:transcript` e `assistant:voice:error` (§11.3). O agente só manda `recursos` quando
 vai declarar `voz` (§11.1), então um agente sem voz manda exatamente o `hello` da rodada 3. Ack sem
 `recursos` = backend sem voz: a voz fica desligada e o resto funciona igual. O backend da rodada 3
-sem voz recusa o campo (`PAYLOAD_INVALIDO`): publique o backend com voz antes de ligar
+sem voz recusa o campo (`PAYLOAD_INVALIDO`) e desconecta: o agente reconecta **uma vez** com o
+`hello` da rodada 3, sem `recursos`, e segue sem voz até ser reiniciado (log de erro explica). Um
+segundo `ok: false` é fatal, como sempre. Publique o backend com voz antes de ligar
 `STT_HABILITADO=1` no agente.
 
 **`assistant:agent:heartbeat`** (agente → backend, a cada 10 s):

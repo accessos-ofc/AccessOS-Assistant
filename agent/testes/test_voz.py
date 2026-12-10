@@ -567,14 +567,34 @@ if TEM_SOCKETIO:
             r = await self.b.perguntar(PERGUNTA)
             self.assertIsNone(r.erro, r.erro)
 
-        async def test_com_stt_o_hello_e_recusado_e_o_log_explica(self):
-            self.agente = Agente(self.cfg, contrato_padrao())
+        async def test_com_stt_recusado_reconecta_com_o_hello_da_rodada_3(self):
+            # Backend da rodada 3 sem voz recusa `recursos`: o agente reconecta uma vez, sem voz, e o texto segue.
             with self.assertLogs("accessos_agente", level=logging.ERROR) as cap:
+                await self.iniciar()
+            self.assertIsNone(self.agente.fatal)
+            self.assertEqual(len(self.b.hellos_recebidos), 2)
+            self.assertEqual(self.b.hellos_recebidos[0]["recursos"], ["voz"])
+            self.assertEqual(set(self.b.hellos_recebidos[1]), HELLO_R3)
+            self.assertEqual(set(self.b.hello), HELLO_R3)
+            self.assertEqual(self.agente.recursos, frozenset())
+            self.assertTrue(any("PAYLOAD_INVALIDO" in r.getMessage() and "SEM voz" in r.getMessage()
+                                for r in cap.records))
+            self.v.roteiro = [resp_texto("ok")]
+            r = await self.b.perguntar(PERGUNTA)
+            self.assertIsNone(r.erro, r.erro)
+            self.assertIsNone(await self.b.enviar_audio(AUDIO_SECRETO, forcar=True, esperar_s=1.0))
+            self.assertEqual(self.motor.recebidos, [])
+
+        async def test_recusa_depois_do_hello_da_rodada_3_continua_fatal(self):
+            # A tolerância vale uma vez e só para `recursos`: o hello da rodada 3 recusado para o agente (saída 3).
+            self.b.contrato = dict(self.b.contrato, tools_sha256="0" * 64)
+            self.agente = Agente(self.cfg, contrato_padrao())
+            with self.assertLogs("accessos_agente", level=logging.ERROR):
                 self.tarefa = asyncio.get_running_loop().create_task(self.agente.rodar())
                 codigo = await asyncio.wait_for(self.tarefa, 10)
             self.assertEqual(codigo, 3)
-            self.assertIn("PAYLOAD_INVALIDO", self.agente.fatal)
-            self.assertTrue(any("STT_HABILITADO=0" in r.getMessage() for r in cap.records))
+            self.assertIn("CONTRATO_DIVERGENTE", self.agente.fatal)
+            self.assertEqual([("recursos" in h) for h in self.b.hellos_recebidos], [True, False])
 
     class TestLerRecursos(BaseVoz):
         async def test_so_voz_e_so_se_declarada(self):

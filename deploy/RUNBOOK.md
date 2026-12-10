@@ -305,7 +305,7 @@ deploy/nativo/parar_voz.sh               # o agente segue no ar e responde STT_I
 | --- | --- | --- |
 | `hello aceito: limites=...` sem `recursos=['voz']` | `STT_HABILITADO` ≠ 1 ou STT fora na hora do `hello` | `status.sh`; suba o STT e `subir_agente.sh --recriar` |
 | `hello aceito: ... recursos=[]` | o backend não aceitou `voz` (backend sem voz) | publique o backend da linha com voz; a voz fica desligada e o texto segue normal |
-| `hello recusado: PAYLOAD_INVALIDO` e saída 3 com `STT_HABILITADO=1` | backend da rodada 3 sem voz recusa `recursos` no `hello` | publique o backend com voz, ou `STT_HABILITADO=0` e `subir_agente.sh --recriar` |
+| `hello recusado: PAYLOAD_INVALIDO com recursos=['voz'] ... Reconectando com o hello da rodada 3, SEM voz` | backend da rodada 3 sem voz recusa `recursos` no `hello`; o agente segue só com texto | publique o backend com voz e `subir_agente.sh --recriar` (ou `STT_HABILITADO=0` para calar o aviso) |
 | `STT sem health em 600s` | download do modelo lento ou sem acesso ao Hugging Face | `--timeout 1800`, ou baixe antes e use `STT_SO_LOCAL=1` |
 | `já há um servidor de STT em ...` | outro STT no mesmo socket | `parar_voz.sh` (ou `subir_voz.sh --recriar`) |
 | `STT_SOCKET longo demais` | caminho > 100 bytes | encurte `ASSISTANT_DATA_DIR` ou defina `STT_SOCKET` |

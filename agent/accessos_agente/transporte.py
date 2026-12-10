@@ -14,7 +14,9 @@ Voz, fase 1 (§11), na linha de release da rodada 3: com STT_HABILITADO=1, o age
 confere o health do servidor de STT (unix socket) antes de cada hello e só então manda
 `recursos: ["voz"]` (o único recurso desta linha; sem ele o hello é o da rodada 3, sem o
 campo). A voz só vale se `voz` voltar em `recursos` no ack; ack sem `recursos` (backend
-sem voz) = voz desligada e o resto igual. Com `voz` nos dois lados, cada
+sem voz) = voz desligada e o resto igual. Backend da rodada 3 sem voz recusa o campo
+(PAYLOAD_INVALIDO): o agente reconecta uma vez com o hello da rodada 3, sem voz até ser
+reiniciado. Com `voz` nos dois lados, cada
 `assistant:voice:audio` vira uma transcrição (até STT_MAX_SIMULTANEAS ao mesmo tempo e
 STT_FILA esperando; prazo STT_TIMEOUT_S) devolvida em `assistant:voice:transcript` ou
 `assistant:voice:error`. STT caído = STT_INDISPONIVEL.
@@ -167,6 +169,9 @@ class Agente:
             log.error("STT_HABILITADO=1 sem STT_SOCKET nem ASSISTANT_DATA_DIR: voz desligada")
         self.stt_ok = False
         self._recursos_hello: List[str] = []
+        # Backend da rodada 3 sem voz recusa `recursos` no hello (PAYLOAD_INVALIDO): daí em diante, até o
+        # agente ser reiniciado, só o hello da rodada 3 (sem voz) e o texto segue funcionando.
+        self._recursos_recusados = False
         self._voz: Dict[str, asyncio.Task] = {}
         self._voz_sem = asyncio.Semaphore(cfg.stt_simultaneas)
         self.fatal: Optional[str] = None
@@ -198,7 +203,7 @@ class Agente:
     async def _hello(self) -> None:
         if self.stt is not None:
             await self._conferir_stt()
-        self._recursos_hello = ["voz"] if self.stt_ok else []
+        self._recursos_hello = ["voz"] if self.stt_ok and not self._recursos_recusados else []
         self.recursos = frozenset()
         corpo = {"versao_agente": VERSAO_AGENTE, "contrato": self.contrato.hashes_hello(),
                  "modelo": self.cfg.modelo, "max_concorrencia": self.cfg.concorrencia}
@@ -222,12 +227,27 @@ class Agente:
                 log.info("hello aceito: limites=%s", self.limites)
             return
         motivo = ack.get("motivo") if isinstance(ack, dict) else "RESPOSTA_INVALIDA"
+        if motivo == "PAYLOAD_INVALIDO" and "recursos" in corpo and not self._recursos_recusados:
+            # Backend da rodada 3 sem voz: recusa o campo e desconecta. Reconecta com o hello da rodada 3.
+            self._recursos_recusados = True
+            log.error("hello recusado: PAYLOAD_INVALIDO com recursos=%s (backend da rodada 3 sem voz recusa o "
+                      "campo). Reconectando com o hello da rodada 3, SEM voz; com o backend da voz publicado, "
+                      "rode subir_agente.sh --recriar", corpo["recursos"])
+            asyncio.get_running_loop().create_task(self._reconectar())
+            return
         self.fatal = f"hello recusado: {motivo}"
         log.error("%s (contrato do agente: %s). O agente vai parar.", self.fatal, self.contrato.hashes_hello())
-        if motivo == "PAYLOAD_INVALIDO" and "recursos" in corpo:
-            log.error("o hello levava recursos=%s: backend da rodada 3 sem voz recusa o campo. Atualize o backend "
-                      "ou suba o agente com STT_HABILITADO=0", corpo["recursos"])
         self._parar.set()
+
+    async def _reconectar(self) -> None:
+        """Nova conexão depois de um hello recusado pelo backend (que desconecta; o python-socketio não
+        reconecta sozinho depois de uma desconexão pedida pelo servidor)."""
+        try:
+            await self.sio.disconnect()
+        except Exception:  # noqa: BLE001
+            pass
+        if not self._parar.is_set():
+            await self.conectar()
 
     def _ler_recursos(self, ack: dict) -> None:
         """Recursos que valem: os do hello que voltaram no ack. Backend sem voz (ack sem `recursos`) = nenhum."""
