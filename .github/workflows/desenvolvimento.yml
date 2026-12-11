@@ -24,14 +24,10 @@ concurrency:
 
 jobs:
   testar:
+    # Public repository: use an explicitly enabled pool only for protected pushes.
     runs-on: >-
-      ${{ (github.event_name == 'push' ||
-           (github.event_name == 'pull_request' && github.event.repository.private &&
-            github.event.pull_request.head.repo.full_name == github.repository &&
-            github.event.pull_request.user.type == 'User' &&
-            (contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) ||
-             contains(fromJSON(vars.ACCESSOS_CI_TRUSTED_PR_IDS || '[]'), github.event.pull_request.user.id))))
-          && 'accessos-linux' || 'ubuntu-24.04' }}
+      ${{ github.event_name == 'push' && github.ref_protected &&
+          vars.ACCESSOS_ASSISTANT_PROTECTED_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
