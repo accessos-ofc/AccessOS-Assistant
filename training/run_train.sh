@@ -57,7 +57,7 @@ OUTPUT_DIR="${TRAIN_OUTPUT_DIR:-${TRAINING_DIR}/output}"
 # gerar: não precisa de Docker nem de GPU
 # ---------------------------------------------------------------------------
 if [[ "$CMD" == "gerar" ]]; then
-  N="${1:-4000}"
+  N="${1:-20000}"  # rodada 5: 20.000 (seed 3407, padrão do generate.py)
   exigir_comando python3
   mkdir -p "$DATA_DIR"
   python3 "${TRAINING_DIR}/dataset/generate.py" --n "$N" --saida "$DATA_DIR"

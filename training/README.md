@@ -56,7 +56,7 @@ Pré-requisitos (ver `deploy/RUNBOOK.md`):
 cd AccessOS-Assistant
 
 # 1. Gerar e validar o dataset (no host, Python 3 só com biblioteca padrão)
-training/run_train.sh gerar 4000          # -> training/data/{train,valid}.jsonl, stats.json, validacao.json
+training/run_train.sh gerar 20000         # -> training/data/{train,valid}.jsonl, stats.json, validacao.json (rodada 5)
 
 # 2. Conferir a imagem (sem GPU, sem rede): transformers v5, trl, peft, unsloth, fla, causal_conv1d
 training/run_train.sh ambiente
