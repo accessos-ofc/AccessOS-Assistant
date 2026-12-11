@@ -11967,10 +11967,10 @@ T.update({
         "a {area} foi usada pra algum evento {quando}?",
     ],
     "agenda_pares_reservou": [
-        "quem reservou o {area} {quando}?",
-        "qual unidade reservou a {area} {quando}?",
-        "de quem é a reserva do {area} {quando}?",
-        "pra quem está reservado o {area} {quando}?",
+        "quem reservou {o_area} {quando}?",
+        "qual unidade reservou {o_area} {quando}?",
+        "de quem é a reserva {da_area} {quando}?",
+        "pra quem está reservad{o_fem} {o_area} {quando}?",
     ],
     "agenda_comparecimento": [
         "quantas pessoas compareceram no {evento}?",
@@ -12462,14 +12462,19 @@ def agenda_pares(ctx: Ctx):
             return ctx.assistant(f"Não encontrei evento nem reserva {sl['na_area']} {rot}.\n{ctx.fonte(res, ctx.rotulo(res['periodo']))}")
         return ctx.assistant(f"{linhas_agenda(ctx, res)}\n{ctx.fonte(res, ctx.rotulo(res['periodo']))}")
     p = _per_futuro(ctx, ["hoje_f", "amanha", "sabado", "dia_semana_f", "dia_f"])
-    r = _u(ctx, "agenda_pares_reservou", area=falada, quando=p.frase)
-    a = {"termo": r["area"], "tipo": "reservas", **p.args()}
+    r = _u(ctx, "agenda_pares_reservou", **{**sl, "quando": p.frase})
+    a = {"termo": _termo_area(r, falada), "tipo": "reservas", **p.args()}
     n = 0 if ctx.chance(0.3) else 1
     res = ctx.um("agenda", a, _agenda_gerar(ctx, n, tipos=("RESERVA",), area=area))
     rot = p.frase or ctx.rotulo(res["periodo"])
     if res["total"] == 0:
         return ctx.assistant(f"Não encontrei reserva {sl['da_area']} {rot}.\n{ctx.fonte(res, rot)}")
-    ctx.assistant(f"{linhas_agenda(ctx, res)}\n{ctx.fonte(res, rot)}")
+    # Rodada 5 (revisão): a pergunta é "quem/qual unidade reservou"; a linha da agenda não trazia o responsável.
+    it = res["itens"][0]
+    quem = it["responsavel"]["nome"] if it.get("responsavel") else None
+    un = it["unidade"]["nome"] if it.get("unidade") else None
+    cab = (f"Reservada por {quem}" + (f" ({un})" if un else "") + ":") if quem else (f"Reservada pela unidade {un}:" if un else "")
+    ctx.assistant(f"{cab + chr(10) if cab else ''}{linhas_agenda(ctx, res)}\n{ctx.fonte(res, rot)}")
 
 
 @cenario("simples", 0.2)
@@ -12680,10 +12685,16 @@ def visitas_convite_usado(ctx: Ctx):
         return res
     res = ctx.um("visitas_abertas", {"termo": r["nome"], "status": "TODOS"}, gerar)
     if sem_acesso:
-        c = res["itens"][0]
-        sit = {"ACTIVE": "ativo", "USED": "encerrado pela portaria", "EXPIRED": "vencido", "PENDING_APPROVAL": "aguardando aprovação"}[c["status"]]
-        txt = (f"Encontrei o convite de {c['convidado_nome']} (convite {sit}), mas não consigo ver os acessos: "
-               "você não tem permissão para os logs de acesso neste site. Não dá para dizer se a pessoa entrou.")
+        sit = {"ACTIVE": "ativo", "USED": "encerrado pela portaria", "EXPIRED": "vencido", "PENDING_APPROVAL": "aguardando aprovação"}
+        if len(res["itens"]) > 1:
+            # Rodada 5 (revisão): com dois convidados de mesmo prenome a resposta citava só o primeiro.
+            lista = "\n".join(f"- {c['convidado_nome']} (convite {sit[c['status']]})" for c in res["itens"])
+            txt = (f"Encontrei dois convites para “{r['nome']}”:\n{lista}\nNão consigo ver os acessos: você não tem permissão "
+                   "para os logs de acesso neste site. Não dá para dizer se alguma dessas pessoas entrou.")
+        else:
+            c = res["itens"][0]
+            txt = (f"Encontrei o convite de {c['convidado_nome']} (convite {sit[c['status']]}), mas não consigo ver os acessos: "
+                   "você não tem permissão para os logs de acesso neste site. Não dá para dizer se a pessoa entrou.")
         return ctx.assistant(f"{txt}\n{ctx.fonte(res)}")
     linhas = [_texto_convite_usado(ctx, c) for c in res["itens"]]
     if len(linhas) > 1:
@@ -13749,7 +13760,11 @@ T.update({
         "conta os alarmes de {tipo} {quando}",
     ],
 })
-_PROC_TIPO_EVENTO = {"porta forçada": "DOOR_FORCED", "porta aberta por muito tempo": "DOOR_HELD_OPEN"}
+# Rodada 5 (revisão): todo título de PROC_POOL com o tipo_evento correspondente (antes só as portas; um
+# "Acesso negado repetido" saía com DOOR_HELD_OPEN, uma "Porta aberta…" com DOOR_FORCED).
+_PROC_TIPO_EVENTO = {"porta forçada": "DOOR_FORCED", "porta aberta por muito tempo": "DOOR_HELD_OPEN", "pânico": "PANIC_BUTTON",
+                     "intrusão no perímetro": "TRIPWIRE", "dispositivo offline": "DEVICE_OFFLINE", "coação": "DURESS",
+                     "acesso negado repetido": "ACCESS_DENIED_REPEATED", "incêndio": "FIRE_ALARM"}
 
 
 def _proc_ref(ctx: Ctx, titulo: str, origem: str | None) -> dict:
@@ -13828,6 +13843,7 @@ def proc_alarme_followup(ctx: Ctx):
         t = ctx.agora - timedelta(minutes=ctx.rng.randrange(3, 120))
         al = alarme(ctx, t, severidade="CRITICAL" if critico_unico else x.get("severidade"), origem=orig, status="OPEN")
         al["titulo"] = f"{tit} - {ctx.local()['nome']}"
+        al["tipo_evento"] = _PROC_TIPO_EVENTO.get(chave, al["tipo_evento"])
         itens = [al]
         if varios:
             for _ in range(ctx.rng.randrange(1, 3)):
@@ -13835,6 +13851,7 @@ def proc_alarme_followup(ctx: Ctx):
                 b = alarme(ctx, t - timedelta(minutes=ctx.rng.randrange(5, 90)), severidade=ctx.escolha(["LOW", "MEDIUM", "HIGH"]) if critico_unico else None,
                            origem=PROC_POOL[o][1], status=ctx.escolha(["OPEN", "ACKNOWLEDGED"]))
                 b["titulo"] = f"{PROC_POOL[o][0][0]} - {ctx.local()['nome']}"
+                b["tipo_evento"] = _PROC_TIPO_EVENTO.get(o, b["tipo_evento"])
                 itens.append(b)
             ctx.rng.shuffle(itens)
         return res_alarmes(ctx, x, itens)
@@ -13971,6 +13988,7 @@ def dist_proc_contagem(ctx: Ctx):
             if ok:
                 al = alarme(ctx, t, origem=orig)
                 al["titulo"] = f"{tit} - {ctx.local()['nome']}"
+                al["tipo_evento"] = _PROC_TIPO_EVENTO.get(chave, al["tipo_evento"])
             else:
                 o = ctx.escolha(outros_tipos if sem_origem else [k for k in outros_tipos if PROC_POOL[k][1] == orig] or outros_tipos)
                 al = alarme(ctx, t, origem=PROC_POOL[o][1] if sem_origem else orig)
@@ -14056,7 +14074,7 @@ T.update({
         "quantos alarmes de saúde de dispositivo {quando}?",
     ],
     "disp_distrator_passagem": [
-        "a leitora da {local} registrou acesso {quando}?",
+        "ficou registrado algum acesso na leitora da {local} {quando}?",
         "a catraca da {local} teve passagem {quando}?",
         "passou alguém pela leitora da {local} {quando}?",
         "teve movimento na catraca da {local} {quando}?",
@@ -16204,7 +16222,7 @@ T.update({
     "disp_passagem_disp": [
         "o leitor da {local} teve uso {quando}?",
         "a catraca da {local} foi usada {quando}?",
-        "a leitora da {local} registrou entrada {quando}?",
+        "a leitora da {local} marcou alguma entrada {quando}?",
         "alguém passou pela catraca da {local} {quando}?",
         "teve leitura na leitora da {local} {quando}?",
     ],
@@ -16799,7 +16817,7 @@ def _linha_enc_situacao(ctx: Ctx, i: dict, esconder: bool = False) -> str:
         quem = f" por “{i['retirada_por']}”" if i.get("retirada_por") else ""
         quando = f" {ctx.quando(datetime.fromisoformat(i['retirada_em']))}" if i.get("retirada_em") else ""
         return f"- {desc}{un}: retirada{quando}{quem}, mas o morador contestou essa entrega (situação: contestada)."
-    return f"- {desc}{un}: ainda não foi retirada; aguardando desde {ctx.quando(datetime.fromisoformat(i['chegou_em']))}."
+    return f"- {desc}{un}: ainda não foi retirada; aguardando desde {ctx.quando(datetime.fromisoformat(i['chegou_em'])).removeprefix('em ')}."
 
 
 def _loja_nao_eval(ctx: Ctx) -> str:
@@ -17118,6 +17136,7 @@ def dist_proc_aberto(ctx: Ctx):
         for st, t in zip(sts, ctx.instantes(per, len(sts))):
             al = alarme(ctx, t, origem=orig, status=st)
             al["titulo"] = f"{tit} - {ctx.local()['nome']}"
+            al["tipo_evento"] = _PROC_TIPO_EVENTO.get(chave, al["tipo_evento"])
             itens.append(al)
         return res_alarmes(ctx, x, itens)
     a = {"modo": "lista", "origem": orig} if ctx.chance(0.7) else {"origem": orig}
@@ -17832,18 +17851,28 @@ def _ngramas5(txt: str) -> set:
 
 
 class GuardaVazamento:
-    """Rejeita frases de usuário renderizadas parecidas com as perguntas Q172-Q287."""
+    """Rejeita frases de usuário renderizadas parecidas com as perguntas Q172-Q287.
+
+    Rodada 5 (revisão): também compara o texto SEM mascarar entidades com TODAS as perguntas
+    (Q001-Q287). A máscara da avaliação usa o termo inteiro da chamada de referência ("leitora da
+    academia") e a do exemplo só o nome do local ("academia"), então "A leitora da academia
+    registrou acesso hoje pela manhã?" passava pela guarda (cópia quase literal de Q267)."""
 
     LIMIAR = 0.75
+    LIMIAR_BRUTO = 0.85
 
     def __init__(self, caminho: Path = QUESTOES_AVALIACAO):
         self.refs: list[tuple[str, set]] = []
+        self.brutas: list[str] = []
+        self.cache: dict[str, bool] = {}
+        self.cache_bruto: dict[str, bool] = {}
         if not caminho.exists():
             return
         for linha in caminho.read_text(encoding="utf-8").splitlines():
             if not linha.strip():
                 continue
             q = json.loads(linha)
+            self.brutas += [normalizar_aval(t) for t in [q["pergunta"]] + [h["pergunta"] for h in q.get("historico", []) if h.get("pergunta")]]
             num = int(re.sub(r"\D", "", q["id"]) or 0)
             if not (FAIXA_AVALIACAO_R4[0] <= num <= FAIXA_AVALIACAO_R4[1]):
                 continue
@@ -17852,7 +17881,6 @@ class GuardaVazamento:
             for t in [q["pergunta"]] + [h["pergunta"] for h in q.get("historico", []) if h.get("pergunta")]:
                 n = normalizar_aval(t, ents)
                 self.refs.append((n, _ngramas5(n)))
-        self.cache: dict[str, bool] = {}
 
     def parecida(self, texto: str) -> bool:
         if texto in self.cache:
@@ -17871,6 +17899,21 @@ class GuardaVazamento:
         self.cache[texto] = achou
         return achou
 
+    def parecida_bruta(self, texto: str) -> bool:
+        """Texto sem máscara de entidades contra todas as perguntas da avaliação."""
+        if texto in self.cache_bruto:
+            return self.cache_bruto[texto]
+        from difflib import SequenceMatcher
+        L = self.LIMIAR_BRUTO
+        achou = False
+        for r in self.brutas:
+            sm = SequenceMatcher(None, texto, r)
+            if sm.real_quick_ratio() >= L and sm.quick_ratio() >= L and sm.ratio() >= L:
+                achou = True
+                break
+        self.cache_bruto[texto] = achou
+        return achou
+
     def checar(self, ctx: Ctx, msgs: list[dict]) -> None:
         if not self.refs:
             return
@@ -17879,6 +17922,8 @@ class GuardaVazamento:
             if m["role"] == "user" and m.get("content"):
                 if self.parecida(normalizar_aval(m["content"], ents)):
                     raise ExemploInvalido("vazamento: frase do usuário parecida com pergunta Q172-Q287")
+                if self.parecida_bruta(normalizar_aval(m["content"])):
+                    raise ExemploInvalido("vazamento: frase do usuário quase igual a uma pergunta da avaliação (sem máscara)")
 
 
 # ----------------------------------------------------------------- alucinação (rodada 5)

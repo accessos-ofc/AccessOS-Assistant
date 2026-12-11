@@ -175,7 +175,8 @@ Q001-Q171. Seis templates foram reescritos por chegarem perto de Q007, Q011, Q14
 | núcleo (demais) | 11.722 | 14.769 | 1,26 | 11.722 |
 
 Nenhum cenário do núcleo ficou abaixo da contagem do v4. As contagens por blocos contam treino + validação.
-Treino/validação: 18.000/2.000. Rejeitados e sorteados de novo: 217, dos quais 17 pelo gate de alucinação. Tokens
+Treino/validação: 18.000/2.000. Rejeitados e sorteados de novo: 228, dos quais 17 pelo gate de alucinação e 169 pela
+guarda de vazamento (§7). Tokens
 estimados: máximo 16.125 (limite 16.128 = 16.384 − 256, chars/3,0), média 12.947.
 
 ## 4. Gates novos no `validate.py`
@@ -220,3 +221,24 @@ Detalhes:
   houver.
 - A média de tokens por exemplo ficou igual à do v4 (cerca de 12,9 mil), então o custo por passo deve se manter.
 - O checkpoint é salvo a cada 0,25 época, ou seja, a cada cerca de 9 a 11 h.
+
+## 7. Revisão do dataset (antes do treino)
+
+Uma revisão adversarial do dataset gerado encontrou os problemas abaixo, já corrigidos no gerador. As contagens por
+cenário e por bloco não mudaram.
+
+- **Vazamento de Q267.** O template `a leitora da {local} registrou acesso {quando}?` (herdado do v4) gerava "A leitora
+  da academia registrou acesso hoje pela manhã?", quase igual à Q267. A guarda não pegava o caso porque a avaliação
+  mascara o termo inteiro ("leitora da academia") e o exemplo mascara só o local ("academia"). As frases agora são
+  "ficou registrado algum acesso na leitora da {local}…" e "…marcou alguma entrada…". A `GuardaVazamento` também
+  compara o texto **sem máscara** com todas as perguntas Q001-Q287 (limiar 0,85). Depois da correção, nenhuma fala de
+  usuário chega a 0,85 de semelhança com uma pergunta da avaliação.
+- **"Quem reservou a {área}"** respondia sem o responsável (só a unidade) e com artigo errado ("do churrasqueira").
+  Agora a resposta abre com "Reservada por {nome} ({unidade}):" e os templates usam os slots de artigo.
+- **Homônimos sem permissão de acesso** (`visitas_convite_usado`): com dois convidados de mesmo prenome e sem
+  permissão para os logs, a resposta citava só o primeiro. Agora lista os dois.
+- **`tipo_evento` incoerente com o título** em alarmes de procedimentos: "Acesso negado repetido" saía com
+  DOOR_HELD_OPEN, e "Porta aberta…" saía com DOOR_FORCED. `_PROC_TIPO_EVENTO` agora cobre todo o `PROC_POOL`, e os
+  quatro cenários que trocam o título usam essa tabela.
+- **"aguardando desde em 20/11"** em encomendas: agora "aguardando desde 20/11 às 23:05".
+
