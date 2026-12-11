@@ -1,15 +1,18 @@
-"""Voz, fase 1: só transcrição (docs/PROTOCOLO_AGENTE.md §11).
+"""Voz: transcrição (fase 1, docs/PROTOCOLO_AGENTE.md §11) e fala (fase 3, §12).
 
-O áudio chega do backend em `assistant:voice:audio`, vai ao serviço de STT local
-(processo separado, `python -m accessos_agente.voz.servidor`, faster-whisper) por
-unix socket e volta como texto em `assistant:voice:transcript`. A resposta falada
-(TTS) é da fase 2.
+Transcrição: o áudio chega do backend em `assistant:voice:audio`, vai ao serviço de STT
+local (processo separado, `python -m accessos_agente.voz.servidor`, faster-whisper) por
+unix socket e volta como texto em `assistant:voice:transcript`.
+
+Fala: o texto final da resposta chega em `assistant:voice:synthesize`, vira texto falável
+(`falavel.py`), vai ao servidor de fala local (`python -m accessos_agente.voz.servidor_fala`,
+principal e reserva, um unix socket cada) e volta como PCM em `assistant:voice:speech:*`.
 
 Este pacote usa só a biblioteca padrão. O servidor importa faster-whisper, PyAV e
 numpy só quando carrega o modelo (venv-voz, `agent/requirements-voz.txt`).
 
-Privacidade (LGPD): o áudio nunca vai para disco nem log, e o texto transcrito
-nunca vai para log. Os logs têm só os 8 primeiros caracteres do requestId, bytes,
+Privacidade (LGPD): o áudio nunca vai para disco nem log, e o texto transcrito ou
+falado nunca vai para log. Os logs têm só o prefixo do requestId ou do falaId, bytes,
 MIME, tempos e códigos.
 """
 
@@ -38,6 +41,22 @@ CODIGOS_AGENTE = (STT_INDISPONIVEL, STT_TIMEOUT, AUDIO_INVALIDO, TRANSCRICAO_VAZ
 SOCKET_RELATIVO = Path("run") / "voz" / "stt.sock"
 MAX_CAMINHO_SOCKET = 100           # sun_path tem 108 bytes no Linux
 
+# ---------------------------------------------------------------------------- fala (§12)
+TTS_INDISPONIVEL = "TTS_INDISPONIVEL"
+TTS_TIMEOUT = "TTS_TIMEOUT"
+TTS_OCUPADO = "TTS_OCUPADO"
+TEXTO_VAZIO = "TEXTO_VAZIO"
+FALA_INVALIDA = "FALA_INVALIDA"
+CODIGOS_FALA = (TTS_INDISPONIVEL, TTS_TIMEOUT, TTS_OCUPADO, TEXTO_VAZIO, FALA_INVALIDA)
+CODEC_FALA = "pcm_s16le"
+TAXAS_FALA = (16000, 22050, 24000, 44100, 48000)
+MAX_PCM_BYTES = 32768              # quadro pcm do servidor e speech:chunk (par, 2..32768)
+MAX_FALA_S = 35                    # duração máxima falada (o agente corta e termina com end)
+MAX_TEXTO_FALA = 4000              # texto de assistant:voice:synthesize
+SOCKET_FALA_RELATIVO = Path("run") / "voz" / "fala.sock"
+SOCKET_FALA_RESERVA_RELATIVO = Path("run") / "voz" / "fala-reserva.sock"
+PAPEIS_FALA = ("principal", "reserva")
+
 
 class ErroVoz(Exception):
     """Falha da transcrição com um código de CODIGOS_AGENTE. A mensagem nunca traz áudio nem texto."""
@@ -45,6 +64,15 @@ class ErroVoz(Exception):
     def __init__(self, codigo: str, detalhe: str = ""):
         super().__init__(f"{codigo}: {detalhe}" if detalhe else codigo)
         self.codigo = codigo if codigo in CODIGOS_AGENTE else STT_INDISPONIVEL
+        self.detalhe = detalhe
+
+
+class ErroFala(Exception):
+    """Falha da fala com um código de CODIGOS_FALA. A mensagem nunca traz texto nem áudio."""
+
+    def __init__(self, codigo: str, detalhe: str = ""):
+        super().__init__(f"{codigo}: {detalhe}" if detalhe else codigo)
+        self.codigo = codigo if codigo in CODIGOS_FALA else TTS_INDISPONIVEL
         self.detalhe = detalhe
 
 
@@ -89,6 +117,20 @@ def caminho_socket_padrao(env: Optional[Mapping[str, str]] = None) -> str:
         return explicito
     dados = (env.get("ASSISTANT_DATA_DIR") or "").strip()
     return str(Path(dados) / SOCKET_RELATIVO) if dados else ""
+
+
+def caminho_socket_fala_padrao(env: Optional[Mapping[str, str]] = None, papel: str = "principal") -> str:
+    """FALA_SOCKET (principal) ou FALA_SOCKET_RESERVA; sem ela, ASSISTANT_DATA_DIR/run/voz/fala[-reserva].sock."""
+    env = os.environ if env is None else env
+    if papel not in PAPEIS_FALA:
+        raise ValueError(f"papel do servidor de fala inválido: {papel!r}")
+    reserva = papel == "reserva"
+    explicito = (env.get("FALA_SOCKET_RESERVA" if reserva else "FALA_SOCKET") or "").strip()
+    if explicito:
+        return explicito
+    dados = (env.get("ASSISTANT_DATA_DIR") or "").strip()
+    rel = SOCKET_FALA_RESERVA_RELATIVO if reserva else SOCKET_FALA_RELATIVO
+    return str(Path(dados) / rel) if dados else ""
 
 
 def zerar(buf) -> None:

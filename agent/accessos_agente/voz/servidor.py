@@ -155,7 +155,7 @@ def carregar_modelo(cfg: ConfigSTT):
 
 
 # ---------------------------------------------------------------------------- socket
-def preparar_socket(caminho: str, grupo: str = "") -> socket.socket:
+def preparar_socket(caminho: str, grupo: str = "", servico: str = "STT") -> socket.socket:
     """Cria o unix socket com permissão restrita. Recusa diretório de outro usuário, com
     escrita para outros ou link simbólico, e um socket que ainda tem servidor atendendo."""
     p = Path(caminho)
@@ -182,7 +182,7 @@ def preparar_socket(caminho: str, grupo: str = "") -> socket.socket:
         except OSError:
             os.unlink(p)  # socket velho de um processo que morreu
         else:
-            raise RuntimeError(f"já há um servidor de STT em {p}")
+            raise RuntimeError(f"já há um servidor de {servico} em {p}")
         finally:
             teste.close()
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
