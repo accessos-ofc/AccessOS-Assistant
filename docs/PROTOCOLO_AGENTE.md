@@ -15,7 +15,10 @@
 > e o backend os confirmou no ack (§3.4), então os dois lados podem ser publicados em qualquer
 > ordem. Os detalhes de cada ferramenta (serviço, política, projeção) estão em `docs/rodada4/`.
 > **Voz, fase 1 (§11).** Só transcrição, negociada pelo recurso `voz` do `hello`: o áudio vai do
-> PWA ao agente, volta como texto editável e segue como pergunta escrita. TTS é a fase 2.
+> PWA ao agente, volta como texto editável e segue como pergunta escrita.
+> **Fala, voz fase 3 (§12).** Resposta falada com TTS no servidor, negociada pelo recurso `fala`:
+> o PWA pede a fala da resposta de uma pergunta ditada e recebe PCM em pedaços. Sem mudança em
+> `shared/` nem nos hashes do contrato.
 > Convenção: `repo/caminho:linha`. **(novo)** marca o que ainda não existe.
 > Base: [PLANO_V1_AJUDA_VOZ.md](PLANO_V1_AJUDA_VOZ.md) §2.0, §2.1, §4.4, §5.2 e §5.3;
 > contrato do modelo em [`shared/`](../shared/README.md).
@@ -241,6 +244,10 @@ A taxa é contada em memória, por janela deslizante, no aceite. Pergunta recusa
 | PWA ↔ backend | `assistant:voice:*` | §11.2 | voz, fase 1 (só com a voz disponível) |
 | backend → agente | `assistant:voice:audio` | não | voz, fase 1 (recurso `voz`, §11.3) |
 | agente → backend | `assistant:voice:transcript` / `assistant:voice:error` | não | voz, fase 1 (§11.3) |
+| PWA → backend | `assistant:voice:speak` / `assistant:voice:speak:cancel` | sim / não | fala, voz fase 3 (§12.3) |
+| backend → PWA | `assistant:voice:speech:start` / `:chunk` / `:end` / `:error` | não | fala (§12.3) |
+| backend → agente | `assistant:voice:synthesize` / `assistant:voice:synthesize:cancel` | não | fala (recurso `fala`, §12.4) |
+| agente → backend | `assistant:voice:speech:start` / `:chunk` / `:end` / `:error` | não | fala (§12.4) |
 
 Payload inválido (tipo, tamanho, campo extra) é recusado: no ack quando há ack, senão
 descartado com log de aviso sem conteúdo. Todos os objetos são `additionalProperties: false`.
@@ -324,7 +331,8 @@ mesmo usuário e sessão; caso contrário, não faz nada e responde `ok: true` d
 ```ts
 type AssistantReady  = { socketId: string };
 type AssistantStatus = { disponivel: boolean; motivo?: 'AGENTE_DESCONECTADO'|'MODELO_INDISPONIVEL'|'MODULO_DESABILITADO';
-                         voz: boolean };   // (voz, fase 1) §11.1; sempre false com disponivel false
+                         voz: boolean;     // (voz, fase 1) §11.1; sempre false com disponivel false
+                         fala: boolean };  // (fala, voz fase 3) §12.1; sempre false com disponivel false
 type AssistantDelta  = { requestId: string; seq: number; texto: string; descartar?: true };
 type AssistantResposta = {
   requestId: string; conversaId: string;
@@ -366,7 +374,7 @@ type AgentHello = {
   contrato: { tools_sha256: string; results_sha256: string; prompt_sha256: string };
   modelo: string;                      // nome servido no vLLM, ex.: accessos-lora-v1
   max_concorrencia: number;            // 1..16
-  recursos?: string[];                 // (rodada 4) até 8, ^[a-z_]{1,32}$: "ferramentas" (§3.10), "ajuda" (§3.9), "voz" (§11)
+  recursos?: string[];                 // (rodada 4) até 8, ^[a-z_]{1,32}$: "ferramentas" (§3.10), "ajuda" (§3.9), "voz" (§11), "fala" (§12)
   ajuda?: { sha256: string; wikia_ref: string }; // (rodada 4) corpus da ajuda: ^[0-9a-f]{64}$ e ^[0-9a-f]{7,40}$
 };
 type AgentHelloAck =
@@ -382,7 +390,8 @@ Sem `hello` aceito em 10 s, o backend desconecta. Depois de `ok: false`, o backe
 `recursos` só os que o backend entende, e cada lado só usa os campos novos de um recurso que
 aparece **nos dois**: `ferramentas` habilita `assistant:pergunta.ferramentas` (§3.10); `ajuda`
 habilita `assistant:pergunta.ajuda`, `assistant:tool:local` e `link_ajuda` na resposta (§3.9);
-`voz` habilita `assistant:voice:audio`, `assistant:voice:transcript` e `assistant:voice:error` (§11.3).
+`voz` habilita `assistant:voice:audio`, `assistant:voice:transcript` e `assistant:voice:error` (§11.3);
+`fala` habilita `assistant:voice:synthesize`, `assistant:voice:synthesize:cancel` e `assistant:voice:speech:*` (§12.4).
 Sem o recurso, o backend não manda o campo (o validador estrito do agente recusaria um campo que
 não conhece) e o agente não manda `link_ajuda`. `ajuda.base_url` vem de `ASSISTANT_WIKI_BASE_URL`
 (só `https:`, sem caminho) e `ajuda.dominio` de `ASSISTANT_APPS_DOMINIO`; o agente usa as próprias
@@ -1066,6 +1075,8 @@ Um registro por pedido, gravado ao chegar a um estado terminal, por
   e incrementa um contador de falhas.
 - Logs de aplicação (`Logger`) do módulo trazem só `auditId`, nomes de ferramenta, códigos e
   tempos. O `LogInterceptor` não se aplica a gateways e não deve ser acrescentado (PLANO §5.2).
+- (fala, §12.8) Cada fala no servidor gera um registro irmão `ASSISTANT_SPEECH`, com o mesmo
+  `auditId` e só metadados (caracteres, bytes, duração, códigos).
 - Retenção e exportação seguem a auditoria operacional existente. A política específica do
   assistente (PLANO §4.5) é pré-requisito para ligar `ASSISTANT_VOICE` em qualquer tenant (§11.1).
 
@@ -1115,6 +1126,8 @@ Cliente Socket.IO do agente: `python-socketio[asyncio_client]` 5.x,
 `connect(url, namespaces=['/assistant'], auth={'token': ...}, transports=['websocket'])`,
 acks com `await sio.call(evento, dados, namespace='/assistant', timeout=5)`. Depois de cada
 reconexão, o agente envia `hello` de novo.
+
+(fala) Variáveis da fala no backend e no agente: §12.9.
 
 **PWA e painel:** nenhuma variável nova. O PWA usa `VITE_WS_URL`/`VITE_API_URL`, como os outros
 sockets.
@@ -1173,8 +1186,7 @@ paridade de políticas (§4.1); orçamento do histórico; máscara da auditoria.
 
 ## 10. Fora desta rodada
 
-Resposta falada (TTS, `assistant:voice:reply:*`, PLANO §2.2.5: fase 2 da voz; a fase 1 está em §11),
-flag de voz por site, bloco `<contexto_sessao>` e
+Flag de voz por site (a resposta falada entrou como voz fase 3, §12), bloco `<contexto_sessao>` e
 pós-filtro (PLANO §3), resolução e autorização dos `selecionados`, `AssistantSelectionContext`,
 registro compartilhado entre instâncias, fuso por site, mapeamento persona → papel e APK.
 Quando o contrato do modelo mudar (PLANO §5.1), os hashes de §1.1 mudam juntos no backend e no
@@ -1186,7 +1198,7 @@ Só **transcrição**: o usuário segura o botão de microfone no PWA, o áudio 
 agente, o agente transcreve com STT local (faster-whisper no CPU) e devolve o texto. O PWA mostra a
 transcrição **editável** no campo da pergunta, e ela só é enviada quando o usuário toca em
 **Enviar**, pelo `assistant:ask` de sempre (§3.2). A resposta continua em texto.
-**TTS / resposta falada é a fase 2** (PLANO §2.2.5 e §4.1) e não faz parte deste protocolo.
+A resposta falada (TTS) entrou depois, como voz fase 3, em §12.
 
 Nada muda em `shared/` (`tools.json`, `tool_results.schema.json`, `system_prompt.md`) nem nos
 hashes do contrato (§1.1), e `assistant:pergunta` (§3.5) mantém o conjunto exato de campos.
@@ -1342,3 +1354,457 @@ type AgentVoiceError = { requestId: string;
   fica com `entrada: 'voz'` e `voz: null`). `entrada` malformado recusa a pergunta com
   `PEDIDO_INVALIDO` (detalhe `entrada`). Transcrições canceladas ou não enviadas não geram registro.
 - UI: aviso fixo curto perto do botão: "A voz é transcrita no servidor da empresa e não é gravada."
+
+## 12. Fala (voz fase 3)
+
+**Resposta falada** com TTS neural pt-BR no servidor. Depois que `assistant:resposta` chega para
+uma pergunta **ditada** (§11.2, `entrada.tipo === 'voz'`), o PWA pede a fala dessa resposta; o
+backend manda ao agente o **texto final já validado** (nunca um texto vindo do cliente); o agente
+o reescreve com `falavel()` (`agent/accessos_agente/voz/falavel.py`), sintetiza no servidor de fala
+local e devolve PCM em pedaços, que o backend repassa só ao socket dono. Sem fala no servidor, o
+PWA usa a voz do aparelho (`speechSynthesis`) com as mesmas regras de texto falável
+(`src/features/assistant/assistant-speech-text.ts`). Desenho e justificativas:
+[PLANO_VOZ_FASE3.md](PLANO_VOZ_FASE3.md) §3, §4 e §9.
+
+Esta seção **congela** o contrato da fala. Invariantes:
+
+- Nada muda em `shared/` (`tools.json`, `tool_results.schema.json`, `system_prompt.md`), então os
+  **hashes do contrato (§1.1) não mudam**. `assistant:ask` (§3.2), `assistant:pergunta` (§3.5) e
+  `assistant:resposta` (§3.3, §3.6) mantêm o conjunto exato de campos. O LoRA e o prompt não mudam.
+- Todos os eventos novos ficam no espaço `assistant:voice:*` (o log de pacotes continua suprimido
+  para eles, §11.5) e só circulam com o recurso `fala` aceito nos dois lados (§12.1).
+- Áudio e texto só em memória. Nenhum log, em nenhum processo, leva texto da resposta, texto
+  falável, transcrição ou áudio (§12.8).
+- Cliente antigo continua funcionando em toda combinação (§12.10).
+
+### 12.1 Negociação e disponibilidade
+
+- **Recurso `fala`** no array `recursos` do `hello` (§3.4; com ele são 4 dos 8 possíveis). No
+  agente, `RECURSOS = ("ferramentas", "ajuda", "voz", "fala")`. O agente só declara `fala` com
+  `FALA_HABILITADO=1` **e** o `saude` (§12.7) do servidor principal **ou** do reserva respondendo
+  `ok: true` com `aquecido: true` antes do `hello`; confere de novo antes de cada `hello`, inclusive
+  nas reconexões. No backend, `ASSISTANT_RECURSOS = ['ferramentas', 'ajuda', 'voz', 'fala']` e
+  `agentHasFala()`; o ack devolve `fala` só quando o backend o entende. `fala` não depende de `voz`
+  no `hello` (são recursos independentes), mas na prática só há o que falar quando a pergunta foi
+  ditada (§12.2).
+- **Sem `fala` nos dois lados**, o backend nunca envia `assistant:voice:synthesize`, e o agente
+  descarta um que chegue (log de aviso sem conteúdo, sem resposta).
+- **TTS caído depois do `hello`:** como em `voz` (§11.1), o recurso só sai na próxima conexão. O
+  agente confere o `saude` dos dois servidores a cada `FALA_SAUDE_S` (15 s) e, com os dois fora,
+  responde `speech:error TTS_INDISPONIVEL` a toda síntese. TTS que sobe depois do agente só entra
+  no próximo `hello` (`subir_agente.sh --recriar`); a ordem de subida é servidor de fala, depois
+  agente.
+- **Módulo do tenant:** reutiliza `ASSISTANT_VOICE` (§11.1; desligado por padrão, depende de
+  `ASSISTANT`). Não há chave de catálogo nova, nem mudança no painel ou no catálogo.
+- **Chave geral do backend `ASSISTANT_FALA_ENABLED`:** **ligada quando ausente ou vazia**. Só os
+  valores `false` ou `0` (sem diferença de maiúsculas, espaços nas pontas ignorados) desligam;
+  qualquer outro valor liga. (Diferente do PLANO §3.1 e §6.3, onde o padrão era `false`: o compose
+  da infra não repassa variáveis `ASSISTANT_*` ao backend, então o padrão precisa ser ligado. A
+  fala continua presa ao módulo `ASSISTANT_VOICE` por tenant e ao recurso `fala` do agente.)
+- **Lista de tenants `ASSISTANT_FALA_TENANTS`:** uuids separados por vírgula, comparados sem
+  espaços e em minúsculas com `owner.activeTenant`. Vazia ou ausente = todos os tenants.
+- **`assistant:status`** (§3.3) ganha um booleano por socket, sem canal novo:
+
+  ```ts
+  type AssistantStatus = { disponivel: boolean; motivo?: ...; voz: boolean;
+                           fala: boolean };   // (fala, §12) sempre false com disponivel false
+  // fala = disponivel && agentHasFala() && socketTemModuloVoz(socket)
+  //        && falaEnabled && tenantPermitido(owner.activeTenant)
+  ```
+
+  O backend sempre envia `fala` (inclusive `fala: false` no status de `MODULO_DESABILITADO`).
+  `broadcastStatusIfChanged` passa a comparar `{status, voz, fala}`. O módulo do socket é o mesmo
+  sinalizador da voz (`assistantVoz`), lido na conexão e de novo a cada `speak`: se mudou, o socket
+  recebe o `assistant:status` novo logo depois da recusa, como em `assistant:voice:start` (§11.1).
+  No PWA o campo é opcional (`fala?: boolean`; ausente = `false`).
+
+### 12.2 Identificadores e cache de respostas faláveis
+
+- **`falaId`** = `'f-' + crypto.randomBytes(16).toString('hex')`, regex **`^f-[0-9a-f]{32}$`**,
+  gerado só pelo backend. É um espaço próprio, que não se confunde com o `requestId` de pergunta
+  (`^[0-9a-f]{32}$`, que vira lápide em `assistant:resposta`, §2.1) nem com o de voz
+  (`^v-[0-9a-f]{32}$`, §11.2).
+- **Cache de respostas faláveis** (`respostasFalaveis`, só em memória, no backend). Quando
+  `handleResposta` entrega uma `assistant:resposta` válida de um pedido com `entrada.tipo === 'voz'`,
+  o backend guarda `requestId → { userId, tenantUuid, siteId, auditId, texto, expiraEm }`, onde
+  `texto` é o `texto` final validado (1..4.000 caracteres, §3.6), o mesmo entregue ao PWA.
+  - **TTL de 60 s** a partir da entrega da resposta.
+  - **Uma entrada por usuário:** uma resposta falável nova do mesmo usuário tira a anterior. A
+    entrada também sai quando o usuário tem um `assistant:ask` aceito ou faz
+    `assistant:conversa:nova`, e quando o contexto do dono muda (§2.3).
+  - **Teto global de 64 entradas** (2 × o teto global de gravações, `voiceMaxActive`); acima
+    dele sai a mais antiga.
+  - **Só o dono:** o `speak` só acha a entrada quando o `userId` e o tenant do socket são os
+    mesmos da entrada. Vale qualquer socket desse usuário (uma reconexão troca o `socket.id`).
+  - **Falada uma vez:** o `speak` aceito remove a entrada antes de enviar
+    `assistant:voice:synthesize`. Um segundo `speak` com o mesmo `requestId` recebe
+    `FALA_NAO_ENCONTRADA`, mesmo que a primeira fala tenha falhado. `speak` recusado (taxa,
+    ocupado) não consome a entrada.
+  - Pergunta digitada não entra no cache: o `speak` dela recebe `FALA_NAO_ENCONTRADA` e o PWA usa a
+    voz do aparelho.
+  - O texto já está na memória da conversa (§2.3), então o cache não cria exposição nova. Nunca vai
+    para log nem auditoria.
+
+### 12.3 PWA ↔ backend (`/assistant-user`)
+
+| Sentido | Evento | Ack |
+| --- | --- | --- |
+| PWA → backend | `assistant:voice:speak` | sim |
+| PWA → backend | `assistant:voice:speak:cancel` | não |
+| backend → PWA | `assistant:voice:speech:start` | não |
+| backend → PWA | `assistant:voice:speech:chunk` | não |
+| backend → PWA | `assistant:voice:speech:end` | não |
+| backend → PWA | `assistant:voice:speech:error` | não |
+
+```ts
+// PWA → backend
+type SpeakPayload = { requestId: string };            // ^[0-9a-f]{32}$: o requestId da pergunta (AssistantAceito)
+type SpeakAck =
+  | { ok: true; falaId: string; maxDurationMs: 35000 }
+  | { ok: false; codigo: 'FALA_INDISPONIVEL' | 'FALA_NAO_ENCONTRADA' | 'FALA_LIMITE'
+                       | 'FALA_OCUPADA' | 'SEM_PERMISSAO' | 'PEDIDO_INVALIDO' };
+type SpeakCancel = { falaId: string };                // ^f-[0-9a-f]{32}$
+// backend → PWA
+type SpeechStart = { falaId: string; codec: 'pcm_s16le'; taxaHz: 16000 | 22050 | 24000 | 44100 | 48000; canais: 1 };
+type SpeechChunk = { falaId: string; seq: number; data: ArrayBuffer;   // seq inteiro a partir de 0
+                     fimSegmento?: true };                             // reservado (§12.5)
+type SpeechEnd   = { falaId: string; duracaoMs: number };              // inteiro, round(amostras * 1000 / taxaHz)
+type SpeechError = { falaId: string;
+  codigo: 'TTS_INDISPONIVEL' | 'TTS_TIMEOUT' | 'TTS_OCUPADO' | 'TEXTO_VAZIO'
+        | 'FALA_INVALIDA' | 'AGENTE_DESCONECTADO' | 'FALA_CANCELADA' };
+```
+
+- **Parsers do backend estritos**, no padrão de `assistant-voice.payloads.ts`: objeto simples, campo
+  extra recusado, tipos exatos. `speak` malformado → ack `PEDIDO_INVALIDO`. `speak:cancel`
+  malformado é descartado com log de aviso sem conteúdo.
+- **Ordem de checagem do `speak`** (a primeira que falha define o código):
+  1. payload (`PEDIDO_INVALIDO`);
+  2. `assertSocketCurrent`, pelo gate de pacotes (falha desconecta, como em todo evento, §1.2);
+  3. tipo de conta, tenant e tenant bloqueado (`SEM_PERMISSAO`);
+  4. disponibilidade: `ASSISTANT` e `ASSISTANT_VOICE` ativos no tenant (lidos de novo agora),
+     `ASSISTANT_FALA_ENABLED`, `ASSISTANT_FALA_TENANTS`, assistente `disponivel` e agente atual
+     com `fala` aceito (`FALA_INDISPONIVEL`);
+  5. cache de §12.2 com o mesmo usuário e tenant (`FALA_NAO_ENCONTRADA`);
+  6. taxa (`FALA_LIMITE`, §12.6);
+  7. a fala ativa anterior do **mesmo usuário**, em qualquer socket, é cancelada (§12.6, fonte 2);
+  8. concorrência por tenant e na instância (`FALA_OCUPADA`, §12.6);
+  9. aceite: aloca o `falaId`, guarda o estado
+     `{ownerSocketId, owner, agentSocketId, tenantUuid, siteId, auditId, chars, bytes, seqEsperado, taxaHz, timers}`,
+     remove a entrada do cache, emite `assistant:voice:synthesize` ao agente e responde o ack
+     **na hora**, sem esperar o agente.
+- **Ack:** o PWA usa `min(maxDurationMs, 35000)`. Código desconhecido no ack vale como falha
+  genérica. Sem ack em **3 s**, o PWA desiste e usa a voz do aparelho para aquela resposta.
+- **`speak:cancel`:** só o socket dono cancela; `falaId` desconhecido, encerrado ou de outro
+  socket é ignorado em silêncio. O backend descarta o estado, envia
+  `assistant:voice:synthesize:cancel` ao agente e **não manda mais nada** ao PWA sobre aquele
+  `falaId`. O PWA também ignora eventos que já estavam a caminho com um `falaId` que ele cancelou.
+- **Fim da fala:** cada `falaId` aceito termina com exatamente um `speech:end` **ou** um
+  `speech:error` ao dono, exceto quando o próprio dono cancelou ou desconectou. Depois disso,
+  nada mais chega com aquele `falaId`.
+- **Regras do PWA** (normativas, para o comportamento ficar igual em todos os clientes):
+  - Só envia `speak` quando `status.fala` é `true`, a resposta veio de pergunta ditada (`porVoz`),
+    o interruptor "Responder em voz" está ligado e a página está visível. Sem isso, usa a voz do
+    aparelho, como hoje.
+  - Espera `speech:start` por até **5 s** depois do ack; sem ele, envia `speak:cancel` e usa a voz
+    do aparelho.
+  - Confere o `start` (`codec === 'pcm_s16le'`, `taxaHz` na lista, `canais === 1`). Se não passar,
+    envia `speak:cancel` e usa a voz do aparelho. Do mesmo jeito: `seq` fora de ordem ou pedaço
+    com tamanho ímpar, fora de 2..32.768 bytes ou que não é binário encerra a fala com
+    `speak:cancel` (o backend já garante isso; é defesa).
+  - **Voz do aparelho só antes do primeiro áudio tocado.** `speech:error` (qualquer código menos
+    `FALA_CANCELADA`), prazo esgotado ou `AudioContext` fora de `running` **antes** do primeiro
+    áudio levam à voz do aparelho para aquela resposta. **Depois** que o áudio começou, a fala
+    para em silêncio, sem repetir do começo e sem aviso de erro. `FALA_CANCELADA` sempre para em
+    silêncio.
+  - Evento `speech:*` com `falaId` que o PWA não conhece ou já abandonou (por exemplo, ack perdido
+    depois do prazo de 3 s) é ignorado; se for `start` ou `chunk`, o PWA envia uma vez
+    `speak:cancel` com esse `falaId`, para o servidor parar de sintetizar. Isso é seguro porque o
+    backend só entrega eventos de fala ao socket dono.
+  - Parsers do PWA toleram campos a mais (como o resto do PWA); `fimSegmento` é ignorado na v1.
+  - Gatilhos que param a fala e enviam `speak:cancel` quando há fala do servidor ativa: pergunta
+    nova, `pressVoice`, fechar o painel, `resetConversation`, troca de rota,
+    `visibilitychange` para `hidden`, `pagehide`, desmontagem e o botão "Parar de falar".
+
+### 12.4 Backend ↔ agente (`/assistant`)
+
+```ts
+// backend → agente (sem ack)
+type Synthesize       = { falaId: string; texto: string };   // texto: o final validado de assistant:resposta, 1..4000 caracteres
+type SynthesizeCancel = { falaId: string };
+// agente → backend (sem ack)
+type AgentSpeechStart = { falaId: string; codec: 'pcm_s16le'; taxaHz: 16000 | 22050 | 24000 | 44100 | 48000; canais: 1 };
+type AgentSpeechChunk = { falaId: string; seq: number; data: Buffer;   // binário, tamanho par, 2..32768 bytes
+                          fimSegmento?: true };                        // reservado (§12.5)
+type AgentSpeechEnd   = { falaId: string; amostras: number };          // inteiro ≥ 1, amostras * 2 === bytes somados
+type AgentSpeechError = { falaId: string;
+  codigo: 'TTS_INDISPONIVEL' | 'TTS_TIMEOUT' | 'TTS_OCUPADO' | 'TEXTO_VAZIO' | 'FALA_INVALIDA' };
+```
+
+- **`synthesize` no agente (`validar_sintetizar`):** exatamente `{falaId, texto}`, `falaId` na regex
+  e `texto` string com 1..4.000 caracteres. `falaId` inválido, ou já em andamento: descarta sem
+  responder (log de aviso sem conteúdo). Outro campo inválido com `falaId` válido:
+  `speech:error FALA_INVALIDA`. Sem o recurso `fala` negociado: descarta sem responder.
+- **`synthesize:cancel` no agente:** cancela a tarefa daquele `falaId`, fecha a conexão com o
+  servidor de fala (o que interrompe a geração, §12.7) e **não emite mais nada** com esse
+  `falaId`. `falaId` desconhecido é ignorado.
+- **Códigos do agente:**
+
+  | `codigo` | Quando |
+  | --- | --- |
+  | `TEXTO_VAZIO` | `falavel(texto)` devolveu lista vazia, ou o servidor não gerou nenhuma amostra |
+  | `TTS_OCUPADO` | fila do agente cheia (`FALA_SIMULTANEAS` + `FALA_FILA`), ou principal sem vaga em `FALA_ESPERA_S` e reserva ocupado ou ausente |
+  | `TTS_INDISPONIVEL` | os dois servidores fora do ar ou falhando antes do primeiro byte; ou falha depois que o áudio começou a sair |
+  | `TTS_TIMEOUT` | a fala passou de `FALA_TIMEOUT_S` (40 s) no agente |
+  | `FALA_INVALIDA` | `synthesize` fora do contrato com `falaId` válido |
+
+- **Backend:** só aceita `speech:*` do socket do agente que recebeu aquele `synthesize`
+  (`agentSocketId` guardado), enquanto ele é o agente atual com `fala` aceito, e só para fala
+  ainda ativa. Fora disso, o evento é descartado e logado só com metadados (prefixo do id, evento,
+  tamanho), no padrão de `pendenteDoAgente` (§11.3). Payload malformado com `falaId` de uma fala
+  ativa desse agente encerra a fala com `FALA_INVALIDA` (§12.5). Os códigos de
+  `AgentSpeechError` chegam ao PWA como estão.
+
+### 12.5 Fluxo de áudio: formato, transporte, ordem e limites
+
+- **Formato:** PCM linear com sinal de 16 bits little-endian (`pcm_s16le`), mono (`canais: 1`).
+  `taxaHz` ∈ {16000, 22050, 24000, 44100, 48000} (o motor principal e o reserva usam 24000). Não há
+  cabeçalho WAV nem codec; o PWA converte Int16 → Float32 e o navegador reamostra.
+- **Transporte binário:** `data` é binário nativo do Socket.IO (anexo binário), nunca base64 nem
+  array de números. O agente emite `bytes` (python-socketio), o backend recebe `Buffer` e o repassa
+  como está, e o navegador recebe `ArrayBuffer`. O backend aceita `Buffer`, `ArrayBuffer` ou view
+  (`binaryByteLength`) e recusa todo o resto: o JSON de um Buffer (`{"type":"Buffer","data":[...]}`)
+  é objeto, não binário.
+- **Ordem em cada `falaId`** (o agente emite, o backend confere):
+  1. **zero ou um `start`**, sempre antes de qualquer `chunk`;
+  2. `chunk` com `seq` = 0, 1, 2… inteiros seguidos, sem buraco nem repetição;
+  3. **exatamente um** `end` (só depois de pelo menos um `chunk`) **ou** um `error`, que pode vir
+     a qualquer momento, inclusive antes do `start`.
+- **Validação no backend:** `start` com campos exatos, `codec === 'pcm_s16le'`, `taxaHz` inteiro
+  da lista e `canais === 1`, uma vez só. `chunk` antes do `start`, `seq` diferente do esperado,
+  `data` não binário, tamanho ímpar ou fora de 2..32.768 bytes, ou campo extra (além de
+  `fimSegmento: true`) é violação. O total acumulado precisa ficar em
+  **≤ 35 s × taxaHz × 2 bytes** (16000 → 1.120.000; 22050 → 1.543.500; 24000 → 1.680.000;
+  44100 → 3.087.000; 48000 → 3.360.000). `end` exige `amostras` inteiro ≥ 1 com
+  `amostras * 2 === bytes` somados; `end` sem `chunk` é violação. Toda violação encerra a fala:
+  `speech:error FALA_INVALIDA` ao PWA e `synthesize:cancel` ao agente.
+- **Repasse:** passagem direta, sem juntar pedaços nem gravar em disco. Só ao socket dono, por
+  `socket.emit` (nunca sala), depois de conferir `client.connected`, no padrão de `emitirAoDono`.
+  O PWA recebe o **mesmo `seq`** do agente. `speech:end` ao PWA leva
+  `duracaoMs = Math.round(amostras * 1000 / taxaHz)` no lugar de `amostras`. As emissões de uma fala
+  saem **na ordem em que chegaram**: se a revalidação da sessão do dono (`assertOwnerCurrent`) for
+  assíncrona, ela é encadeada por fala (uma promessa em série), nunca em paralelo. Falha na
+  revalidação desconecta o socket dono (§1.2) e cancela a fala no agente.
+- **Tamanho dos pedaços (agente):** o primeiro `chunk` sai assim que houver **≥ 0,2 s** de áudio
+  (`taxaHz × 0,4` bytes; 9.600 a 24 kHz) ou quando a síntese termina antes disso. Os seguintes têm
+  32.768 bytes, e o último pode ser menor (par, ≥ 2). O `start` é emitido **imediatamente antes do
+  primeiro `chunk`**, nunca antes de existir áudio: até ali, a troca do servidor principal pelo
+  reserva (§12.7) é invisível para o backend e o PWA.
+- **Duração máxima: 35 s.** O agente corta a síntese nesse ponto (fecha a conexão com o servidor
+  de fala) e termina com `end` normalmente; o texto inteiro continua na tela. O `falavel()` já
+  limita a fala a `FALA_MAX_CHARS` (450 caracteres, cerca de 30 s).
+- **`fimSegmento?: true`** está reservado para a contingência do iOS (PLANO §4.2: um WAV por frase
+  num `<audio>`). Marca o último pedaço de um segmento do `falavel()`. O backend aceita o campo só
+  com o valor `true` e o repassa; na v1 o agente não o envia e o PWA o ignora.
+
+### 12.6 Prazos, cancelamento, taxa e concorrência
+
+**Prazos no backend** (contados por fala; ao estourar: `speech:error TTS_TIMEOUT` ao PWA e
+`synthesize:cancel` ao agente):
+
+| Prazo | Valor |
+| --- | --- |
+| do `synthesize` ao `start` | ≤ 8 s |
+| entre eventos seguidos da fala (`start` → `chunk` 0, `chunk` → `chunk`, último `chunk` → `end`) | ≤ 6 s |
+| do `synthesize` ao `end` | ≤ 45 s |
+
+No agente, `FALA_TIMEOUT_S` = 40 s (menor que os 45 s do backend). No PWA: 3 s para o ack e 5 s
+para o `start` (§12.3).
+
+**Fontes de cancelamento no backend.** Cada uma remove o estado da fala e para o repasse na hora.
+
+| # | Fonte | Ao PWA dono | Ao agente |
+| --- | --- | --- | --- |
+| 1 | `speak:cancel` do socket dono | nada | `synthesize:cancel` |
+| 2 | `speak` novo do mesmo usuário (qualquer socket) que passou da taxa (§12.3, passo 7) | `FALA_CANCELADA` | `synthesize:cancel` |
+| 3 | `assistant:ask` aceito do mesmo usuário | `FALA_CANCELADA` | `synthesize:cancel` |
+| 4 | `assistant:conversa:nova` do mesmo usuário | `FALA_CANCELADA` | `synthesize:cancel` |
+| 5 | socket dono desconectou (inclusive por contexto alterado, §1.2) | nada | `synthesize:cancel` |
+| 6 | agente trocou ou caiu | `AGENTE_DESCONECTADO` | nada (o agente antigo é desconectado, §1.1) |
+| 7 | prazo estourado | `TTS_TIMEOUT` | `synthesize:cancel` |
+| 8 | violação do fluxo (§12.5) | `FALA_INVALIDA` | `synthesize:cancel` |
+| 9 | `speech:error` do agente | o código do agente | nada |
+| 10 | módulo encerrando (`onModuleDestroy`) | nada | nada |
+
+**No agente:** `synthesize:cancel` e a queda da conexão com o backend cancelam as falas (a queda,
+todas; as tarefas ficam em `self._falas[falaId]` e são canceladas como em `_cancelar_voz`) e
+fecham as conexões com o servidor de fala. Fala cancelada não emite nada.
+
+**Taxa e concorrência** (contadas no aceite; `speak` recusado não conta):
+
+| Limite | Valor (env) | Ao estourar |
+| --- | --- | --- |
+| Falas por usuário | 20/min (`ASSISTANT_FALA_RATE_USER_PER_MIN`) | `FALA_LIMITE` |
+| Falas por tenant | 120/min (`ASSISTANT_FALA_RATE_TENANT_PER_MIN`) | `FALA_LIMITE` |
+| Falas ativas por usuário | 1 (a nova cancela a anterior, fonte 2) | — |
+| Falas ativas por tenant | 8 | `FALA_OCUPADA` |
+| Falas ativas na instância | 32 | `FALA_OCUPADA` |
+| Respostas faláveis guardadas | 1 por usuário, 64 na instância (§12.2) | sai a mais antiga |
+| Pacotes no `/assistant-user` | `speak` e `speak:cancel` entram no teto geral de 20 por 10 s (`ASSISTANT_USER_PACKET_BUDGET`), não no teto de pedaços da voz | socket desconectado (§1.2) |
+
+A janela é deslizante, no padrão de `AssistantVoiceRateLimiter` (uma classe irmã, com limites
+próprios). No agente: até `FALA_SIMULTANEAS` (1) sínteses no servidor principal e `FALA_FILA` (2)
+esperando; acima disso, `TTS_OCUPADO` na hora.
+
+### 12.7 Agente e servidor de fala (unix socket)
+
+**Escolha do servidor, por fala** (`_ao_sintetizar`):
+
+1. `segmentos = falavel(texto, FALA_MAX_CHARS)`; lista vazia → `TEXTO_VAZIO`.
+2. Espera a vaga do principal (`FALA_SOCKET`) por até `FALA_ESPERA_S` (1,5 s). Sem vaga, vai
+   direto ao reserva (`FALA_SOCKET_RESERVA`).
+3. Do servidor escolhido, o agente espera o cabeçalho e o primeiro quadro `pcm` por até **3 s**.
+   Falha, recusa (`TTS_OCUPADO`, `TTS_INDISPONIVEL`) ou prazo **antes de qualquer `chunk`
+   emitido** → tenta o reserva uma vez. Com os dois falhando: `TTS_OCUPADO` se algum recusou por
+   ocupação, senão `TTS_INDISPONIVEL`. (1,5 s + 3 s + 3 s cabe nos 8 s do backend até o `start`.)
+4. Falha **depois** do primeiro `chunk` emitido: `speech:error TTS_INDISPONIVEL`, sem nova
+   tentativa (não pode haver fala repetida).
+5. `fim` do servidor: o agente confere `amostras` contra os bytes recebidos (diferença conta como
+   falha), envia o resto como `chunk` e emite `end` com as amostras que **enviou** (menos que as do
+   servidor quando houve corte em 35 s).
+
+**Servidor `python -m accessos_agente.voz.servidor_fala`** (copiado de `voz/servidor.py`):
+
+- Só unix socket, nenhuma porta TCP. `FALA_SOCKET`, padrão `ASSISTANT_DATA_DIR/run/voz/fala.sock`,
+  e `FALA_SOCKET_RESERVA`, padrão `ASSISTANT_DATA_DIR/run/voz/fala-reserva.sock`. Permissão 0600
+  (0660 com `FALA_SOCKET_GRUPO`, o grupo do agente) num diretório 0700/0750 do próprio usuário. O
+  socket só aparece depois que o modelo carregou e aqueceu (a frase fixa de aquecimento também
+  captura os grafos CUDA).
+- **Enquadramento**, o mesmo de `voz/protocolo.py` (§11.4), uma conexão por pedido: `u32`
+  big-endian com o tamanho do cabeçalho JSON (UTF-8), o cabeçalho e, só nos quadros `pcm`, o corpo
+  binário. Todo cabeçalho, nos dois sentidos, tem 1..4.096 bytes; fora disso, ou JSON que não é
+  objeto, é erro de quadro e a conexão fecha.
+- **`saude`:** `{"v":1,"op":"saude"}` → `{"ok":true,"aquecido":true,"motor":"<nome>","taxa_hz":24000,"device":"cuda"|"cpu",...}`.
+  Os campos `ok`, `aquecido`, `motor` (`^[a-z0-9_]{1,32}$`, só para log e `status.sh`), `taxa_hz`
+  (da lista de §12.5) e `device` são obrigatórios; os demais (`versao`, `simultaneas`,
+  `em_andamento`, `atendidos`, `abandonados`) são informativos e o agente os ignora. O agente
+  considera o servidor no ar com `ok` e `aquecido` verdadeiros e `taxa_hz` na lista.
+- **`sintetizar`:** pedido com exatamente
+  `{"v":1,"op":"sintetizar","segmentos":[...],"idioma":"pt-BR"}`, `segmentos` com 1..16 strings de
+  1..400 caracteres não brancos, `idioma` só `"pt-BR"`. Resposta, em ordem:
+
+  ```
+  {"ok":true,"codec":"pcm_s16le","taxa_hz":24000}       cabeçalho, uma vez
+  {"pcm":N} + N octetos                                 repetido; N par, 2..32768
+  {"fim":true,"amostras":M}                             M = soma dos N / 2
+  ```
+
+  No lugar de qualquer um desses quadros pode vir `{"ok":false,"codigo":...}`, e o servidor fecha.
+  Códigos do servidor: `PEDIDO_INVALIDO` (o agente trata como `TTS_INDISPONIVEL`), `TTS_OCUPADO`
+  (já há `simultaneas` sínteses; o servidor não tem fila, a fila é do agente),
+  `TTS_INDISPONIVEL` (falha do motor) e `TEXTO_VAZIO` (nenhuma amostra gerada). Quadro com campos
+  diferentes desses é erro de quadro.
+- **Cancelamento:** o cliente não faz half-close; ele fecha a conexão só quando desiste (cancelamento,
+  prazo, corte em 35 s, queda do backend). A geração roda numa thread com `threading.Event`, e a
+  cada pedaço do motor o servidor confere se a outra ponta fechou (EOF ou `writer.is_closing()`)
+  e aborta **no meio da frase**, liberando a GPU em cerca de um pedaço.
+- `ler_quadro_pcm` entra em `protocolo.py` com a mesma disciplina de `ler_corpo`: `bytearray`
+  zerado depois do uso. O agente emite cada `chunk` como `bytes` e zera o buffer de trabalho.
+
+### 12.8 Privacidade, auditoria e logs
+
+- **Nada é persistido:** o áudio sintetizado existe só em memória (servidor de fala, agente,
+  repasse do backend, navegador). Nada de banco, MinIO, arquivo, `ChatService` ou
+  `LogInterceptor`. O texto só passa pelo unix socket e pelos websockets.
+- **Logs** (backend, agente e servidor de fala): só o prefixo do `falaId` (`f-` + 8 hex), o do
+  `requestId` quando já é usado (8 caracteres), tamanhos em bytes, contagem de caracteres e de
+  segmentos, taxa, ms, nome do motor e códigos. **Nunca** texto da resposta, texto falável,
+  segmentos, transcrição ou áudio. No servidor de fala, exceções de biblioteca são logadas só como
+  `type(e).__name__` (sem `log.exception`), os loggers `transformers`, `huggingface_hub` e o do
+  pacote do motor ficam em `ERROR`, e `TQDM_DISABLE=1`. O teste canário de PLANO §7.2 cobre os
+  quatro logs e a auditoria.
+- **Auditoria:** a fala gera um registro **separado**, porque o `ASSISTANT_QUERY` da pergunta (§7)
+  já foi gravado no estado terminal dela. Um por `speak` aceito, gravado quando a fala termina,
+  pelo mesmo `OperationalAuditService.record`, assíncrono e sem bloquear o repasse:
+
+  ```ts
+  {
+    action: 'ASSISTANT_SPEECH', targetType: 'ASSISTANT_REQUEST',
+    targetIdentifier: auditId,          // o mesmo auditId do ASSISTANT_QUERY da pergunta (junta os dois)
+    tenantUuid, actorUserUuid: owner.id, siteId, surface: 'PWA_ASSISTANT',
+    payload: {
+      fala: { chars: number,            // caracteres do texto enviado ao agente (não o texto)
+              bytes: number, duracao_ms: number, taxa_hz: number | null,
+              primeiro_audio_ms: number | null,   // do aceite ao primeiro chunk repassado
+              estado: 'CONCLUIDA' | 'ERRO' | 'CANCELADA',
+              codigo: string | null },
+    },
+  }
+  ```
+
+  Sem `requestId`, sem `falaId`, sem texto e sem áudio. (No PLANO §3.3 estes metadados iam
+  dentro do registro da pergunta; como esse registro já está gravado quando a fala começa, eles
+  ficam num registro irmão ligado pelo `auditId`.)
+- **UI:** a fala no servidor só acontece com o interruptor "Responder em voz" ligado pelo operador
+  (o mesmo da voz do aparelho, chave `aos_assistant_tts:<userId>`). Documentos, telefones e
+  e-mails nunca são falados (`falavel()`, regra 5).
+
+### 12.9 Configuração
+
+**Backend** (as duas primeiras não são repassadas pelo compose da infra hoje; os padrões valem):
+
+| Variável | Padrão | Descrição |
+| --- | --- | --- |
+| `ASSISTANT_FALA_ENABLED` | ligada (ausente ou vazia) | `false` ou `0` desliga a fala no servidor para todos (§12.1) |
+| `ASSISTANT_FALA_TENANTS` | vazia = todos | uuids de tenant separados por vírgula |
+| `ASSISTANT_FALA_RATE_USER_PER_MIN` / `_TENANT_PER_MIN` | `20` / `120` | §12.6 |
+
+**Agente** (`agent/.env`):
+
+| Variável | Padrão | Descrição |
+| --- | --- | --- |
+| `FALA_HABILITADO` | `0` | `1` = declara `fala` no `hello` quando um dos servidores responde ao `saude` (§12.1) |
+| `FALA_SOCKET` / `FALA_SOCKET_RESERVA` | `ASSISTANT_DATA_DIR/run/voz/fala.sock` / `.../fala-reserva.sock` | servidor principal e reserva (§12.7) |
+| `FALA_TIMEOUT_S` / `FALA_SIMULTANEAS` / `FALA_FILA` / `FALA_ESPERA_S` / `FALA_SAUDE_S` | `40` / `1` / `2` / `1.5` / `15` | §12.6 e §12.7 |
+| `FALA_MAX_CHARS` | `450` | teto do texto falável (`falavel()`) |
+| `FALA_LEXICO` | `fala_lexico.json` do pacote | léxico de pronúncia, ajustável sem deploy de código |
+
+O servidor de fala (motor, GPU por UUID, CPUs, fração de VRAM, voz de referência) é configurado em
+`deploy/nativo/subir_fala.sh` (PLANO §1.2 e §6.3) e não faz parte do protocolo.
+
+**Desligar, do mais rápido ao mais lento:** o módulo `ASSISTANT_VOICE` do tenant no painel;
+`FALA_HABILITADO=0` no agente e `--recriar` (o `hello` sai sem `fala`, e `status.fala` fica `false`
+para todos); `ASSISTANT_FALA_ENABLED=false` no backend (exige repassar a variável ao container);
+`parar_fala.sh`. Em todos os casos o PWA volta para a voz do aparelho.
+
+### 12.10 Compatibilidade
+
+| Combinação | Resultado |
+| --- | --- |
+| PWA antigo + backend novo | `parseAssistantStatus` ignora `fala` e o PWA nunca manda `speak`: voz do aparelho com as regras antigas, como hoje. |
+| PWA novo + backend antigo | Sem `fala` no status (`fala` ausente = `false`): voz do aparelho com as regras novas. Um `speak` perdido fica sem ack, o PWA desiste em 3 s e usa a voz do aparelho. |
+| Backend novo + agente antigo | O `hello` não traz `fala`, então `status.fala = false` e nenhum `synthesize` é enviado. |
+| Agente novo + backend antigo | O backend antigo descarta `fala` do ack (recurso desconhecido, §3.4), e o agente nunca recebe `synthesize`. |
+| Servidor de fala caído depois do `hello` | `speech:error TTS_INDISPONIVEL` e voz do aparelho para aquela resposta; `status.sh` mostra. |
+| Pergunta digitada | Não entra no cache (§12.2): `FALA_NAO_ENCONTRADA` e voz do aparelho. |
+
+As regras de §3.4 continuam valendo: recurso desconhecido não recusa o `hello`, e nenhum lado
+manda campo ou evento de um recurso que não está nos dois. Nenhum evento existente ganhou campo
+obrigatório; o único campo novo em evento existente é `assistant:status.fala`, que os parsers
+antigos ignoram.
+
+### 12.11 Sequência
+
+```
+PWA                              backend                                        agente             servidor_fala
+ │ assistant:ask {entrada voz} ─► … assistant:resposta (§3.8); cache[R] = texto
+ │ ◄── assistant:resposta R
+ │ assistant:voice:speak {R} ───► checagens, cache[R] removido, falaId F
+ │ ◄── ack {ok, F, 35000}         assistant:voice:synthesize {F, texto} ───────► falavel(texto)
+ │                                                                               sintetizar ─────────► cabeçalho, pcm…
+ │ ◄── speech:start {F,…}     ◄── assistant:voice:speech:start {F, pcm_s16le, 24000, 1}
+ │ ◄── speech:chunk {F,0,…}   ◄── assistant:voice:speech:chunk {F, 0, ≥0,2 s}
+ │ ◄── speech:chunk {F,n,…}   ◄── assistant:voice:speech:chunk {F, n, 32 KiB}   ◄── pcm… fim
+ │ ◄── speech:end {F, ms}     ◄── assistant:voice:speech:end {F, amostras}
+ │                                auditoria ASSISTANT_SPEECH (só metadados)
+ │ speak:cancel {F} (a qualquer momento) ─► synthesize:cancel {F} ─────────────► fecha a conexão ─► aborta a geração
+```
