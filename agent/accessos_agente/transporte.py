@@ -21,9 +21,17 @@ dois lados, cada `assistant:voice:audio` vira uma transcrição (até STT_MAX_SI
 mesmo tempo e STT_FILA esperando; prazo STT_TIMEOUT_S) devolvida em
 `assistant:voice:transcript` ou `assistant:voice:error`. STT caído = STT_INDISPONIVEL.
 
-Log: só os 8 primeiros caracteres do requestId, nomes de ferramenta, tempos e
-códigos. Nunca pergunta, argumentos, resultados ou resposta (§3.7.7), nem áudio
-ou texto transcrito (§11.5).
+Fala, fase 3 (§12): com FALA_HABILITADO=1, o agente confere o `saude` dos servidores de fala
+(principal e reserva, unix socket) antes de cada hello e só declara `fala` se um deles
+respondeu aquecido. Com `fala` nos dois lados, cada `assistant:voice:synthesize` vira texto
+falável (`falavel()`), é sintetizado no principal (vaga esperada por até FALA_ESPERA_S) ou no
+reserva (sem vaga, ou falha antes do 1º pedaço emitido) e volta em
+`assistant:voice:speech:start/chunk/end`, ou `speech:error` com um código de §12.4.
+`assistant:voice:synthesize:cancel` e a queda da conexão cancelam a fala sem emitir mais nada.
+
+Log: só os 8 primeiros caracteres do requestId (ou `f-` + 8 do falaId), nomes de ferramenta,
+tempos, tamanhos e códigos. Nunca pergunta, argumentos, resultados ou resposta (§3.7.7), nem
+áudio, texto transcrito ou texto falado (§11.5, §12.8).
 """
 
 from __future__ import annotations
@@ -47,8 +55,12 @@ from .config import Config, base_wiki, dominio_apps
 from .contrato import ContextoSessao, Contrato
 from .executor import MSG_TEMPO_FERRAMENTA, ChamadaFerramenta, ErroExecutor, com_ajuda, resultado_erro
 from .orquestrador import CODIGOS_SEM_EVENTO, Eventos, responder
-from .voz import AUDIO_INVALIDO, MAX_AUDIO_BYTES, STT_INDISPONIVEL, STT_TIMEOUT, ErroVoz, normalizar_mime
+from .voz import (AUDIO_INVALIDO, CODEC_FALA, FALA_INVALIDA, MAX_AUDIO_BYTES, MAX_FALA_S, MAX_PCM_BYTES,
+                  MAX_TEXTO_FALA, STT_INDISPONIVEL, STT_TIMEOUT, TEXTO_VAZIO, TTS_INDISPONIVEL, TTS_OCUPADO,
+                  TTS_TIMEOUT, ErroFala, ErroVoz, normalizar_mime, zerar)
 from .voz.cliente import ClienteSTT
+from .voz.cliente_fala import ClienteFala, SessaoFala
+from .voz.falavel import falavel
 
 NS = "/assistant"
 log = logging.getLogger("accessos_agente")
@@ -60,8 +72,9 @@ MAX_DELTAS_CHARS = 8000
 DELTA_CHARS = 40
 DELTA_MS = 0.1
 ACK_TIMEOUT_S = 5.0
-RECURSOS = ("ferramentas", "ajuda", "voz")  # recursos do protocolo que este agente entende (§3.4)
+RECURSOS = ("ferramentas", "ajuda", "voz", "fala")  # recursos do protocolo que este agente entende (§3.4)
 _RE_VOZ_ID = re.compile(r"[A-Za-z0-9_-]{1,80}")
+_RE_FALA_ID = re.compile(r"f-[0-9a-f]{32}")
 _RE_WIKIA_REF = re.compile(r"[0-9a-f]{7,40}")
 MSG_CHAMADA_INVALIDA = "Chamada inválida: ferramenta desconhecida ou argumentos grandes demais."
 
@@ -72,6 +85,11 @@ class HelloRecusado(Exception):
 
 def _rid(request_id: str) -> str:
     return (request_id or "")[:8]
+
+
+def _fid(fala_id: Any) -> str:
+    """Prefixo do falaId para log: `f-` + 8 hex (§12.8)."""
+    return fala_id[:10] if isinstance(fala_id, str) and _RE_FALA_ID.fullmatch(fala_id) else "f-?"
 
 
 def validar_pergunta(d: Any) -> Optional[str]:
@@ -129,6 +147,38 @@ def validar_audio(d: Any) -> Optional[str]:
     return None
 
 
+def validar_sintetizar(d: Any) -> Optional[str]:
+    """None se o payload de assistant:voice:synthesize (§12.4) é válido; senão o motivo (só para log)."""
+    if not isinstance(d, dict):
+        return "payload não é objeto"
+    if set(d) != {"falaId", "texto"}:
+        return "campos"
+    if not isinstance(d.get("falaId"), str) or not _RE_FALA_ID.fullmatch(d["falaId"]):
+        return "falaId"
+    t = d.get("texto")
+    if not isinstance(t, str) or not 1 <= len(t) <= MAX_TEXTO_FALA:
+        return "texto"
+    return None
+
+
+@dataclass
+class EstadoFala:
+    """Uma fala em andamento no agente. Nunca guarda o texto."""
+    fala_id: str
+    t0: float = field(default_factory=time.monotonic)
+    segmentos: int = 0
+    chars: int = 0
+    emitiu: bool = False          # start já saiu: a partir daqui, nada de tentar outro servidor
+    seq: int = 0
+    bytes_lidos: int = 0          # da tentativa atual, já com o corte em 35 s
+    bytes_enviados: int = 0
+    taxa_hz: int = 0
+    servidor: str = "-"
+    primeiro_ms: Optional[int] = None
+    cortada: bool = False
+    indisponivel: bool = False    # algum servidor falhou: o `saude` confere de novo no fim
+
+
 def _prazo_monotonic(prazo_em: str, teto_s: float) -> float:
     """Converte prazo_em (ISO UTC) para time.monotonic(), limitado a [1 s, teto_s] a partir de agora."""
     try:
@@ -182,6 +232,17 @@ class Agente:
         self._recursos_hello: List[str] = []
         self._voz: Dict[str, asyncio.Task] = {}
         self._voz_sem = asyncio.Semaphore(cfg.stt_simultaneas)
+        # Fala (§12): clientes dos servidores principal e reserva só com FALA_HABILITADO=1.
+        self.fala_clientes: List[ClienteFala] = []
+        if cfg.fala_habilitado:
+            for papel, caminho in (("principal", cfg.fala_socket), ("reserva", cfg.fala_socket_reserva)):
+                if caminho:
+                    self.fala_clientes.append(ClienteFala(caminho, papel))
+            if not self.fala_clientes:
+                log.error("FALA_HABILITADO=1 sem FALA_SOCKET nem ASSISTANT_DATA_DIR: fala desligada")
+        self.fala_ok: Dict[str, bool] = {c.papel: False for c in self.fala_clientes}
+        self._falas: Dict[str, asyncio.Task] = {}
+        self._fala_sem = asyncio.Semaphore(cfg.fala_simultaneas)
         self.fatal: Optional[str] = None
         self._parar = asyncio.Event()
         self._tarefas: List[asyncio.Task] = []
@@ -195,6 +256,8 @@ class Agente:
         self.sio.on("assistant:tool:result", self._ao_tool_result, namespace=NS)
         self.sio.on("assistant:cancelar", self._ao_cancelar, namespace=NS)
         self.sio.on("assistant:voice:audio", self._ao_voz_audio, namespace=NS)
+        self.sio.on("assistant:voice:synthesize", self._ao_sintetizar, namespace=NS)
+        self.sio.on("assistant:voice:synthesize:cancel", self._ao_cancelar_fala, namespace=NS)
 
     async def _ao_conectar(self) -> None:
         log.info("conectado a %s; enviando hello", NS)
@@ -206,12 +269,17 @@ class Agente:
         for p in list(self.pedidos.values()):
             self._cancelar_pedido(p, "DESCONECTADO")
         nv = self._cancelar_voz()
-        log.warning("desconectado de %s (%d pedido(s) e %d transcrição(ões) em andamento descartados)", NS, n, nv)
+        nf = self._cancelar_falas()
+        log.warning("desconectado de %s (%d pedido(s), %d transcrição(ões) e %d fala(s) em andamento descartados)",
+                    NS, n, nv, nf)
 
     async def _hello(self) -> None:
         if self.stt is not None:
             await self._conferir_stt()
-        self._recursos_hello = ["ferramentas", "ajuda"] + (["voz"] if self.stt_ok else [])
+        if self.fala_clientes:
+            await self._conferir_fala()
+        self._recursos_hello = ["ferramentas", "ajuda"] + (["voz"] if self.stt_ok else []) + \
+            (["fala"] if self.fala_disponivel else [])
         corpo = {"versao_agente": VERSAO_AGENTE, "contrato": self.contrato.hashes_hello(),
                  "modelo": self.cfg.modelo, "max_concorrencia": self.cfg.concorrencia,
                  "recursos": list(self._recursos_hello)}
@@ -380,6 +448,240 @@ class Agente:
                 t.cancel()
                 n += 1
         self._voz.clear()
+        return n
+
+    # ------------------------------------------------------------------ fala (§12)
+    @property
+    def fala_disponivel(self) -> bool:
+        return any(self.fala_ok.values())
+
+    async def _conferir_fala(self) -> bool:
+        anterior = self.fala_disponivel
+        respostas = await asyncio.gather(*(c.saude() for c in self.fala_clientes))
+        for c, s in zip(self.fala_clientes, respostas):
+            ok = s is not None
+            if ok != self.fala_ok.get(c.papel):
+                if ok:
+                    log.info("fala %s ok (motor %s, %s, %s Hz)", c.papel, s.get("motor"), s.get("device"),
+                             s.get("taxa_hz"))
+                else:
+                    log.warning("fala %s indisponível", c.papel)
+            self.fala_ok[c.papel] = ok
+        agora = self.fala_disponivel
+        if agora != anterior:
+            if agora and self.pronto.is_set() and "fala" not in self.recursos:
+                log.info("fala de volta; ela entra no próximo hello (reconexão ou subir_agente.sh --recriar)")
+            elif not agora:
+                log.warning("os servidores de fala estão fora: toda síntese vai responder %s", TTS_INDISPONIVEL)
+        return agora
+
+    async def _saude_fala(self) -> None:
+        while not self._parar.is_set():
+            await self._conferir_fala()
+            try:
+                await asyncio.wait_for(self._parar.wait(), self.cfg.fala_saude_s)
+            except asyncio.TimeoutError:
+                pass
+
+    async def _ao_sintetizar(self, dados) -> None:
+        """assistant:voice:synthesize (§12.4). Sem ack: a resposta é speech:* com o mesmo falaId."""
+        fid = dados.get("falaId") if isinstance(dados, dict) else None
+        if "fala" not in self.recursos:
+            log.warning("synthesize %s descartado: recurso fala não negociado", _fid(fid))
+            return
+        if not isinstance(fid, str) or not _RE_FALA_ID.fullmatch(fid):
+            log.warning("synthesize descartado: falaId inválido")
+            return
+        if fid in self._falas:
+            log.warning("synthesize %s descartado: falaId já em andamento", _fid(fid))
+            return
+        motivo = validar_sintetizar(dados)
+        if motivo is not None:
+            log.warning("fala %s: %s (%s)", _fid(fid), FALA_INVALIDA, motivo)
+            await self._emitir_fala("assistant:voice:speech:error", {"falaId": fid, "codigo": FALA_INVALIDA})
+            return
+        if len(self._falas) >= self.cfg.fala_simultaneas + self.cfg.fala_fila:
+            log.warning("fala %s: %s (fila do agente cheia: %d)", _fid(fid), TTS_OCUPADO, len(self._falas))
+            await self._emitir_fala("assistant:voice:speech:error", {"falaId": fid, "codigo": TTS_OCUPADO})
+            return
+        texto = dados.pop("texto")
+        self._falas[fid] = asyncio.get_running_loop().create_task(self._falar(fid, texto))
+
+    async def _ao_cancelar_fala(self, dados) -> None:
+        fid = dados.get("falaId") if isinstance(dados, dict) else None
+        if not isinstance(fid, str) or not _RE_FALA_ID.fullmatch(fid):
+            return
+        t = self._falas.pop(fid, None)
+        if t is not None and not t.done():
+            t.cancel()
+            log.info("fala %s cancelada pelo backend", _fid(fid))
+
+    async def _falar(self, fid: str, texto: str) -> None:
+        est = EstadoFala(fid)
+        try:
+            try:
+                await asyncio.wait_for(self._falar_no_prazo(est, texto), self.cfg.fala_timeout_s)
+            except asyncio.TimeoutError:
+                raise ErroFala(TTS_TIMEOUT, "prazo do agente") from None
+            finally:
+                texto = None
+            log.info("fala %s ok em %.2fs: %d segmento(s), %d caracteres, %d bytes (%.1fs a %d Hz)%s, "
+                     "1º áudio em %s ms, servidor %s", _fid(fid), time.monotonic() - est.t0, est.segmentos,
+                     est.chars, est.bytes_enviados, est.bytes_enviados / 2 / max(1, est.taxa_hz), est.taxa_hz,
+                     ", cortada em 35 s" if est.cortada else "",
+                     est.primeiro_ms if est.primeiro_ms is not None else "-", est.servidor)
+        except ErroFala as e:
+            log.warning("fala %s: %s em %.2fs (%d segmento(s), %d caracteres, %d bytes enviados, servidor %s)",
+                        _fid(fid), e.codigo, time.monotonic() - est.t0, est.segmentos, est.chars, est.bytes_enviados,
+                        est.servidor)
+            await self._emitir_fala("assistant:voice:speech:error", {"falaId": fid, "codigo": e.codigo})
+        except asyncio.CancelledError:
+            log.info("fala %s cancelada em %.2fs (%d bytes enviados)", _fid(fid), time.monotonic() - est.t0,
+                     est.bytes_enviados)
+            raise
+        except Exception as e:  # noqa: BLE001 — nunca derrubar o agente; nunca logar conteúdo
+            log.error("fala %s: falha interna (%s)", _fid(fid), type(e).__name__)
+            await self._emitir_fala("assistant:voice:speech:error", {"falaId": fid, "codigo": TTS_INDISPONIVEL})
+        finally:
+            if self._falas.get(fid) is asyncio.current_task():
+                self._falas.pop(fid, None)
+        if est.indisponivel:
+            await self._conferir_fala()  # caiu ou só falhou uma vez? o `saude` decide
+
+    async def _falar_no_prazo(self, est: EstadoFala, texto: str) -> None:
+        segmentos = await asyncio.to_thread(falavel, texto, self.cfg.fala_max_chars,
+                                            lexico=self.cfg.fala_lexico or None)
+        texto = None
+        est.segmentos, est.chars = len(segmentos), sum(len(s) for s in segmentos)
+        if not segmentos:
+            raise ErroFala(TEXTO_VAZIO, "falavel")
+        if not self.fala_disponivel:
+            raise ErroFala(TTS_INDISPONIVEL, "servidores fora do ar")
+        clientes = {c.papel: c for c in self.fala_clientes if self.fala_ok.get(c.papel)}
+        principal, reserva = clientes.get("principal"), clientes.get("reserva")
+        ocupado = False
+        vaga = False
+        if principal is not None:
+            try:
+                await asyncio.wait_for(self._fala_sem.acquire(), self.cfg.fala_espera_s)
+                vaga = True
+            except asyncio.TimeoutError:
+                ocupado = True  # principal sem vaga: direto ao reserva
+        try:
+            ordem = ([principal] if vaga else []) + ([reserva] if reserva is not None else [])
+            for cliente in ordem:
+                try:
+                    await self._sintetizar_em(cliente, segmentos, est)
+                    return
+                except ErroFala as e:
+                    if est.emitiu:  # depois do 1º pedaço não há nova tentativa (não pode haver fala repetida)
+                        est.indisponivel = True
+                        raise ErroFala(TTS_INDISPONIVEL, f"{cliente.papel} depois do 1º pedaço: {e.codigo}") from None
+                    if e.codigo == TEXTO_VAZIO:
+                        raise
+                    if e.codigo == TTS_OCUPADO:
+                        ocupado = True
+                    else:
+                        est.indisponivel = True
+                    log.info("fala %s: %s no servidor %s antes do 1º áudio (%s)", _fid(est.fala_id), e.codigo,
+                             cliente.papel, e.detalhe or "-")
+                finally:
+                    if vaga and cliente is principal:
+                        vaga = False
+                        self._fala_sem.release()
+            raise ErroFala(TTS_OCUPADO if ocupado else TTS_INDISPONIVEL, "nenhum servidor atendeu")
+        finally:
+            if vaga:
+                self._fala_sem.release()
+
+    async def _sintetizar_em(self, cliente: ClienteFala, segmentos: List[str], est: EstadoFala) -> None:
+        sessao: Optional[SessaoFala] = None
+
+        async def primeiro_audio():
+            nonlocal sessao
+            sessao = await cliente.abrir(segmentos)
+            taxa = await sessao.iniciar()
+            return taxa, await sessao.proximo()
+
+        try:
+            try:
+                taxa, pcm = await asyncio.wait_for(primeiro_audio(), self.cfg.fala_primeiro_audio_s)
+            except asyncio.TimeoutError:
+                raise ErroFala(TTS_INDISPONIVEL, "sem áudio no prazo") from None
+            est.servidor = cliente.papel
+            await self._transmitir(est, sessao, taxa, pcm)
+        finally:
+            if sessao is not None:
+                await sessao.fechar()
+
+    async def _transmitir(self, est: EstadoFala, sessao: SessaoFala, taxa: int, pcm: Optional[bytearray]) -> None:
+        """Pedaços ao backend: o 1º com ≥ 0,2 s de áudio (ou o que houver no fim), depois 32 KiB; corte em 35 s."""
+        teto = MAX_FALA_S * taxa * 2
+        limiar = taxa * 2 // 5          # 0,2 s em bytes (9.600 a 24 kHz)
+        est.bytes_lidos = 0
+        buf = bytearray()
+        try:
+            while pcm is not None:
+                espaco = teto - est.bytes_lidos
+                if len(pcm) >= espaco:
+                    buf += memoryview(pcm)[:espaco]
+                    est.bytes_lidos += espaco
+                    est.cortada = True
+                else:
+                    buf += pcm
+                    est.bytes_lidos += len(pcm)
+                zerar(pcm)
+                pcm = None
+                if not est.emitiu and len(buf) >= limiar:
+                    await self._emitir_pedaco(est, taxa, buf, min(len(buf), MAX_PCM_BYTES))
+                while est.emitiu and len(buf) >= MAX_PCM_BYTES:
+                    await self._emitir_pedaco(est, taxa, buf, MAX_PCM_BYTES)
+                if est.bytes_lidos >= teto:
+                    await sessao.fechar()  # corte em 35 s: o servidor aborta a geração
+                    break
+                pcm = await sessao.proximo()
+            resto = len(buf) - len(buf) % 2
+            while resto >= 2:
+                k = min(resto, MAX_PCM_BYTES)
+                await self._emitir_pedaco(est, taxa, buf, k)
+                resto -= k
+            await self._emitir_fala("assistant:voice:speech:end", {"falaId": est.fala_id,
+                                                                   "amostras": est.bytes_enviados // 2})
+        finally:
+            zerar(buf)
+            if pcm is not None:
+                zerar(pcm)
+
+    async def _emitir_pedaco(self, est: EstadoFala, taxa: int, buf: bytearray, k: int) -> None:
+        if not est.emitiu:
+            est.emitiu = True  # a partir do start não se tenta outro servidor
+            est.taxa_hz = taxa
+            est.primeiro_ms = int((time.monotonic() - est.t0) * 1000)
+            await self._emitir_fala("assistant:voice:speech:start", {"falaId": est.fala_id, "codec": CODEC_FALA,
+                                                                     "taxaHz": taxa, "canais": 1})
+        dados = bytes(buf[:k])
+        buf[:k] = bytes(k)
+        del buf[:k]
+        seq = est.seq
+        est.seq += 1
+        est.bytes_enviados += k
+        await self._emitir_fala("assistant:voice:speech:chunk", {"falaId": est.fala_id, "seq": seq, "data": dados})
+
+    async def _emitir_fala(self, evento: str, corpo: dict) -> None:
+        if not self.sio.connected:
+            return
+        try:
+            await self.sio.emit(evento, corpo, namespace=NS)
+        except (socketio.exceptions.BadNamespaceError, socketio.exceptions.DisconnectedError):
+            log.warning("%s %s não enviado (desconectado)", evento, _fid(corpo.get("falaId")))
+
+    def _cancelar_falas(self) -> int:
+        n = 0
+        for t in list(self._falas.values()):
+            if not t.done():
+                t.cancel()
+                n += 1
+        self._falas.clear()
         return n
 
     # ------------------------------------------------------------------ pedido
@@ -609,6 +911,9 @@ class Agente:
         if self.stt is not None:
             await self._conferir_stt()  # antes do 1º hello: "voz" só com o STT no ar
             self._tarefas.append(asyncio.get_running_loop().create_task(self._saude_stt()))
+        if self.fala_clientes:
+            await self._conferir_fala()  # antes do 1º hello: "fala" só com um servidor de fala no ar
+            self._tarefas.append(asyncio.get_running_loop().create_task(self._saude_fala()))
         await self.conectar()
         await self._parar.wait()
         await self.encerrar()
@@ -622,6 +927,7 @@ class Agente:
         for p in list(self.pedidos.values()):
             self._cancelar_pedido(p, "CANCELADO")
         self._cancelar_voz()
+        self._cancelar_falas()
         try:
             await self.sio.disconnect()
         except Exception:  # noqa: BLE001

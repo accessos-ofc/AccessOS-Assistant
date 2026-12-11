@@ -21,6 +21,13 @@ Voz, fase 1 (§11): `voz` no ack só se o agente declarou; `enviar_audio()` mand
 `assistant:voice:transcript` ou `assistant:voice:error`. Transcript/error de requestId
 que o backend não abriu (ou que já terminou) é descartado e contado em `voz_descartados`.
 
+Fala, fase 3 (§12): `fala` no ack só se o agente declarou; `sintetizar()` manda um
+`assistant:voice:synthesize` com falaId `f-...` e confere o fluxo como o backend real (§12.5):
+no máximo um `start` antes de qualquer `chunk`, `seq` 0, 1, 2… sem buraco, binário par de
+2..32768 bytes, teto de 35 s, um `end` com `amostras * 2 === bytes` ou um `error`. Violação
+encerra a fala com FALA_INVALIDA e manda `synthesize:cancel`. Evento de fala encerrada,
+cancelada ou desconhecida é contado em `fala_descartados` (e em `Fala.tardios`).
+
 Uso programático (testes): `async with BackendFalso(token) as b: ... await b.perguntar(...)`.
 Uso manual: `python testes/backend_falso.py --porta 8765` (token em ASSISTANT_AGENT_TOKEN).
 """
@@ -51,8 +58,11 @@ from mock_backend.ferramentas import erros_de_argumentos, validador_saida  # noq
 
 NS = "/assistant"
 _RE_CALL = re.compile(r"[A-Za-z0-9_.:-]{1,64}")
-RECURSOS_BACKEND = ("ferramentas", "ajuda", "voz")
+RECURSOS_BACKEND = ("ferramentas", "ajuda", "voz", "fala")
 CODIGOS_VOZ_AGENTE = ("STT_INDISPONIVEL", "STT_TIMEOUT", "AUDIO_INVALIDO", "TRANSCRICAO_VAZIA")
+CODIGOS_FALA_AGENTE = ("TTS_INDISPONIVEL", "TTS_TIMEOUT", "TTS_OCUPADO", "TEXTO_VAZIO", "FALA_INVALIDA")
+TAXAS_FALA = (16000, 22050, 24000, 44100, 48000)
+_RE_FALA_ID = re.compile(r"f-[0-9a-f]{32}")
 FERRAMENTAS_LOCAIS = ("consultar_ajuda",)
 WIKI_BASE = "https://wikia.teste.local"
 _RE_LINK_TELA = re.compile(r"^/porteiro/[A-Za-z0-9/_-]{1,120}$")
@@ -90,6 +100,24 @@ class Registro:
     terminal: bool = False
 
 
+@dataclass
+class Fala:
+    fala_id: str
+    eventos: List[tuple] = field(default_factory=list)   # (evento, payload sem o binário)
+    start: Optional[dict] = None
+    pedacos: List[int] = field(default_factory=list)      # tamanho de cada chunk, na ordem
+    audio: bytearray = field(default_factory=bytearray)
+    amostras: Optional[int] = None
+    codigo: Optional[str] = None                          # do error (ou FALA_INVALIDA por violação)
+    violacoes: List[str] = field(default_factory=list)
+    cancelada: bool = False
+    terminal: bool = False
+    tardios: int = 0
+    fim: "asyncio.Future" = None
+    t0: float = field(default_factory=time.monotonic)
+    primeiro_chunk_s: Optional[float] = None
+
+
 class BackendFalso:
     def __init__(self, token: str, porta: int = 0, max_chamadas: int = 6, atraso_ferramenta_s: float = 0.0,
                  contrato: Optional[Dict[str, str]] = None, executar=None,
@@ -121,6 +149,8 @@ class BackendFalso:
         self.voz_pendentes: Dict[str, "asyncio.Future"] = {}
         self.voz_eventos: List[tuple] = []        # (evento, payload) recebidos do agente, na ordem
         self.voz_descartados: int = 0
+        self.falas: Dict[str, Fala] = {}
+        self.fala_descartados: int = 0
         self._registrar()
 
     # --------------------------------------------------------------- servidor
@@ -271,6 +301,9 @@ class BackendFalso:
         async def voz_erro(sid, dados):
             self._voz_resposta(sid, "error", dados)
 
+        for _ev in ("start", "chunk", "end", "error"):
+            sio.on(f"assistant:voice:speech:{_ev}", self._fala_handler(_ev), namespace=NS)
+
         @sio.on("assistant:erro", namespace=NS)
         async def erro(sid, dados):
             r = self.registros.get((dados or {}).get("requestId"))
@@ -294,6 +327,76 @@ class BackendFalso:
             return
         self.voz_pendentes.pop(dados["requestId"])
         fut.set_result({"evento": tipo, **dados})
+
+    def _fala_handler(self, tipo: str):
+        async def handler(sid, dados):
+            await self._fala_evento(sid, tipo, dados)
+        return handler
+
+    async def _fala_evento(self, sid: str, tipo: str, dados: Any) -> None:
+        fid = dados.get("falaId") if isinstance(dados, dict) else None
+        f = self.falas.get(fid) if isinstance(fid, str) else None
+        if f is None or sid != self.agente_sid or f.terminal:
+            self.fala_descartados += 1
+            if f is not None:
+                f.tardios += 1
+            return
+        f.eventos.append((tipo, {k: v for k, v in dados.items() if k != "data"}))
+        violacao = None
+        if tipo == "start":
+            if set(dados) != {"falaId", "codec", "taxaHz", "canais"} or dados.get("codec") != "pcm_s16le" or \
+                    dados.get("canais") != 1 or type(dados.get("taxaHz")) is not int or \
+                    dados["taxaHz"] not in TAXAS_FALA:
+                violacao = "start fora do formato"
+            elif f.start is not None:
+                violacao = "start repetido"
+            else:
+                f.start = dados
+        elif tipo == "chunk":
+            data = dados.get("data")
+            if f.start is None:
+                violacao = "chunk antes do start"
+            elif set(dados) - {"fimSegmento"} != {"falaId", "seq", "data"} or \
+                    ("fimSegmento" in dados and dados["fimSegmento"] is not True):
+                violacao = "chunk com campos errados"
+            elif type(dados.get("seq")) is not int or dados["seq"] != len(f.pedacos):
+                violacao = "seq fora de ordem"
+            elif not isinstance(data, (bytes, bytearray, memoryview)):
+                violacao = "chunk não binário"
+            elif len(data) % 2 or not 2 <= len(data) <= 32768:
+                violacao = "tamanho do chunk"
+            elif len(f.audio) + len(data) > 35 * f.start["taxaHz"] * 2:
+                violacao = "teto de 35 s"
+            else:
+                if f.primeiro_chunk_s is None:
+                    f.primeiro_chunk_s = time.monotonic() - f.t0
+                f.pedacos.append(len(data))
+                f.audio += data
+        elif tipo == "end":
+            a = dados.get("amostras")
+            if set(dados) != {"falaId", "amostras"} or type(a) is not int or a < 1 or not f.pedacos or \
+                    a * 2 != len(f.audio):
+                violacao = "end inválido"
+            else:
+                f.amostras = a
+                self._fala_fim(f)
+        else:
+            if set(dados) != {"falaId", "codigo"} or dados.get("codigo") not in CODIGOS_FALA_AGENTE:
+                violacao = "error inválido"
+            else:
+                f.codigo = dados["codigo"]
+                self._fala_fim(f)
+        if violacao is not None:
+            f.violacoes.append(violacao)
+            f.codigo = "FALA_INVALIDA"
+            self._fala_fim(f)
+            await self.sio.emit("assistant:voice:synthesize:cancel", {"falaId": f.fala_id}, to=self.agente_sid,
+                                namespace=NS)
+
+    def _fala_fim(self, f: Fala) -> None:
+        f.terminal = True
+        if f.fim is not None and not f.fim.done():
+            f.fim.set_result(f)
 
     def _terminar(self, r: Registro, resposta: Optional[dict] = None, erro: Optional[dict] = None) -> None:
         if r.terminal:
@@ -439,6 +542,41 @@ class BackendFalso:
         except asyncio.TimeoutError:
             self.voz_pendentes.pop(rid, None)  # como o backend real: expirou, o que chegar depois é descartado
             return None
+
+    async def sintetizar(self, texto: Any = "Tudo certo por aqui.", *, fala_id: Optional[str] = None,
+                         payload: Optional[dict] = None, esperar_s: Optional[float] = 10.0,
+                         forcar: bool = False) -> Fala:
+        """Manda um assistant:voice:synthesize (só com `fala` negociado, salvo `forcar`) e espera o
+        end/error. Sem resposta no prazo, a Fala volta com terminal False."""
+        await asyncio.wait_for(self.agente_pronto.wait(), 30)
+        if "fala" not in self.recursos and not forcar:
+            raise AssertionError("fala não negociada")
+        fid = fala_id or "f-" + secrets.token_hex(16)
+        f = Fala(fid, fim=asyncio.get_running_loop().create_future())
+        self.falas[fid] = f
+        corpo = payload if payload is not None else {"falaId": fid, "texto": texto}
+        await self.sio.emit("assistant:voice:synthesize", corpo, to=self.agente_sid, namespace=NS)
+        if esperar_s is not None:
+            try:
+                await asyncio.wait_for(asyncio.shield(f.fim), esperar_s)
+            except asyncio.TimeoutError:
+                pass
+        return f
+
+    async def esperar_fala(self, f: Fala, esperar_s: float = 10.0) -> Fala:
+        try:
+            await asyncio.wait_for(asyncio.shield(f.fim), esperar_s)
+        except asyncio.TimeoutError:
+            pass
+        return f
+
+    async def cancelar_fala(self, fala_id: str) -> None:
+        f = self.falas.get(fala_id)
+        if f is not None:
+            f.cancelada = True
+            self._fala_fim(f)
+        await self.sio.emit("assistant:voice:synthesize:cancel", {"falaId": fala_id}, to=self.agente_sid,
+                            namespace=NS)
 
     async def cancelar(self, request_id: str, motivo: str = "CANCELADO_PELO_USUARIO") -> None:
         r = self.registros.get(request_id)

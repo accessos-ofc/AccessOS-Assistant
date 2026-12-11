@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Mapping, Optional
 
-from .voz import caminho_socket_padrao
+from .voz import caminho_socket_fala_padrao, caminho_socket_padrao
 
 RAIZ_REPO = Path(__file__).resolve().parents[2]
 
@@ -31,7 +31,8 @@ def _int(env: Mapping[str, str], chave: str, padrao: int, minimo: int = 1, maxim
     return v
 
 
-def _float(env: Mapping[str, str], chave: str, padrao: float, minimo: float = 0.0) -> float:
+def _float(env: Mapping[str, str], chave: str, padrao: float, minimo: float = 0.0,
+           maximo: Optional[float] = None) -> float:
     bruto = (env.get(chave) or "").strip()
     if not bruto:
         return padrao
@@ -41,6 +42,8 @@ def _float(env: Mapping[str, str], chave: str, padrao: float, minimo: float = 0.
         raise ValueError(f"{chave}={bruto!r} não é número")
     if v < minimo:
         raise ValueError(f"{chave}={v} abaixo do mínimo {minimo}")
+    if maximo is not None and v > maximo:
+        raise ValueError(f"{chave}={v} acima do máximo {maximo}")
     return v
 
 
@@ -97,6 +100,19 @@ class Config:
     stt_simultaneas: int = 1         # transcrições ao mesmo tempo (1..2)
     stt_fila: int = 2                # esperando além das simultâneas; fila cheia = STT_INDISPONIVEL
     stt_saude_s: float = 15.0        # intervalo do health do STT
+    # Fala, fase 3 (PROTOCOLO_AGENTE.md §12): "fala" no hello só com FALA_HABILITADO=1 e o `saude` do
+    # servidor principal ou do reserva respondendo aquecido
+    fala_habilitado: bool = False
+    fala_socket: str = ""            # FALA_SOCKET; padrão ASSISTANT_DATA_DIR/run/voz/fala.sock
+    fala_socket_reserva: str = ""    # FALA_SOCKET_RESERVA; padrão ASSISTANT_DATA_DIR/run/voz/fala-reserva.sock
+    fala_timeout_s: float = 40.0     # fala inteira no agente; o backend corta em 45 s
+    fala_simultaneas: int = 1        # sínteses ao mesmo tempo no servidor principal (1..2)
+    fala_fila: int = 2               # falas esperando além das simultâneas; fila cheia = TTS_OCUPADO
+    fala_espera_s: float = 1.5       # espera da vaga do principal antes de ir ao reserva
+    fala_saude_s: float = 15.0       # intervalo do `saude` dos dois servidores
+    fala_max_chars: int = 450        # teto do texto falável (falavel())
+    fala_lexico: str = ""            # FALA_LEXICO; vazio = fala_lexico.json do pacote
+    fala_primeiro_audio_s: float = 3.0  # cabeçalho + 1º pcm de cada servidor (§12.7); fixo no protocolo
 
     @classmethod
     def do_ambiente(cls, env: Optional[Mapping[str, str]] = None) -> "Config":
@@ -132,4 +148,14 @@ class Config:
             stt_simultaneas=_int(env, "STT_MAX_SIMULTANEAS", cls.stt_simultaneas, 1, 2),
             stt_fila=_int(env, "STT_FILA", cls.stt_fila, 0, 8),
             stt_saude_s=_float(env, "STT_SAUDE_S", cls.stt_saude_s, 0.1),
+            fala_habilitado=(env.get("FALA_HABILITADO") or "0").strip() == "1",
+            fala_socket=caminho_socket_fala_padrao(env, "principal"),
+            fala_socket_reserva=caminho_socket_fala_padrao(env, "reserva"),
+            fala_timeout_s=_float(env, "FALA_TIMEOUT_S", cls.fala_timeout_s, 1.0, 44.0),
+            fala_simultaneas=_int(env, "FALA_SIMULTANEAS", cls.fala_simultaneas, 1, 2),
+            fala_fila=_int(env, "FALA_FILA", cls.fala_fila, 0, 8),
+            fala_espera_s=_float(env, "FALA_ESPERA_S", cls.fala_espera_s, 0.0, 5.0),
+            fala_saude_s=_float(env, "FALA_SAUDE_S", cls.fala_saude_s, 0.1),
+            fala_max_chars=_int(env, "FALA_MAX_CHARS", cls.fala_max_chars, 40, 4000),
+            fala_lexico=(env.get("FALA_LEXICO") or "").strip(),
         )

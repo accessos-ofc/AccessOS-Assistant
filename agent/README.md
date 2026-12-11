@@ -22,8 +22,8 @@ PWA ──/assistant-user──> backend ──/assistant (conexão de SAÍDA do
 | `orquestrador.py` | `responder()`: até 6 passos, lote de ferramentas por passo com argumentos crus, gate de streaming (só repassa texto depois do 1º caractere não branco sem tool_calls; senão `descartar`), uma nova tentativa em falha do vLLM, prazo, turno devolvido ao backend |
 | `executor.py` | Interface `ExecutorDeFerramentas.executar_lote`, o `ExecutorSimulado` (eval/mock_backend) e o `ExecutorComLocais` (rodada 4): percorre o lote na ordem, manda os trechos remotos ao backend e roda as ferramentas locais (`consultar_ajuda`) na hora, relatando cada uma com `assistant:tool:local` |
 | `ajuda/` | (rodada 4) `consultar_ajuda` local: carga do corpus `shared/ajuda/` com conferência do `MANIFESTO`, BM25 com normalização PT-BR (acentos, stopwords, sinônimos, prefixo de 5 letras), cartões de tela com o caminho do menu do usuário, disponibilidade pelo menu do pedido, `link_ajuda` e a porta de `neutralizarMarcadores`. Só biblioteca padrão |
-| `voz/` | Voz, fase 1 (só transcrição, PROTOCOLO_AGENTE.md §11): `servidor.py` (processo separado de STT com faster-whisper, só unix socket 0600), `decodificar.py` (PyAV em memória para PCM 16 kHz mono, até 35 s), `protocolo.py` (quadro do socket), `cliente.py` (cliente asyncio usado pelo transporte). Fase 3: `falavel.py` (resposta em texto falável para o TTS: sem fontes, links e documentos, números, horários, datas e placas por extenso; léxico em `fala_lexico.json`, casos de ouro em `testes/dados/fala_casos.json`). Só biblioteca padrão fora do servidor |
-| `transporte.py` | Cliente Socket.IO: `hello` (com `recursos: ["ferramentas", "ajuda"]`, mais `"voz"` com o STT no ar, e o sha256 do corpus), heartbeat (10 s), saúde do vLLM (30 s), `assistant:pergunta` (ack em 5 s, `OCUPADO`/`PAYLOAD_INVALIDO`), `tool:call`/`tool:result`, `tool:local`, deltas agrupados (~40 caracteres ou 100 ms, `seq` contínuo), `resposta` (com `link_ajuda`), `erro`, `cancelar`, reconexão com backoff 1 → 30 s |
+| `voz/` | Voz, fase 1 (só transcrição, PROTOCOLO_AGENTE.md §11): `servidor.py` (processo separado de STT com faster-whisper, só unix socket 0600), `decodificar.py` (PyAV em memória para PCM 16 kHz mono, até 35 s), `protocolo.py` (quadro do socket), `cliente.py` (cliente asyncio usado pelo transporte). Fase 3: `falavel.py` (resposta em texto falável para o TTS: sem fontes, links e documentos, números, horários, datas e placas por extenso; léxico em `fala_lexico.json`, casos de ouro em `testes/dados/fala_casos.json`), `servidor_fala.py` (processo separado de TTS, principal ou reserva, só unix socket 0600, PCM em quadros, cancelamento por fechamento da conexão), `motores/` (adaptadores `qwen`, `pocket`, `piper` e `falso`), `cliente_fala.py` (cliente asyncio usado pelo transporte). Só biblioteca padrão fora dos servidores |
+| `transporte.py` | Cliente Socket.IO: `hello` (com `recursos: ["ferramentas", "ajuda"]`, mais `"voz"` com o STT no ar e `"fala"` com um servidor de fala no ar, e o sha256 do corpus), heartbeat (10 s), saúde do vLLM (30 s), `assistant:pergunta` (ack em 5 s, `OCUPADO`/`PAYLOAD_INVALIDO`), `tool:call`/`tool:result`, `tool:local`, deltas agrupados (~40 caracteres ou 100 ms, `seq` contínuo), `resposta` (com `link_ajuda`), `erro`, `cancelar`, reconexão com backoff 1 → 30 s |
 
 O núcleo (`config`, `contrato`, `cliente_vllm`, `orquestrador`, `executor`) usa só a
 biblioteca padrão. `transporte` precisa do `venv-agente` (python-socketio 5.x,
@@ -48,6 +48,11 @@ códigos. Nunca pergunta, argumentos, resultados ou resposta.
 | `STT_SOCKET` | `ASSISTANT_DATA_DIR/run/voz/stt.sock` |
 | `STT_TIMEOUT_S` / `STT_MAX_SIMULTANEAS` / `STT_FILA` / `STT_SAUDE_S` | 20 / 1 / 2 / 15 |
 | `STT_MODELO` / `STT_DEVICE` / `STT_COMPUTE_TYPE` / `STT_THREADS` (servidor de STT) | `large-v3-turbo` / `cpu` / `int8` (cpu) ou `int8_float16` (cuda) / 4 |
+| `FALA_HABILITADO` | 0 (1 = declara `fala` no `hello` quando o principal ou o reserva responde ao `saude`) |
+| `FALA_SOCKET` / `FALA_SOCKET_RESERVA` | `ASSISTANT_DATA_DIR/run/voz/fala.sock` / `.../fala-reserva.sock` |
+| `FALA_TIMEOUT_S` / `FALA_SIMULTANEAS` / `FALA_FILA` / `FALA_ESPERA_S` / `FALA_SAUDE_S` | 40 / 1 / 2 / 1.5 / 15 |
+| `FALA_MAX_CHARS` / `FALA_LEXICO` | 450 / `fala_lexico.json` do pacote |
+| `FALA_MOTOR_PRINCIPAL` / `FALA_MOTOR_RESERVA` (servidores de fala) | `qwen` / `pocket` (ver `deploy/.env.example`) |
 
 ## Rodada 4: ferramentas por pedido e ajuda local
 
@@ -84,6 +89,27 @@ em Enviar. TTS é a fase 2. Detalhes: PROTOCOLO_AGENTE.md §11.
   `deploy/nativo/subir_voz.sh` (RUNBOOK N12).
 - Áudio nunca em disco nem em log; texto transcrito nunca em log (nem no agente, nem no STT).
 
+## Fala (fase 3)
+
+Depois de uma resposta a pergunta ditada, o PWA pede a fala; o backend manda ao agente o texto
+final validado em `assistant:voice:synthesize`. O agente o reescreve com `falavel()`, sintetiza no
+servidor de fala local e devolve PCM s16le mono em `assistant:voice:speech:start/chunk/end` (ou
+`speech:error`). Detalhes: PROTOCOLO_AGENTE.md §12.
+
+- `fala` vai no `hello` só com `FALA_HABILITADO=1` e o `saude` do principal ou do reserva ok
+  (conferido antes de cada `hello`); só vale se voltar no ack.
+- Escolha por fala: vaga do principal por até `FALA_ESPERA_S`; sem vaga, o reserva. Cabeçalho e 1º
+  PCM em até 3 s por servidor; falha antes do 1º pedaço emitido tenta o reserva uma vez (a troca é
+  invisível: o `start` só sai junto do 1º `chunk`); depois dele, `TTS_INDISPONIVEL` sem repetir.
+- Pedaços: o 1º com ≥ 0,2 s de áudio (ou o que houver no fim), os outros com 32 KiB; corte em 35 s
+  com `end` normal. `synthesize:cancel` e a queda da conexão fecham a conexão com o servidor de
+  fala, que para a geração no meio da frase; nada mais é emitido.
+- Códigos: `TEXTO_VAZIO`, `TTS_OCUPADO` (fila do agente cheia, ou principal sem vaga e reserva
+  ocupado), `TTS_INDISPONIVEL`, `TTS_TIMEOUT` (`FALA_TIMEOUT_S`) e `FALA_INVALIDA`.
+- Servidores: `python -m accessos_agente.voz.servidor_fala servir --papel principal|reserva`
+  (venv-fala-<motor>), `... saude --papel ...` para conferir. Sobem com
+  `deploy/nativo/subir_fala.sh` (RUNBOOK N13). Texto e áudio nunca em disco nem em log.
+
 ## Operação
 
 ```bash
@@ -94,6 +120,9 @@ deploy/nativo/parar_agente.sh
 deploy/nativo/instalar.sh voz           # venv-voz (só com voz)
 deploy/nativo/subir_voz.sh              # STT antes do agente; depois subir_agente.sh --recriar
 deploy/nativo/parar_voz.sh
+deploy/nativo/subir_fala.sh reserva     # fala antes do agente (FALA_HABILITADO=1); depois o principal
+deploy/nativo/subir_fala.sh principal   # e subir_agente.sh --recriar
+deploy/nativo/parar_fala.sh
 ```
 
 `subir_agente.sh` confere o vLLM e o modelo antes, lança com `CUDA_VISIBLE_DEVICES`
@@ -107,7 +136,7 @@ reconectar: atualize o contrato no backend ou no agente.
 ```bash
 cd agent
 PY=/srv/dados/accessos-assistant/venvs/venv-agente/bin/python
-$PY -m unittest testes.test_nucleo testes.test_ajuda testes.test_transporte testes.test_voz testes.test_falavel   # vLLM, backend e STT falsos, sem GPU
+$PY -m unittest testes.test_nucleo testes.test_ajuda testes.test_transporte testes.test_voz testes.test_falavel testes.test_fala   # vLLM, backend, STT e TTS falsos, sem GPU
 $PY -m accessos_agente saude                                  # vLLM real, modelo e hashes do contrato
 $PY -m accessos_agente perguntar "Quantas vezes a placa RVK3B17 passou hoje?"
 $PY testes/avaliar_agente.py --rotulo agente-socket-v2       # 171 perguntas pelo caminho completo
@@ -122,6 +151,13 @@ $PY testes/avaliar_agente.py --rotulo agente-socket-v2       # 171 perguntas pel
   `MotorWhisper` com decodificação mockada) e log sem texto nem áudio. Não precisa de
   faster-whisper nem de av; a decodificação real com PyAV roda só quando `av` e `numpy` estão
   instalados (venv-voz) e é pulada fora dele.
+- `testes/test_fala.py`: enquadramento pcm, servidor de fala com o motor falso (`saude` antes e
+  depois do aquecimento, socket 0600, pedido fora do contrato, ocupado, erros do motor, quadros
+  pares, teto, cliente que fecha no meio e o motor para), cliente contra servidor roteirizado, e
+  agente + backend falso + dois servidores: `fala` no hello, ordem e tamanho dos pedaços, reserva
+  (principal ocupado, fora, lento ou falhando antes do 1º pedaço), sem nova tentativa depois dele,
+  `TEXTO_VAZIO`, `FALA_INVALIDA`, `TTS_OCUPADO`, `TTS_TIMEOUT`, corte em 35 s, cancelamento, queda
+  do backend e o canário (nenhum texto nem áudio em log).
 - `testes/backend_falso.py`: o lado `/assistant` do backend em python-socketio
   (token, recusa de `Origin`, hashes do contrato, `recursos`, recusas de `tool:call` e
   `tool:local`, `seq` dos deltas, filtro de `fontes`/`link_tela`/`link_ajuda`), executando as ferramentas no
