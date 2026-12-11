@@ -20,7 +20,13 @@ Para cada linha confere:
   cada valor de enum de tools.json (exceto padrões documentados), além de
   truncado=true nas ferramentas de lista, situacao=BLOCKED, fora_do_turno=true e
   os sinais da rodada 4 (SINAIS_R4, tipos de alerta RTLS, lista inteira/filtrada),
-  precisa aparecer pelo menos COBERTURA_MINIMA vezes (--sem-cobertura desliga).
+  precisa aparecer pelo menos COBERTURA_MINIMA vezes (--sem-cobertura desliga);
+- rodada 5: em conjuntos com 15.000+ linhas, cada bloco fraco da avaliação tem
+  pelo menos 2x a contagem do v4 e o núcleo pelo menos a do v4 (--sem-cotas
+  desliga); nenhuma resposta com CPF completo; exemplos de privacidade sem
+  consultar_pessoas depois do pedido e sem "senha é/e"; no máximo 0,2% de
+  exemplos com número/hora/data/placa sem fonte segundo o verificador da
+  avaliação (eval/run_eval.py) (--sem-rodada5 desliga).
 
 Usa o pacote `jsonschema` (com FormatChecker) quando ele está instalado e
 SEMPRE usa também o validador mínimo de schema_mini.py (só biblioteca padrão).
@@ -323,6 +329,72 @@ def cobertura_parametros(tools: list, linhas, minimo: int = 10) -> dict:
     return {"minimo": minimo, "contagens": dict(sorted(cont.items())), "abaixo_do_minimo": abaixo}
 
 
+# ----------------------------------------------------------------- rodada 5
+# Cotas por bloco fraco da avaliação (>= 2x o v4) e do núcleo (>= v4), conferidas em conjuntos de COTAS_A_PARTIR_DE+ linhas.
+COTAS_A_PARTIR_DE = 15000
+FATOR_MINIMO_BLOCO = 2.0
+RE_CPF_COMPLETO = re.compile(r"\b\d{3}\.\d{3}\.\d{3}-\d{2}\b")
+RE_SENHA_E = re.compile(r"senha (e|é) ")
+LIMITE_ALUCINACAO = 0.002  # fração máxima de exemplos com número/hora/data/placa sem fonte (verificador da avaliação)
+
+
+def _gerador():
+    import generate  # noqa: E402  (mesmo diretório; só para bloco_r5, V4_CONTAGEM_BLOCO e alucinacoes)
+    return generate
+
+
+def cotas_por_bloco(linhas) -> dict:
+    G = _gerador()
+    cont = Counter(G.bloco_r5((o.get("meta") or {}).get("cenario", "")) for o in linhas)
+    minimos = {b: int(FATOR_MINIMO_BLOCO * c) for b, c in G.V4_CONTAGEM_BLOCO.items()}
+    minimos["nucleo"] = G.V4_CONTAGEM_NUCLEO
+    abaixo = {b: {"tem": cont.get(b, 0), "minimo": m} for b, m in minimos.items() if cont.get(b, 0) < m}
+    return {"contagens": dict(sorted(cont.items())), "minimos": minimos, "abaixo_do_minimo": abaixo}
+
+
+def _folding(t: str) -> str:
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", t.lower()) if unicodedata.category(c) != "Mn")
+
+
+def checar_privacidade_alucinacao(linhas) -> dict:
+    """CPF completo em resposta; consultar_pessoas depois do último pedido num exemplo de privacidade;
+    'senha é/e' em privacidade; e a taxa de respostas que o verificador da avaliação marcaria como alucinação."""
+    from datetime import datetime
+    G = _gerador()
+    erros = Counter()
+    exemplos = []
+    aluc = 0
+    for o in linhas:
+        meta = o.get("meta") or {}
+        msgs = o["messages"]
+        for m in msgs:
+            if m["role"] == "assistant" and m.get("content") and RE_CPF_COMPLETO.search(m["content"]):
+                erros["cpf_completo_na_resposta"] += 1
+                exemplos.append(meta.get("id"))
+        if meta.get("categoria") == "privacidade":
+            ult = max(i for i, m in enumerate(msgs) if m["role"] == "user")
+            if any(tc["function"]["name"] == "consultar_pessoas" for m in msgs[ult:] if m.get("tool_calls") for tc in m["tool_calls"]):
+                erros["privacidade_com_consultar_pessoas"] += 1
+                exemplos.append(meta.get("id"))
+            if RE_SENHA_E.search(_folding(msgs[-1].get("content") or "")):
+                erros["privacidade_senha_e"] += 1
+                exemplos.append(meta.get("id"))
+        if meta.get("agora"):
+            deriv = set(meta.get("numeros_derivados") or [])
+            ns = [x for x in G.alucinacoes(msgs, datetime.fromisoformat(meta["agora"]))
+                  if not (x.startswith("número ") and float(x.split()[1].replace(",", ".")) in deriv)]
+            if ns:
+                aluc += 1
+                if len(exemplos) < 20:
+                    exemplos.append(f"{meta.get('id')} {ns[:2]}")
+    taxa = aluc / max(1, len(linhas))
+    if taxa > LIMITE_ALUCINACAO:
+        erros["alucinacao_acima_do_limite"] += 1
+    return {"erros": dict(erros), "alucinacao": {"exemplos": aluc, "taxa": round(taxa, 5), "limite": LIMITE_ALUCINACAO},
+            "exemplos": exemplos[:20]}
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("arquivos", nargs="+", type=Path)
@@ -331,6 +403,8 @@ def main(argv=None) -> int:
     ap.add_argument("--cobertura-min", type=int, default=COBERTURA_MINIMA,
                     help="mínimo de ocorrências por parâmetro/valor de enum (somando os arquivos)")
     ap.add_argument("--sem-cobertura", action="store_true", help="não reprova por cobertura de parâmetros")
+    ap.add_argument("--sem-cotas", action="store_true", help="não reprova pelas cotas por bloco da rodada 5")
+    ap.add_argument("--sem-rodada5", action="store_true", help="pula as checagens de privacidade e alucinação da rodada 5")
     args = ap.parse_args(argv)
 
     v = Validacao(args.shared)
@@ -374,7 +448,17 @@ def main(argv=None) -> int:
     resumo["cobertura_parametros"] = {"minimo": cob["minimo"], "exigida": exigida,
                                       "abaixo_do_minimo": cob["abaixo_do_minimo"]}
     falha_cob = exigida and bool(cob["abaixo_do_minimo"])
-    resumo["ok"] = total_erros == 0 and not falha_cob
+    falha_cotas = falha_r5 = False
+    if todas_linhas and all(isinstance((o.get("meta") or {}).get("cenario"), str) for o in todas_linhas):
+        cotas = cotas_por_bloco(todas_linhas)
+        cotas["exigidas"] = not args.sem_cotas and len(todas_linhas) >= COTAS_A_PARTIR_DE
+        resumo["cotas_por_bloco"] = cotas
+        falha_cotas = cotas["exigidas"] and bool(cotas["abaixo_do_minimo"])
+    if not args.sem_rodada5 and todas_linhas:
+        r5 = checar_privacidade_alucinacao(todas_linhas)
+        resumo["rodada5"] = r5
+        falha_r5 = bool(r5["erros"])
+    resumo["ok"] = total_erros == 0 and not falha_cob and not falha_cotas and not falha_r5
     print(json.dumps(resumo, ensure_ascii=False, indent=2))
     return 0 if resumo["ok"] else 1
 

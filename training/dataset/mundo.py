@@ -342,7 +342,7 @@ LIVRO = {
 CATEGORIA_FALADA = {
     "RONDA": ["ronda", "rondas", "rondas feitas"],
     "MANUTENCAO": ["manutenção", "serviços de manutenção"],
-    "ENTREGA": ["entrega", "entregas"],
+    "ENTREGA": ["entrega", "entregas", "encomenda", "encomendas", "pacotes"],
     "ORIENTACAO": ["orientação", "orientações", "orientações dadas"],
     "OCORRENCIA": ["ocorrência"],
     "OUTRO": ["outros assuntos", "registros diversos"],
