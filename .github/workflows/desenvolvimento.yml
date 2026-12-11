@@ -1,0 +1,36 @@
+name: Qualidade da busca de ajuda
+
+on:
+  pull_request:
+    paths:
+      - 'eval/busca/**'
+      - 'shared/**'
+      - 'agent/accessos_agente/ajuda/**'
+      - '.github/workflows/desenvolvimento.yml'
+  push:
+    branches: [claude/project-thread-7l4itl]
+    paths:
+      - 'eval/busca/**'
+      - 'shared/**'
+      - 'agent/accessos_agente/ajuda/**'
+      - '.github/workflows/desenvolvimento.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desenvolvimento-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  testar:
+    # Public repository: use an explicitly enabled pool only for protected pushes.
+    runs-on: >-
+      ${{ github.event_name == 'push' && github.ref_protected &&
+          vars.ACCESSOS_ASSISTANT_PROTECTED_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: python3 eval/busca/medir.py
