@@ -22,7 +22,7 @@ PWA ──/assistant-user──> backend ──/assistant (conexão de SAÍDA do
 | `orquestrador.py` | `responder()`: até 6 passos, lote de ferramentas por passo com argumentos crus, gate de streaming (só repassa texto depois do 1º caractere não branco sem tool_calls; senão `descartar`), uma nova tentativa em falha do vLLM, prazo, turno devolvido ao backend |
 | `executor.py` | Interface `ExecutorDeFerramentas.executar_lote`, o `ExecutorSimulado` (eval/mock_backend) e o `ExecutorComLocais` (rodada 4): percorre o lote na ordem, manda os trechos remotos ao backend e roda as ferramentas locais (`consultar_ajuda`) na hora, relatando cada uma com `assistant:tool:local` |
 | `ajuda/` | (rodada 4) `consultar_ajuda` local: carga do corpus `shared/ajuda/` com conferência do `MANIFESTO`, BM25 com normalização PT-BR (acentos, stopwords, sinônimos, prefixo de 5 letras), cartões de tela com o caminho do menu do usuário, disponibilidade pelo menu do pedido, `link_ajuda` e a porta de `neutralizarMarcadores`. Só biblioteca padrão |
-| `voz/` | Voz, fase 1 (só transcrição, PROTOCOLO_AGENTE.md §11): `servidor.py` (processo separado de STT com faster-whisper, só unix socket 0600), `decodificar.py` (PyAV em memória para PCM 16 kHz mono, até 35 s), `protocolo.py` (quadro do socket), `cliente.py` (cliente asyncio usado pelo transporte). Só biblioteca padrão fora do servidor |
+| `voz/` | Voz, fase 1 (só transcrição, PROTOCOLO_AGENTE.md §11): `servidor.py` (processo separado de STT com faster-whisper, só unix socket 0600), `decodificar.py` (PyAV em memória para PCM 16 kHz mono, até 35 s), `protocolo.py` (quadro do socket), `cliente.py` (cliente asyncio usado pelo transporte). Fase 3: `falavel.py` (resposta em texto falável para o TTS: sem fontes, links e documentos, números, horários, datas e placas por extenso; léxico em `fala_lexico.json`, casos de ouro em `testes/dados/fala_casos.json`). Só biblioteca padrão fora do servidor |
 | `transporte.py` | Cliente Socket.IO: `hello` (com `recursos: ["ferramentas", "ajuda"]`, mais `"voz"` com o STT no ar, e o sha256 do corpus), heartbeat (10 s), saúde do vLLM (30 s), `assistant:pergunta` (ack em 5 s, `OCUPADO`/`PAYLOAD_INVALIDO`), `tool:call`/`tool:result`, `tool:local`, deltas agrupados (~40 caracteres ou 100 ms, `seq` contínuo), `resposta` (com `link_ajuda`), `erro`, `cancelar`, reconexão com backoff 1 → 30 s |
 
 O núcleo (`config`, `contrato`, `cliente_vllm`, `orquestrador`, `executor`) usa só a
@@ -107,7 +107,7 @@ reconectar: atualize o contrato no backend ou no agente.
 ```bash
 cd agent
 PY=/srv/dados/accessos-assistant/venvs/venv-agente/bin/python
-$PY -m unittest testes.test_nucleo testes.test_ajuda testes.test_transporte testes.test_voz   # vLLM, backend e STT falsos, sem GPU
+$PY -m unittest testes.test_nucleo testes.test_ajuda testes.test_transporte testes.test_voz testes.test_falavel   # vLLM, backend e STT falsos, sem GPU
 $PY -m accessos_agente saude                                  # vLLM real, modelo e hashes do contrato
 $PY -m accessos_agente perguntar "Quantas vezes a placa RVK3B17 passou hoje?"
 $PY testes/avaliar_agente.py --rotulo agente-socket-v2       # 171 perguntas pelo caminho completo

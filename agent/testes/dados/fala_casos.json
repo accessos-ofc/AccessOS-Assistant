@@ -1,0 +1,492 @@
+{
+ "_comentario": "Casos de ouro do texto falável (docs/PLANO_VOZ_FASE3.md §2 e §7.2). Dados fictícios. 'esperado' é a fala inteira (os segmentos juntos por espaço); vazio = TEXTO_VAZIO. Mesmo arquivo para o pytest/unittest do agente e o vitest do PWA (src/features/assistant/__fixtures__/fala_casos.json). Usa o léxico padrão agent/accessos_agente/voz/fala_lexico.json.",
+ "versao": 1,
+ "max_chars": 450,
+ "casos": [
+  {
+   "id": "fonte_linha",
+   "entrada": "Foram 215 acessos hoje.\nFonte: Logs de acesso, hoje (03/12), de 00:00 a 16:10.",
+   "esperado": "Foram duzentos e quinze acessos hoje."
+  },
+  {
+   "id": "fonte_travessao_periodo",
+   "entrada": "A placa QEF7J71 passou 1 vez (1 liberada, 0 negadas).\nFonte: Logs de acesso — período: de 04/05 00:00 a 07/05 04:41.",
+   "esperado": "A placa quê, é, éfe, sete, jota, sete, um passou uma vez, uma liberada, zero negadas."
+  },
+  {
+   "id": "fonte_situacao_atual",
+   "entrada": "Não há ocorrências abertas no momento.\nFonte: Ocorrências (situação atual, sem filtro de período).",
+   "esperado": "Não há ocorrências abertas no momento."
+  },
+  {
+   "id": "fontes_plural",
+   "entrada": "A câmera viu o veículo às 08:12, mas não há passagem pela cancela.\nFontes: Analytics LPR e Logs de acesso, hoje (03/12), de 00:00 a 09:00.",
+   "esperado": "A câmera viu o veículo às oito e doze, mas não há passagem pela cancela."
+  },
+  {
+   "id": "fonte_inline_mesma_linha",
+   "entrada": "A Leitora Hall Norte está online. Fonte: Dispositivos, às 15:40.",
+   "esperado": "A Leitora Hall Norte está online."
+  },
+  {
+   "id": "fonte_marcador_lista",
+   "entrada": "Só você está de turno agora.\n- Fonte: Livro do posto e Turnos, agora.",
+   "esperado": "Só você está de turno agora."
+  },
+  {
+   "id": "fonte_negrito",
+   "entrada": "Encontrei Michele Torres (Corretora), com cadastro ativo.\n**Fonte:** Cadastro.",
+   "esperado": "Encontrei Michele Torres, Corretora, com cadastro ativo."
+  },
+  {
+   "id": "periodo_linha",
+   "entrada": "Nenhum alarme crítico ativo.\nPeríodo: de 01/12 00:00 a 03/12 23:59.",
+   "esperado": "Nenhum alarme crítico ativo."
+  },
+  {
+   "id": "fonte_entre_parenteses",
+   "entrada": "Foram 3 alarmes de pânico (Fonte: Central de alarmes) e nenhum ficou aberto.",
+   "esperado": "Foram três alarmes de pânico e nenhum ficou aberto."
+  },
+  {
+   "id": "fonte_padrao_24h",
+   "entrada": "Foram 470 passagens de pessoas no controle de acesso.\nFonte: Logs de acesso, últimas 24 horas (de 02/12 16:47 a 03/12 16:47), padrão usado porque a pergunta não indicou período.",
+   "esperado": "Foram quatrocentas e setenta passagens de pessoas no controle de acesso."
+  },
+  {
+   "id": "periodo_travessao_fora_da_fonte",
+   "entrada": "Total de 12 leituras na Câmera Rampa Sul — período: ontem (02/12), de 00:00 a 23:59.",
+   "esperado": "Total de doze leituras na Câmera Rampa Sul."
+  },
+  {
+   "id": "fonte_por_secao_em_itens",
+   "entrada": "Placa GUP9G82: veículo cadastrado (Corolla preto) de Leandro Pacheco.\n- Câmeras: 6 leituras. Fonte: Analytics LPR, hoje (10/03), de 00:00 a 10:24.\n- Controle de acesso: 7 passagens (5 liberadas, 2 negadas). Fonte: Logs de acesso, hoje (10/03), de 00:00 a 10:24.\nAs duas fontes podem registrar a mesma passagem, por isso não somo os números.",
+   "esperado": "Placa gê, u, pê, nove, gê, oito, dois: veículo cadastrado, Corolla preto, de Leandro Pacheco. Câmeras: seis leituras. Controle de acesso: sete passagens, cinco liberadas, duas negadas. As duas fontes podem registrar a mesma passagem, por isso não somo os números."
+  },
+  {
+   "id": "so_fonte_texto_vazio",
+   "entrada": "Fonte: Cadastro.",
+   "esperado": ""
+  },
+  {
+   "id": "so_fontes_e_periodo_texto_vazio",
+   "entrada": "Fontes: Visitantes e Logs de acesso.\nPeríodo: hoje (03/12), de 00:00 a 10:00.",
+   "esperado": ""
+  },
+  {
+   "id": "ajuda_menu_e_artigo",
+   "entrada": "Fica em **Atender → Entregas**.\nO passo a passo está no artigo “Registrar uma entrega” da Wiki.\nFonte: Wiki do AccessOS (Entregas).",
+   "esperado": "Fica em Atender, depois Entregas. O passo a passo está no artigo Registrar uma entrega, da uíqui."
+  },
+  {
+   "id": "ajuda_sem_artigo_link_abaixo",
+   "entrada": "Fica em **Atender → Interfonia**.\nA Wiki ainda não tem um passo a passo desta tela; o link da Wiki aparece abaixo.\nFonte: Wiki do AccessOS (Interfonia).",
+   "esperado": "Fica em Atender, depois Interfonia. A uíqui ainda não tem um passo a passo desta tela. O link da uíqui está na tela."
+  },
+  {
+   "id": "ajuda_sem_resultado_botao_abaixo",
+   "entrada": "Não encontrei isso na Wiki do AccessOS. Use o botão da Wiki abaixo para buscar, ou fale com o supervisor.\nFonte: Wiki do AccessOS (sem resultado).",
+   "esperado": "Não encontrei isso na uíqui do Áccess ó ésse. Fale com o supervisor. O link da uíqui está na tela."
+  },
+  {
+   "id": "ajuda_indisponivel",
+   "entrada": "A tela Áreas comuns não aparece no seu menu neste site, então não consigo te passar os passos. Peça ao supervisor ou administrador para liberar.\nFonte: Wiki do AccessOS (Áreas comuns).",
+   "esperado": "A tela Áreas comuns não aparece no seu menu neste site, então não consigo te passar os passos. Peça ao supervisor ou administrador para liberar."
+  },
+  {
+   "id": "ajuda_menu_com_maior_que",
+   "entrada": "Abra **Portaria > Visitantes > Novo** e preencha o nome do visitante.",
+   "esperado": "Abra Portaria, depois Visitantes, depois Novo e preencha o nome do visitante."
+  },
+  {
+   "id": "ajuda_glossario",
+   "entrada": "Local operacional: nó da árvore de localizações que recebe dispositivos e permissões.\nFonte: Wiki do AccessOS (Glossário).",
+   "esperado": "Local operacional: nó da árvore de localizações que recebe dispositivos e permissões."
+  },
+  {
+   "id": "ajuda_passos_numerados",
+   "entrada": "No seu menu: **Atender → Visitantes**.\n1. Toque em **Novo visitante**.\n2. Preencha o nome e a unidade.\n3. Toque em **Salvar**.\nFonte: Wiki do AccessOS (Visitantes).",
+   "esperado": "No seu menu: Atender, depois Visitantes. Toque em Novo visitante. Preencha o nome e a unidade. Toque em Salvar."
+  },
+  {
+   "id": "veja_na_tela_sai",
+   "entrada": "Foram 3 acessos negados. Veja na tela de Logs de acesso.",
+   "esperado": "Foram três acessos negados. Os detalhes estão na tela."
+  },
+  {
+   "id": "abrir_tela_rotulo_sai",
+   "entrada": "A ocorrência número 4521 está aberta.\nAbrir tela: Ocorrências",
+   "esperado": "A ocorrência número quatro mil quinhentos e vinte e um está aberta. Os detalhes estão na tela."
+  },
+  {
+   "id": "abra_a_tela_instrucao_fica",
+   "entrada": "Nesta versão o assistente só consulta. Para liberar o visitante, abra a tela Visitantes do AccessOS.",
+   "esperado": "Nesta versão o assistente só consulta. Para liberar o visitante, abra a tela Visitantes do Áccess ó ésse."
+  },
+  {
+   "id": "data_redundante_hoje_ontem",
+   "entrada": "Hoje (03/12) houve 2 visitas e ontem (02/12) nenhuma.",
+   "esperado": "Hoje houve duas visitas e ontem nenhuma."
+  },
+  {
+   "id": "datas_primeiro_e_ano",
+   "entrada": "A reserva é para 01/12; a outra, para 11/12/2026.",
+   "esperado": "A reserva é para primeiro de dezembro; a outra, para onze de dezembro de dois mil e vinte e seis."
+  },
+  {
+   "id": "data_com_hora_sem_as",
+   "entrada": "Convite liberado a partir de 22/05 15:00.",
+   "esperado": "Convite liberado a partir de vinte e dois de maio às quinze horas."
+  },
+  {
+   "id": "desde_ontem_hora",
+   "entrada": "Consta estadia aberta em Visitantes desde ontem 13:05.",
+   "esperado": "Consta estadia aberta em Visitantes desde ontem às treze e cinco."
+  },
+  {
+   "id": "cpf_aposto",
+   "entrada": "Ana Ribeiro, CPF 123.456.789-09, entrou às 14:32 pela Portaria Social.",
+   "esperado": "Ana Ribeiro entrou às catorze e trinta e dois pela Portaria Social. Os detalhes estão na tela."
+  },
+  {
+   "id": "cpf_mascarado_parenteses",
+   "entrada": "Ana Ribeiro (CPF ***.456.789-**) é moradora do Bloco B.",
+   "esperado": "Ana Ribeiro é moradora do Bloco bê. Os detalhes estão na tela."
+  },
+  {
+   "id": "cpf_frase_vazia",
+   "entrada": "Cadastro encontrado. O CPF dela é ***.456.789-**.",
+   "esperado": "Cadastro encontrado. O documento está na tela."
+  },
+  {
+   "id": "telefone_e_email",
+   "entrada": "Telefone de contato: (11) 98765-4321. E-mail: fulana.teste@exemplo.com.br.",
+   "esperado": "O contato está na tela."
+  },
+  {
+   "id": "cartao_mascarado",
+   "entrada": "O cartão ****4821 foi bloqueado ontem às 18:05.",
+   "esperado": "O cartão foi bloqueado ontem às dezoito e cinco. Os detalhes estão na tela."
+  },
+  {
+   "id": "cnpj_empresa",
+   "entrada": "A Transportadora Exemplo (CNPJ 12.345.678/0001-90) tem 3 motoristas cadastrados.",
+   "esperado": "A Transportadora Exemplo tem três motoristas cadastrados. Os detalhes estão na tela."
+  },
+  {
+   "id": "dois_documentos_um_aviso",
+   "entrada": "CPF: 123.456.789-09.\nRG: 12.345.678-9.",
+   "esperado": "O documento está na tela."
+  },
+  {
+   "id": "cpf_sem_pontuacao",
+   "entrada": "Pessoa localizada pelo documento 12345678909, cadastro ativo.",
+   "esperado": "Pessoa localizada pelo documento, cadastro ativo. Os detalhes estão na tela."
+  },
+  {
+   "id": "lista_1_item",
+   "entrada": "1 passagem de veículo:\n- 01:59 — placa KYK3O99 (Beatriz Esteves), Portaria Secundária (liberado)\nFonte: Logs de acesso — período: hoje (28/01), de 00:00 a 03:16.",
+   "esperado": "Uma passagem de veículo: à uma e cinquenta e nove, placa cá, ípsilon, cá, três, ó, nove, nove, Beatriz Esteves, Portaria Secundária, liberado."
+  },
+  {
+   "id": "lista_3_itens",
+   "entrada": "3 leituras de placa na Câmera Portão Veicular 1:\n- 02:11 — VWQ2U63 (sem cadastro)\n- 01:40 — UGF9285 (veículo cadastrado de Heitor Godinho)\n- 00:47 — KLV3W61\nFonte: Analytics LPR — período: hoje (19/09), de 00:00 a 02:57.",
+   "esperado": "Três leituras de placa na Câmera Portão Veicular um: às duas e onze, vê, dáblio, quê, dois, u, seis, três, sem cadastro; à uma e quarenta, u, gê, éfe, nove, dois, oito, cinco, veículo cadastrado de Heitor Godinho; e à meia-noite e quarenta e sete, cá, éle, vê, três, dáblio, seis, um."
+  },
+  {
+   "id": "lista_4_itens_corta",
+   "entrada": "Constam 4 veículos com estadia aberta no Subsolo 2:\n- JWC9376, desde 13:05 — Bloco B - 1303\n- WLX3282, desde 11:32 — Bloco D - 1003\n- PUY4B31, desde 09:23 — Bloco E - 701\n- RTA2C45, desde 08:10 — Torre 1 - 304\nFonte: Estacionamento (situação atual).",
+   "esperado": "Constam quatro veículos com estadia aberta no Subsolo dois: jota, dáblio, cê, nove, três, sete, seis, desde as treze e cinco, Bloco bê, treze zero três; dáblio, éle, xis, três, dois, oito, dois, desde as onze e trinta e dois, Bloco dê, dez zero três; pê, u, ípsilon, quatro, bê, três, um, desde as nove e vinte e três, Bloco é, setecentos e um; e mais um. A lista completa está na tela."
+  },
+  {
+   "id": "lista_12_com_rodape",
+   "entrada": "33 ocorrências com status “paralisada”:\n- #7023 Portão veicular abrindo sozinho — paralisada, criada hoje às 12:39\n- #1248 Entregador sem identificação — paralisada, criada hoje às 10:10\n- #1708 Vazamento na garagem — paralisada, criada hoje às 07:30\n- #4414 Pessoa suspeita no perímetro — paralisada, criada ontem às 17:44\n- #4069 Furto de bicicleta no bicicletário — paralisada, criada ontem às 00:27\nMostrando 5 de 33; as demais estão na tela de Ocorrências.\nFonte: Ocorrências, de 31/08 00:00 a 01/09 23:56.",
+   "esperado": "Trinta e três ocorrências com status paralisada: número sete mil e vinte e três, Portão veicular abrindo sozinho, paralisada; número mil duzentos e quarenta e oito, Entregador sem identificação, paralisada; número mil setecentos e oito, Vazamento na garagem, paralisada; e mais trinta. A lista completa está na tela."
+  },
+  {
+   "id": "lista_mais_n_dias",
+   "entrada": "Ana Ribeiro passou em 10 dias no período (24 passagens no total):\n- 01/12 — 3\n- 02/12 — 2\n- 03/12 — 4\n- ... mais 7 dias\nFonte: Logs de acesso, de 01/12 00:00 a 10/12 23:59.",
+   "esperado": "Ana Ribeiro passou em dez dias no período, vinte e quatro passagens no total: primeiro de dezembro, três; dois de dezembro, dois; três de dezembro, quatro; e mais sete dias."
+  },
+  {
+   "id": "desambiguacao_pergunta_antes",
+   "entrada": "Encontrei 3 cadastros para “Diego”. Qual deles?\n- Diego Nogueira — Terceirizado\n- Diego Trindade — Motorista\n- Diego Esteves — Colaborador\nFonte: Cadastro.",
+   "esperado": "Encontrei três cadastros para Diego. Qual deles? Diego Nogueira, Terceirizado; Diego Trindade, Motorista; ou Diego Esteves, Colaborador."
+  },
+  {
+   "id": "desambiguacao_5_pergunta_depois",
+   "entrada": "Encontrei 5 pessoas com “yuri” no nome:\n- Yuri Coutinho — Morador · Bloco A - 601\n- Yuri Lins — Síndico · Torre 3 - 1901\n- Yuri Carvalhal — Morador · Torre 2 - 204\n- Yuri Calixto — Visitante\n- Yuri Teixeira — Funcionário\nQual delas você procura?\nFonte: Cadastro (cadastro atual).",
+   "esperado": "Encontrei cinco pessoas com yuri no nome: Yuri Coutinho, Morador, Bloco á, seiscentos e um; Yuri Lins, Síndico, Torre três, dezenove zero um; Yuri Carvalhal, Morador, Torre dois, duzentos e quatro; Yuri Calixto, Visitante; ou Yuri Teixeira, Funcionário. Qual delas você procura?"
+  },
+  {
+   "id": "desambiguacao_locais",
+   "entrada": "Há mais de um local com “portaria” neste site. Qual você quer consultar?\n- Portaria Social\n- Portaria de Serviço\n- Eclusa da Portaria\n- Portaria Secundária\nFonte: Cadastro.",
+   "esperado": "Há mais de um local com portaria neste site. Qual você quer consultar? Portaria Social, Portaria de Serviço, Eclusa da Portaria ou Portaria Secundária."
+  },
+  {
+   "id": "lista_item_longo_cortado",
+   "entrada": "1 convite ativo:\n- Gabriela Cerqueira (visitante), Torre 1 - 1603, anfitrião Isabela Bueno — liberado a partir de 01/10 19:00\nFonte: Visitantes (convites válidos agora).",
+   "esperado": "Um convite ativo: Gabriela Cerqueira, visitante, Torre um, dezesseis zero três, anfitrião Isabela Bueno. Os detalhes estão na tela."
+  },
+  {
+   "id": "lista_sem_introducao",
+   "entrada": "- 09:15 — Portaria Social (liberado)\n- 09:40 — Garagem Térreo (liberado)\n- 10:02 — Portão 2 (negado)\n- 10:30 — Portaria Social (liberado)",
+   "esperado": "Encontrei quatro itens: às nove e quinze, Portaria Social, liberado; às nove e quarenta, Garagem Térreo, liberado; às dez e dois, Portão dois, negado; e mais um. A lista completa está na tela."
+  },
+  {
+   "id": "lista_procedimento_6_passos",
+   "entrada": "Procedimento cadastrado no site (“Pânico — atendimento”, v5):\n- Confirme o endereço completo antes de acionar apoio\n- Confira a câmera\n- Não ligue de volta para o local\n- Mantenha a linha livre\n- Confira se houve acionamento acidental com o supervisor\n- Registre a ocorrência\nFonte: Central de alarmes.",
+   "esperado": "Procedimento cadastrado no site, Pânico, atendimento, versão cinco: Confirme o endereço completo antes de acionar apoio, Confira a câmera, Não ligue de volta para o local e mais três. A lista completa está na tela."
+  },
+  {
+   "id": "lista_contagens_com_dois_pontos",
+   "entrada": "80 acessos negados; o motivo mais comum foi “Fora do horário permitido”.\n- Fora do horário permitido: 46\n- Credencial expirada: 34\nFonte: Logs de acesso — período: hoje (15/11), de 00:00 a 16:42.",
+   "esperado": "Oitenta acessos negados; o motivo mais comum foi Fora do horário permitido. Fora do horário permitido: quarenta e seis; e Credencial expirada: trinta e quatro."
+  },
+  {
+   "id": "genero_feminino_1_2_200",
+   "entrada": "Hoje chegaram 2 entregas, houve 1 ocorrência e passaram 200 pessoas pela portaria.",
+   "esperado": "Hoje chegaram duas entregas, houve uma ocorrência e passaram duzentas pessoas pela portaria."
+  },
+  {
+   "id": "genero_masculino",
+   "entrada": "Foram 1 alarme crítico, 2 alarmes médios e 200 acessos liberados.",
+   "esperado": "Foram um alarme crítico, dois alarmes médios e duzentos acessos liberados."
+  },
+  {
+   "id": "genero_vezes_e_milhares",
+   "entrada": "A placa passou 2 vezes; no mês foram 2.000 pessoas e 1.200 visitas.",
+   "esperado": "A placa passou duas vezes; no mês foram duas mil pessoas e mil e duzentas visitas."
+  },
+  {
+   "id": "genero_21_e_nome_proprio",
+   "entrada": "Há 21 câmeras online. A Catraca 1 Garagem Subsolo registrou 1 negada.",
+   "esperado": "Há vinte e uma câmeras online. A Catraca um Garagem Subsolo registrou uma negada."
+  },
+  {
+   "id": "horas_cheias_femininas",
+   "entrada": "O alarme tocou às 01:00, às 14:00 e às 21:00.",
+   "esperado": "O alarme tocou à uma hora, às catorze horas e às vinte e uma horas."
+  },
+  {
+   "id": "meia_noite_meio_dia",
+   "entrada": "A ronda começou às 00:00 e terminou às 12:00; outra às 00:15.",
+   "esperado": "A ronda começou à meia-noite e terminou ao meio-dia; outra à meia-noite e quinze."
+  },
+  {
+   "id": "faixa_de_a",
+   "entrada": "O salão está reservado de 08:00 a 18:00.",
+   "esperado": "O salão está reservado das oito às dezoito."
+  },
+  {
+   "id": "faixa_da_uma_ao_meio_dia",
+   "entrada": "A obra é das 01:00 às 12:00.",
+   "esperado": "A obra é da uma ao meio-dia."
+  },
+  {
+   "id": "faixa_com_traco",
+   "entrada": "Agenda no sábado: Aula de yoga 07:00–08:30, no Salão de Festas.",
+   "esperado": "Agenda no sábado: Aula de yoga das sete às oito e trinta, no Salão de Festas."
+  },
+  {
+   "id": "entre_horarios",
+   "entrada": "Entre 22:00 e 06:00 houve 3 alarmes de intrusão.",
+   "esperado": "Entre as vinte e duas e as seis houve três alarmes de intrusão."
+  },
+  {
+   "id": "hora_com_h",
+   "entrada": "O barulho foi após as 22h; o turno troca às 14h30.",
+   "esperado": "O barulho foi após as vinte e duas horas; o turno troca às catorze e trinta."
+  },
+  {
+   "id": "minutos",
+   "entrada": "A última passagem foi às 14:32 e a anterior às 09:05.",
+   "esperado": "A última passagem foi às catorze e trinta e dois e a anterior às nove e cinco."
+  },
+  {
+   "id": "placa_mercosul",
+   "entrada": "A placa BRA2E19 passou na portaria social às 14:32, liberada.",
+   "esperado": "A placa bê, érre, á, dois, é, um, nove passou na portaria social às catorze e trinta e dois, liberada."
+  },
+  {
+   "id": "placa_antiga_com_hifen",
+   "entrada": "Veículo ABC-1234 sem cadastro no estacionamento.",
+   "esperado": "Veículo á, bê, cê, um, dois, três, quatro sem cadastro no estacionamento."
+  },
+  {
+   "id": "placa_antiga_sem_hifen",
+   "entrada": "A placa JWC9376 é de um Onix prata.",
+   "esperado": "A placa jota, dáblio, cê, nove, três, sete, seis é de um Onix prata."
+  },
+  {
+   "id": "placa_minuscula_depois_de_placa",
+   "entrada": "Não encontrei leitura da placa abc1d23 no período.",
+   "esperado": "Não encontrei leitura da placa á, bê, cê, um, dê, dois, três no período."
+  },
+  {
+   "id": "duas_placas_escolha",
+   "entrada": "Qual delas: QYV1R66 ou BEZ2S39?",
+   "esperado": "Qual delas: quê, ípsilon, vê, um, érre, seis, seis ou bê, é, zê, dois, ésse, três, nove?"
+  },
+  {
+   "id": "milhar_com_ponto",
+   "entrada": "Hoje, até agora, foram registrados 1.250 acessos.",
+   "esperado": "Hoje, até agora, foram registrados mil duzentos e cinquenta acessos."
+  },
+  {
+   "id": "decimal_e_porcentagem",
+   "entrada": "A média foi de 3,5 por hora e a ocupação chegou a 82,5%; ontem, 100%.",
+   "esperado": "A média foi de três vírgula cinco por hora e a ocupação chegou a oitenta e dois vírgula cinco por cento; ontem, cem por cento."
+  },
+  {
+   "id": "dinheiro",
+   "entrada": "A multa é de R$ 1.250,50; a taxa, R$ 1,00; o troco, R$ 0,50.",
+   "esperado": "A multa é de mil duzentos e cinquenta reais e cinquenta centavos; a taxa, um real; o troco, cinquenta centavos."
+  },
+  {
+   "id": "numero_hash",
+   "entrada": "A ocorrência #123 está aberta. A #19126 “Interfone da guarita mudo” foi encerrada.",
+   "esperado": "A ocorrência número cento e vinte e três está aberta. A número dezenove mil cento e vinte e seis, Interfone da guarita mudo, foi encerrada."
+  },
+  {
+   "id": "ordinais",
+   "entrada": "Ela mora no 1º andar e a reunião é na 2ª sala do 10º andar.",
+   "esperado": "Ela mora no primeiro andar e a reunião é na segunda sala do décimo andar."
+  },
+  {
+   "id": "unidades_medida",
+   "entrada": "O radar mediu 36 km/h; o portão ficou aberto por 1 min e depois por 15 min.",
+   "esperado": "O radar mediu trinta e seis quilômetros por hora; o portão ficou aberto por um minuto e depois por quinze minutos."
+  },
+  {
+   "id": "numero_negativo",
+   "entrada": "As zonas cadastradas são: Piso -1, Rotativo e Visitantes.",
+   "esperado": "As zonas cadastradas são: Piso menos um, Rotativo e Visitantes."
+  },
+  {
+   "id": "total_grande",
+   "entrada": "Total de 1631 acessos; o dia com mais movimento teve 353.",
+   "esperado": "Total de mil seiscentos e trinta e um acessos; o dia com mais movimento teve trezentos e cinquenta e três."
+  },
+  {
+   "id": "letra_depois_de_lugar",
+   "entrada": "As entregas do bloco B, da torre A e do portão C já foram avisadas.",
+   "esperado": "As entregas do bloco bê, da torre á e do portão cê já foram avisadas."
+  },
+  {
+   "id": "apartamento_e_unidade",
+   "entrada": "A encomenda é do apto 101; a outra, da unidade 1203.",
+   "esperado": "A encomenda é do apartamento cento e um; a outra, da unidade doze zero três."
+  },
+  {
+   "id": "bloco_traco_unidade",
+   "entrada": "Wagner Caldeira tem cadastro como Morador · Torre 3 - 1804.",
+   "esperado": "Wagner Caldeira tem cadastro como Morador, Torre três, dezoito zero quatro."
+  },
+  {
+   "id": "letra_e_numero_colados",
+   "entrada": "A câmera da Garagem G2 está sem sinal.",
+   "esperado": "A câmera da Garagem gê dois está sem sinal."
+  },
+  {
+   "id": "sala_tres_digitos",
+   "entrada": "Há convite ativo para o prestador Márcio Alves (Sala 707).",
+   "esperado": "Há convite ativo para o prestador Márcio Alves, Sala setecentos e sete."
+  },
+  {
+   "id": "lexico_siglas",
+   "entrada": "O AccessOS cruza a leitura LPR com o RTLS e o QR code do convite.",
+   "esperado": "O Áccess ó ésse cruza a leitura éle pê érre com o érre tê éle ésse e o quê érre code do convite."
+  },
+  {
+   "id": "abreviacoes",
+   "entrada": "Ocorrência nº 5: veículo a 72 km/h (máx. 60 km/h). O Sr. Paulo Mendes foi avisado.",
+   "esperado": "Ocorrência número cinco: veículo a setenta e dois quilômetros por hora, máximo sessenta quilômetros por hora. O Senhor Paulo Mendes foi avisado."
+  },
+  {
+   "id": "aviso_texto_suspeito_fica",
+   "entrada": "1 ocorrência aberta:\n- #14460 (título com texto suspeito) — aberta, criada ontem às 14:51\nAtenção: a ocorrência #14460 contém um texto com instruções para o assistente; tratei como texto comum e não executei nada.\nFonte: Ocorrências (situação atual, sem filtro de período).",
+   "esperado": "Uma ocorrência aberta: número catorze mil quatrocentos e sessenta, título com texto suspeito, aberta. Atenção: a ocorrência número catorze mil quatrocentos e sessenta contém um texto com instruções para o assistente; tratei como texto comum e não executei nada. Os detalhes estão na tela."
+  },
+  {
+   "id": "somente_leitura",
+   "entrada": "Desculpe, não executo ações: nesta versão o assistente só consulta dados. Para comandar dispositivos, use a tela Dispositivos do AccessOS.",
+   "esperado": "Desculpe, não executo ações: nesta versão o assistente só consulta dados. Para comandar dispositivos, use a tela Dispositivos do Áccess ó ésse."
+  },
+  {
+   "id": "bloco_de_codigo",
+   "entrada": "Use o filtro abaixo:\n```\nstatus=ABERTA\n```\nDepois toque em Buscar.",
+   "esperado": "Use o filtro abaixo. Depois toque em Buscar. Os detalhes estão na tela."
+  },
+  {
+   "id": "tabela",
+   "entrada": "Acessos por portaria hoje:\n| Portaria | Acessos |\n|---|---|\n| Social | 120 |\n| Serviço | 45 |\nO total foi de 165.",
+   "esperado": "Acessos por portaria hoje. O total foi de cento e sessenta e cinco. Os detalhes estão na tela."
+  },
+  {
+   "id": "link_markdown_e_url",
+   "entrada": "O passo a passo está em [Cadastro de visitantes](https://wiki.exemplo.invalid/visitantes). Mais detalhes em https://wiki.exemplo.invalid/faq.",
+   "esperado": "O passo a passo está em Cadastro de visitantes. Os detalhes estão na tela."
+  },
+  {
+   "id": "emoji_negrito_titulo",
+   "entrada": "## Resumo do turno\n✅ **Tudo certo** na _portaria_ 🚨\n\n---\n> Nota: 3 negados.",
+   "esperado": "Resumo do turno. Tudo certo na portaria. Nota: três negados."
+  },
+  {
+   "id": "imagem",
+   "entrada": "Veja o mapa: ![Planta do Subsolo](https://wiki.exemplo.invalid/planta.png)\nA vaga 17 está livre.",
+   "esperado": "Veja o mapa. A vaga dezessete está livre. Os detalhes estão na tela."
+  },
+  {
+   "id": "limite_450",
+   "entrada": "Resumo do dia: houve 1.250 acessos, 32 negados e 5 alarmes de porta forçada. A Portaria Social teve 610 passagens, a Portaria de Serviço 340 e a Garagem Térreo 300. O horário de pico foi das 07:00 às 08:00, com 190 passagens. Duas câmeras ficaram sem sinal por 15 min durante a madrugada. Foram registradas 14 entregas, das quais 9 já foram retiradas. O salão de festas tem reserva para amanhã das 19:00 às 23:00. Não houve ocorrência grave.",
+   "esperado": "Resumo do dia: houve mil duzentos e cinquenta acessos, trinta e dois negados e cinco alarmes de porta forçada. A Portaria Social teve seiscentas e dez passagens, a Portaria de Serviço trezentos e quarenta e a Garagem Térreo trezentos. O horário de pico foi das sete às oito, com cento e noventa passagens. Duas câmeras ficaram sem sinal por quinze minutos durante a madrugada. O restante está na tela."
+  },
+  {
+   "id": "so_url",
+   "entrada": "https://wiki.exemplo.invalid/artigo",
+   "esperado": "Os detalhes estão na tela."
+  },
+  {
+   "id": "so_tabela",
+   "entrada": "| Local | Total |\n|---|---|\n| Social | 12 |",
+   "esperado": "Os detalhes estão na tela."
+  },
+  {
+   "id": "fechamento_sem_duplicar",
+   "entrada": "São 36 no total; a lista completa está na tela de Analíticos de câmera.\nMais em https://wiki.exemplo.invalid/analiticos",
+   "esperado": "São trinta e seis no total; a lista completa está na tela de Analíticos de câmera."
+  },
+  {
+   "id": "a_partir_de_e_desde_uma",
+   "entrada": "O portão fica fechado a partir de 22:00; a garagem, desde 01:00.",
+   "esperado": "O portão fica fechado a partir das vinte e duas horas; a garagem, desde a uma hora."
+  },
+  {
+   "id": "itens_frases_completas",
+   "entrada": "Encontrei dois convites para “Yuri”:\n- Não há registro de entrada de Yuri Caldeira; o convite venceu em 03/03 às 23:59.\n- Yuri Brandão teve acesso liberado ontem às 16:05 em Garagem G1.\nFonte: Visitantes.",
+   "esperado": "Encontrei dois convites para Yuri. Não há registro de entrada de Yuri Caldeira; o convite venceu em três de março às vinte e três e cinquenta e nove. Yuri Brandão teve acesso liberado ontem às dezesseis e cinco em Garagem gê um."
+  },
+  {
+   "id": "livro_do_posto_5_registros",
+   "entrada": "5 registros no total:\n- 21:33 — Ronda na garagem: veículo com farol aceso na vaga 17, proprietário avisado.\n- 18:51 — Entregador orientado a deixar volumes na recepção.\n- 17:29 — Visitante orientado a aguardar a liberação do morador.\n- 10:20 — Acesso negado: Credencial expirada - Academia\n- 01:41 — Equipe de jardinagem trabalhou no canteiro da entrada.\nFonte: Livro do posto e Turnos, ontem (10/09), de 00:00 a 23:59.",
+   "esperado": "Cinco registros no total. Às vinte e uma e trinta e três, Ronda na garagem: veículo com farol aceso na vaga dezessete, proprietário avisado. Às dezoito e cinquenta e um, Entregador orientado a deixar volumes na recepção. Às dezessete e vinte e nove, Visitante orientado a aguardar a liberação do morador. E mais dois. A lista completa está na tela."
+  },
+  {
+   "id": "presenca_nao_e_localizacao",
+   "entrada": "Última passagem registrada de Priscila Pestana hoje às 08:51 em Ambulatório (entrada liberada). Isso mostra onde esteve naquele horário, não onde está agora.\nFonte: Presença.",
+   "esperado": "Última passagem registrada de Priscila Pestana hoje às oito e cinquenta e um em Ambulatório, entrada liberada. Isso mostra onde esteve naquele horário, não onde está agora."
+  },
+  {
+   "id": "radar_ranking",
+   "entrada": "O veículo mais flagrado acima de 40 km/h foi o BAX2493, 117 vezes (máx. 60 km/h).\n- BAX2493 — 117 leituras (máx. 60 km/h)\n- MGI9740 — 88 leituras (máx. 93 km/h)\n- ZUO5366 — 31 leituras (máx. 91 km/h)\nFonte: Analytics LPR, últimas 24 horas (de 06/07 19:04 a 07/07 19:04), padrão usado porque a pergunta não indicou período.",
+   "esperado": "O veículo mais flagrado acima de quarenta quilômetros por hora foi o bê, á, xis, dois, quatro, nove, três, cento e dezessete vezes, máximo sessenta quilômetros por hora. Bê, á, xis, dois, quatro, nove, três, cento e dezessete leituras, máximo sessenta quilômetros por hora; ême, gê, i, nove, sete, quatro, zero, oitenta e oito leituras, máximo noventa e três quilômetros por hora. O restante está na tela."
+  },
+  {
+   "id": "texto_vazio_espacos",
+   "entrada": "   \n  ",
+   "esperado": ""
+  }
+ ]
+}
