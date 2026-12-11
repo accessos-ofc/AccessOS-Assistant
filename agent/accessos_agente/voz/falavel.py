@@ -1034,7 +1034,8 @@ def falavel(texto: str, max_chars: int = MAX_CHARS, *, lexico: Optional[str] = N
     if not isinstance(texto, str) or not texto.strip():
         return []
     texto = texto[:MAX_ENTRADA].replace("\r\n", "\n").replace("\r", "\n")
-    texto = texto.replace("\u00a0", " ").replace("\u200b", "").replace("\u2060", "")
+    # \ufeff sai como \u200b e \u2060: para o JavaScript (porte no PWA) ele é espaço, para o Python não.
+    texto = texto.replace("\u00a0", " ").replace("\u200b", "").replace("\u2060", "").replace("\ufeff", "")
     est = _Estado()
     brutas = _frases_do_texto(texto, est, lexico)
 

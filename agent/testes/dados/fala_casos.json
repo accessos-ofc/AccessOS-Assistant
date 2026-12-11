@@ -487,6 +487,11 @@
    "id": "texto_vazio_espacos",
    "entrada": "   \n  ",
    "esperado": ""
+  },
+  {
+   "id": "espacos_invisiveis",
+   "entrada": "\ufeffForam 3 alarmes hoje.\u2028Fonte: Central de alarmes.",
+   "esperado": "Foram três alarmes hoje."
   }
  ]
 }

@@ -182,7 +182,7 @@ At runtime set `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1` and `TQDM_DISABLE=1`
 
 ### 2.4.1 Implementation notes (`falavel.py`, round 1)
 
-Implemented as specified above, with these refinements. The golden file is the spec for the TypeScript port: `agent/testes/dados/fala_casos.json` (97 cases, fictitious data; `esperado` is the joined spoken string, empty means `TEXTO_VAZIO`).
+Implemented as specified above, with these refinements. The golden file is the spec for the TypeScript port: `agent/testes/dados/fala_casos.json` (98 cases, fictitious data; `esperado` is the joined spoken string, empty means `TEXTO_VAZIO`).
 
 - **Closing line:** when the only thing dropped was the Wiki button or link (rule 3), the closing is `O link da Wiki está na tela.` (spoken with the lexicon). Tables and code blocks are dropped in place, and the single closing `Os detalhes estão na tela.` goes at the end, so the answer does not start with it.
 - **Personal data:** a sentence left empty by a phone or e-mail becomes `O contato está na tela.`; documents become `O documento está na tela.`; each at most once. The label is removed together with the value only in an apposition (`, CPF X,` or `(CPF X)`), after a colon (`CPF: X`), or when label and value are the whole sentence; `O cartão ****4821 foi bloqueado` keeps "O cartão". A list item that was only a document is dropped.
@@ -197,6 +197,8 @@ Implemented as specified above, with these refinements. The golden file is the s
 - **Gender:** only a following *common* noun (lowercase) makes the number feminine, so `Catraca 1 Garagem` stays "um". `desde/até/após 13:05` gets the article (`desde as treze e cinco`, `desde a uma hora`), `a partir de 22:00` becomes `a partir das vinte e duas horas`.
 - **Screen pointers:** the imperative `abra a tela Visitantes` is an instruction (prompt rule 6) and is kept; only `veja na tela`, `abrir (a) tela` and the `Abrir tela` label are dropped.
 - **Lexicon:** `FALA_LEXICO` (or the `lexico=` argument) points to another copy of `fala_lexico.json` per engine; `siglas` are exact and case-sensitive, `abreviacoes` keep the original capital, `unidades` agree in number and gender with the number before them.
+- **Invisible characters:** `\ufeff` is dropped at the start, like `\u200b` and `\u2060`. JavaScript treats it as whitespace and Python does not, so dropping it on both sides keeps the PWA port identical.
+- **PWA port (phase 3a):** `src/features/assistant/assistant-speech-text.ts` on the PWA release branch. It uses no regex lookbehind, because Safari before iOS 16.4 rejects the whole module. Instead it checks the previous character the way Python's engine does. Python's Unicode `\w`, `\b`, `\d` and whitespace are reproduced explicitly. The PWA test asserts every case in its copy of this file (`__fixtures__/fala_casos.json`) and checks that its lexicon equals `fala_lexico.json`. When a rule changes, change both sides and both copies.
 
 ### 2.5 Later improvement (optional)
 
