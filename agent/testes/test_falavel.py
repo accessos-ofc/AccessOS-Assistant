@@ -18,6 +18,7 @@ import random
 import re
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -143,6 +144,17 @@ class TestLimiteESegmentos(unittest.TestCase):
         self.assertTrue(segs[0].endswith(","))
         self.assertEqual(" ".join(segs), texto_falado(entrada, lexico=LEX))
 
+    def test_entradas_adversariais_sem_tempo_quadratico(self):
+        # 8000 caracteres (o limite de entrada): antes, uma corrida de espaços levava de 4 a 6 s.
+        casos = [" " * 7990 + "x", "a" + " " * 7990 + "123.456.789-09", "a" + " " * 7990 + "→",
+                 "a" + " " * 7990 + "https://x.invalid", "a" + " " * 7990 + "(", "9" * 7999 + "a", "1 " * 3999 + "a",
+                 "12-" * 2666 + "a", "*" * 7999 + "x", "a" * 7999 + "@", "1." * 3999 + "a", "em " * 2600 + "https://x"]
+        for entrada in casos:
+            with self.subTest(entrada[:12]):
+                t0 = time.perf_counter()
+                falavel(entrada, lexico=LEX)
+                self.assertLess(time.perf_counter() - t0, 1.0)
+
     def test_segmento_nunca_corta_placa(self):
         entrada = ("Última passagem registrada da placa JBE1R05 em 01/02 às 21:31 em Recepção Torre C (saída liberada), "
                    "com a placa RTA2C45 logo atrás, às 21:33, na mesma recepção.")
@@ -157,25 +169,36 @@ class TestLGPD(unittest.TestCase):
     def _cpf(self, rng):
         d = [rng.randint(0, 9) for _ in range(11)]
         f = rng.choice(["{0}{1}{2}.{3}{4}{5}.{6}{7}{8}-{9}{10}", "***.{3}{4}{5}.{6}{7}{8}-**",
-                        "xxx.{3}{4}{5}.{6}{7}{8}-xx", "{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}"])
+                        "xxx.{3}{4}{5}.{6}{7}{8}-xx", "{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}",
+                        "{0}{1}{2}{3}{4}{5}{6}{7}{8}-{9}{10}", "{0}{1}{2} {3}{4}{5} {6}{7}{8} {9}{10}"])
         return f.format(*d), "doc"
 
     def _cnpj(self, rng):
         d = [rng.randint(0, 9) for _ in range(14)]
-        f = rng.choice(["{0}{1}.{2}{3}{4}.{5}{6}{7}/{8}{9}{10}{11}-{12}{13}", "**.{2}{3}{4}.{5}{6}{7}/****-**"])
+        f = rng.choice(["{0}{1}.{2}{3}{4}.{5}{6}{7}/{8}{9}{10}{11}-{12}{13}", "**.{2}{3}{4}.{5}{6}{7}/****-**",
+                        "{0}{1}{2}{3}{4}{5}{6}{7}/{8}{9}{10}{11}-{12}{13}"])
         return f.format(*d), "doc"
 
     def _rg(self, rng):
-        return f"{rng.randint(1, 99)}.{rng.randint(0, 999):03d}.{rng.randint(0, 999):03d}-{rng.choice('0123456789X')}", "doc"
+        n, m, k, x = rng.randint(1, 99), rng.randint(0, 999), rng.randint(0, 999), rng.choice("0123456789X")
+        uf = rng.choice(["SP", "MG", "RJ", "PR"])
+        return rng.choice([f"{n}.{m:03d}.{k:03d}-{x}", f"{uf}-{n}.{m:03d}.{k:03d}", f"{n:02d}{m:03d}{k:03d}-{x}"]), "doc"
 
     def _cartao(self, rng):
-        return "*" * rng.randint(4, 12) + f"{rng.randint(0, 9999):04d}", "doc"
+        mascarado = "*" * rng.randint(4, 12) + f"{rng.randint(0, 9999):04d}"
+        completo = " ".join(f"{rng.randint(1000, 9999)}" for _ in range(4))
+        return rng.choice([mascarado, completo]), "doc"
 
     def _telefone(self, rng):
         ddd, a, b = rng.randint(11, 99), rng.randint(1000, 9999), rng.randint(1000, 9999)
+        fixo = rng.randint(2000, 5999)
+        if str(fixo)[:2] == str(b)[:2]:  # "2101-2104" sem rótulo de telefone é intervalo, não telefone
+            b = (b + 1000) % 9000 + 1000
         nove = rng.choice(["9", ""])
-        f = rng.choice(["({ddd}) {n}{a}-{b}", "{ddd} {n}{a}-{b}", "+55 {ddd} {n}{a}{b}", "({ddd}){n}{a}{b}"])
-        return f.format(ddd=ddd, n=nove, a=a, b=b), "contato"
+        f = rng.choice(["({ddd}) {n}{a}-{b}", "{ddd} {n}{a}-{b}", "+55 {ddd} {n}{a}{b}", "({ddd}){n}{a}{b}",
+                        "({ddd}) 9 {a}-{b}", "0{ddd} 9{a}-{b}", "9{a}-{b}", "9 {a}-{b}", "{fixo}-{b}",
+                        "0800 {c} {b}"])
+        return f.format(ddd=ddd, n=nove, a=a, b=b, fixo=fixo, c=rng.randint(100, 999)), "contato"
 
     def _email(self, rng):
         nome = "".join(rng.choice("abcdefghij") for _ in range(rng.randint(3, 10)))

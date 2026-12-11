@@ -492,6 +492,96 @@
    "id": "espacos_invisiveis",
    "entrada": "\ufeffForam 3 alarmes hoje.\u2028Fonte: Central de alarmes.",
    "esperado": "Foram três alarmes hoje."
+  },
+  {
+   "id": "url_complemento_vira_link_na_tela",
+   "entrada": "O manual do portão está em https://wiki.exemplo.invalid/manual-portao.",
+   "esperado": "O manual do portão está no link na tela."
+  },
+  {
+   "id": "url_acesse_para_ver",
+   "entrada": "Acesse https://wiki.exemplo.invalid/convites para ver os convites de hoje.",
+   "esperado": "Acesse o link na tela para ver os convites de hoje."
+  },
+  {
+   "id": "url_toco_sai_inteiro",
+   "entrada": "Foram 3 entregas hoje. O endereço é https://wiki.exemplo.invalid/entregas.",
+   "esperado": "Foram três entregas hoje. Os detalhes estão na tela."
+  },
+  {
+   "id": "telefone_nove_separado_e_sem_ddd",
+   "entrada": "Telefone do síndico: (11) 9 8765-4321. Portaria: 3333-4444.",
+   "esperado": "O contato está na tela."
+  },
+  {
+   "id": "telefone_sem_ddd_no_meio",
+   "entrada": "Fulano Exemplo ligou do 98765-4321 às 10:15 pedindo a liberação.",
+   "esperado": "Fulano Exemplo ligou às dez e quinze pedindo a liberação. Os detalhes estão na tela."
+  },
+  {
+   "id": "cpf_sem_pontos_e_cnpj_sem_pontos",
+   "entrada": "Bruno Lima, CPF 123456789-09, trabalha na Transportadora Exemplo (CNPJ 12345678/0001-90).",
+   "esperado": "Bruno Lima trabalha na Transportadora Exemplo. Os detalhes estão na tela."
+  },
+  {
+   "id": "rg_com_uf",
+   "entrada": "O RG MG-12.345.678 está cadastrado para Carla Dias.",
+   "esperado": "O érre gê está cadastrado para Carla Dias. Os detalhes estão na tela."
+  },
+  {
+   "id": "cartao_completo_e_protocolo",
+   "entrada": "Cartão 1234 5678 9012 3456 bloqueado. O protocolo 2026-000123 foi aberto.",
+   "esperado": "Cartão bloqueado. O protocolo foi aberto. Os detalhes estão na tela."
+  },
+  {
+   "id": "intervalos_nao_sao_telefone",
+   "entrada": "Os apartamentos 2101-2104 ficam na temporada 2025-2026.",
+   "esperado": "Os apartamentos dois mil cento e um a dois mil cento e quatro ficam na temporada dois mil e vinte e cinco a dois mil e vinte e seis."
+  },
+  {
+   "id": "milhoes_masculino",
+   "entrada": "Foram 2 milhões de leituras e 2.000.000 passagens no ano.",
+   "esperado": "Foram dois milhões de leituras e dois milhões de passagens no ano."
+  },
+  {
+   "id": "versao_com_ponto",
+   "entrada": "A controladora foi atualizada para a versão 2.0 ontem.",
+   "esperado": "A controladora foi atualizada para a versão dois ponto zero ontem."
+  },
+  {
+   "id": "barra_entre_numeros",
+   "entrada": "3/5 câmeras estão online; o suporte funciona 24/7.",
+   "esperado": "Três de cinco câmeras estão online; o suporte funciona vinte e quatro por sete."
+  },
+  {
+   "id": "data_dia_com_um_digito_e_iso",
+   "entrada": "A reserva é para 1/12 e a vistoria foi em 2026-12-11.",
+   "esperado": "A reserva é para primeiro de dezembro e a vistoria foi em onze de dezembro de dois mil e vinte e seis."
+  },
+  {
+   "id": "hora_com_min_e_vezes",
+   "entrada": "O portão abriu às 14h30min e fechou 3x desde então.",
+   "esperado": "O portão abriu às catorze e trinta e fechou três vezes desde então."
+  },
+  {
+   "id": "faixa_com_das_antes",
+   "entrada": "O salão está reservado das 19:00-23:00.",
+   "esperado": "O salão está reservado das dezenove às vinte e três."
+  },
+  {
+   "id": "item_com_hora_sem_travessao",
+   "entrada": "3 entradas no livro:\n- 21:00 entrega: Entrega recebida para Torre 2 - 901\n- 20:35 alarme: Alarme aberto no Portão 2\n- 18:47 ronda: Ronda concluída sem alterações.",
+   "esperado": "Três entradas no livro. Às vinte e uma horas, entrega: Entrega recebida para Torre dois, novecentos e um. Às vinte e trinta e cinco, alarme: Alarme aberto no Portão dois. Às dezoito e quarenta e sete, ronda: Ronda concluída sem alterações."
+  },
+  {
+   "id": "genero_lista_ampliada",
+   "entrada": "Ela tem 1 filha e 2 senhas ativas; há 1 vaga ocupada e 1 reservada.",
+   "esperado": "Ela tem uma filha e duas senhas ativas; há uma vaga ocupada e uma reservada."
+  },
+  {
+   "id": "espacos_repetidos",
+   "entrada": "Foram    12     acessos\t\t na   Portaria Social.",
+   "esperado": "Foram doze acessos na Portaria Social."
   }
  ]
 }

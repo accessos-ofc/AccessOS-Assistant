@@ -29,8 +29,9 @@ Exemplos:
 Regras de GPU (as mesmas do gpu_guard.sh):
 - motor de GPU (qwen, referencia; kokoro com --dispositivo cuda): CUDA_VISIBLE_DEVICES precisa ser UM UUID
   "GPU-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"; vazio, ausente, índice ("1") ou lista: recusa. Também recusa
-  GPU_PROIBIDA_UUID e, se FALA_GPUS_PERMITIDAS estiver definida, o que não estiver nela. A VRAM fica
-  limitada a --fracao-vram (padrão 0,30) da GPU.
+  GPU_PROIBIDA_UUID, a GPU de índice 0 e UUID que não existe no host (pelo nvidia-smi, que não cria contexto
+  CUDA; sem nvidia-smi, recusa) e, se FALA_GPUS_PERMITIDAS estiver definida, o que não estiver nela. A VRAM
+  fica limitada a --fracao-vram (padrão 0,30) da GPU.
 - motor de CPU (pocket, piper; kokoro com --dispositivo cpu): o script esconde as GPUs
   (CUDA_VISIBLE_DEVICES="") antes de importar torch, como o instalar.sh.
 
@@ -52,6 +53,7 @@ import random
 import re
 import shutil
 import statistics
+import subprocess
 import sys
 import time
 import wave
@@ -144,8 +146,32 @@ def preparar_ambiente() -> None:
         logging.getLogger(nome).setLevel(logging.ERROR)
 
 
+_OUTROS_SELETORES_GPU = ("NVIDIA_VISIBLE_DEVICES", "ROCR_VISIBLE_DEVICES", "HIP_VISIBLE_DEVICES", "GPU_DEVICE_ORDINAL")
+
+
+def gpus_do_host() -> dict[str, str]:
+    """{uuid em minúsculas: índice} pelo nvidia-smi (NVML: não cria contexto CUDA). Falha = recusa."""
+    try:
+        r = subprocess.run(["nvidia-smi", "--query-gpu=index,uuid", "--format=csv,noheader"],
+                           capture_output=True, text=True, timeout=20, check=False)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise Recusa(f"nvidia-smi indisponível ({type(e).__name__}); sem a lista de GPUs não é seguro usar GPU.")
+    if r.returncode != 0:
+        raise Recusa("nvidia-smi --query-gpu falhou; sem a lista de GPUs não é seguro usar GPU.")
+    gpus = {}
+    for linha in r.stdout.splitlines():
+        partes = [p.strip() for p in linha.split(",")]
+        if len(partes) == 2 and partes[0].isdigit() and FORMATO_UUID_GPU.match(partes[1]):
+            gpus[partes[1].lower()] = partes[0]
+    if "0" not in gpus.values():
+        raise Recusa("nvidia-smi não mostrou a GPU de índice 0; não é seguro usar GPU.")
+    return gpus
+
+
 def preparar_dispositivo(gpu: bool) -> Optional[str]:
     """Aplica as regras de GPU ANTES de importar torch. Devolve o UUID (GPU) ou None (CPU)."""
+    for chave in _OUTROS_SELETORES_GPU:  # outros runtimes escolhem GPU por estas: nunca herdadas
+        os.environ.pop(chave, None)
     if not gpu:
         os.environ["CUDA_VISIBLE_DEVICES"] = ""
         return None
@@ -163,6 +189,14 @@ def preparar_dispositivo(gpu: bool) -> Optional[str]:
     permitidas = [p.strip().lower() for p in (os.environ.get("FALA_GPUS_PERMITIDAS") or "").split(",") if p.strip()]
     if permitidas and valor.lower() not in permitidas:
         raise Recusa("CUDA_VISIBLE_DEVICES fora de FALA_GPUS_PERMITIDAS.")
+    # Como o gpu_guard.sh: a GPU de índice 0 (FindFace) é recusada mesmo sem GPU_PROIBIDA_UUID no ambiente, e o
+    # UUID precisa existir neste host.
+    indice = gpus_do_host().get(valor.lower())
+    if indice is None:
+        raise Recusa("o UUID de CUDA_VISIBLE_DEVICES não existe neste host (nvidia-smi -L).")
+    if indice == "0":
+        raise Recusa("CUDA_VISIBLE_DEVICES é a GPU de índice 0. Abortado.")
+    os.environ["CUDA_VISIBLE_DEVICES"] = valor  # sem espaços em volta: é exatamente o que foi conferido
     os.environ["CUDA_DEVICE_ORDER"] = "PCI_BUS_ID"
     return valor
 

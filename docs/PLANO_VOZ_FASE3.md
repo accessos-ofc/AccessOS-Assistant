@@ -182,7 +182,7 @@ At runtime set `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1` and `TQDM_DISABLE=1`
 
 ### 2.4.1 Implementation notes (`falavel.py`, round 1)
 
-Implemented as specified above, with these refinements. The golden file is the spec for the TypeScript port: `agent/testes/dados/fala_casos.json` (98 cases, fictitious data; `esperado` is the joined spoken string, empty means `TEXTO_VAZIO`).
+Implemented as specified above, with these refinements. The golden file is the spec for the TypeScript port: `agent/testes/dados/fala_casos.json` (116 cases since round 2, fictitious data; `esperado` is the joined spoken string, empty means `TEXTO_VAZIO`).
 
 - **Closing line:** when the only thing dropped was the Wiki button or link (rule 3), the closing is `O link da Wiki está na tela.` (spoken with the lexicon). Tables and code blocks are dropped in place, and the single closing `Os detalhes estão na tela.` goes at the end, so the answer does not start with it.
 - **Personal data:** a sentence left empty by a phone or e-mail becomes `O contato está na tela.`; documents become `O documento está na tela.`; each at most once. The label is removed together with the value only in an apposition (`, CPF X,` or `(CPF X)`), after a colon (`CPF: X`), or when label and value are the whole sentence; `O cartão ****4821 foi bloqueado` keeps "O cartão". A list item that was only a document is dropped.
@@ -199,6 +199,35 @@ Implemented as specified above, with these refinements. The golden file is the s
 - **Lexicon:** `FALA_LEXICO` (or the `lexico=` argument) points to another copy of `fala_lexico.json` per engine; `siglas` are exact and case-sensitive, `abreviacoes` keep the original capital, `unidades` agree in number and gender with the number before them.
 - **Invisible characters:** `\ufeff` is dropped at the start, like `\u200b` and `\u2060`. JavaScript treats it as whitespace and Python does not, so dropping it on both sides keeps the PWA port identical.
 - **PWA port (phase 3a):** `src/features/assistant/assistant-speech-text.ts` on the PWA release branch. It uses no regex lookbehind, because Safari before iOS 16.4 rejects the whole module. Instead it checks the previous character the way Python's engine does. Python's Unicode `\w`, `\b`, `\d` and whitespace are reproduced explicitly. The PWA test asserts every case in its copy of this file (`__fixtures__/fala_casos.json`) and checks that its lexicon equals `fala_lexico.json`. When a rule changes, change both sides and both copies.
+
+### 2.4.2 Implementation notes, round 2 (adversarial review)
+
+Same rules on both sides (`falavel.py` and the PWA port), with new golden cases for each one:
+
+- **URLs:** a URL that was the complement keeps the sentence: `O manual está em <URL>.` becomes `O manual está no link na tela.`, `Acesse <URL> para ver.` becomes `Acesse o link na tela para ver.`, `pelo/pela/via <URL>` becomes `pelo link na tela`. A stub is still dropped whole: fewer than 3 words left, a trailing `:`, or a sentence that ends in a dangling word (`O endereço é <URL>.`).
+- **Personal data:** more formats are never spoken:
+  - `(11) 9 8765-4321`, `011 98765-4321`;
+  - numbers without an area code: `98765-4321`, `3333-4444`, `0800 123 4567`;
+  - `123456789-09`, `12345678/0001-90`, `MG-12.345.678`, `12345678-X`;
+  - after a phone label (`telefone`, `celular`, `contato`, `ligue para`, `ligou do`…), any 8 or 9 digits. Only the number is removed, so `O telefone 3312-3398 foi salvo.` keeps "O telefone".
+
+  A preposition left dangling mid-sentence goes too: `ligou do <telefone> às 10:15` becomes `ligou às dez e quinze`. A phone never starts right after "digit + separator" and never ends right before one, so `5542 7783 6026 7455` stays a card number and is not read as `+55 42…`.
+
+  A final safety net treats any run of 8 or more digits in groups (space, dot, hyphen or slash between them) as a document: a full card number, `12345678-9`, a CEP or a long protocol. It skips thousands (`12.345.678 acessos`), year ranges, dates and ISO dates. `2101-2104` and `2025-2026` are ranges, not phones (the first two digits are the same on both sides).
+- **Numbers:**
+  - `2 milhões de pessoas` is `dois milhões` (only `mil` sits between a number and the noun it agrees with);
+  - `2.000.000 pessoas` is `dois milhões de pessoas`;
+  - `2.0` and `1.2.3` use `ponto`;
+  - `2025-2026` and `101-104` use `a`;
+  - `3/5 câmeras` is `três de cinco câmeras` and `24/7` is `vinte e quatro por sete`;
+  - `3x` is `três vezes`.
+- **Dates and times:**
+  - `1/12` and `1/2/2026` are dates (without a year the month must have 2 digits, so `24/7` and `1/3` are not dates), and so is `2026-12-11`;
+  - `14h30min` is `catorze e trinta`;
+  - `das 10:00-12:00` is `das dez ao meio-dia`, not `das das`;
+  - a list item that starts with a time and no dash (`- 21:00 entrega: ...`) gets `às` like `21:00 — ...`.
+- **Gender:** the feminine-noun list grew (filha, senha, conta, rua, empresa, criança, ocupada, reservada, contestada and others). It is still a closed list on purpose: guessing from the ending would turn `Moto XRE 300 vermelha` into `trezentas`.
+- **Input:** whitespace runs collapse to one space and digits from other scripts become ASCII before any rule. Before this, an 8,000-character run of spaces took 4 to 6 s in Python (quadratic `\s*` patterns); now every adversarial 8,000-character input tested finishes in under 70 ms on both sides. In the port, patterns that start with a digit run test the previous character before trying each position, for the same reason.
 
 ### 2.5 Later improvement (optional)
 
@@ -478,7 +507,7 @@ Repeat the `qwen` run with the masculine reference (label `qwen-0.6b-masculina`)
 
 **GPU rules** (enforced before `torch` is imported):
 
-- For a GPU engine (`qwen`, `referencia`, or `kokoro --dispositivo cuda`), `CUDA_VISIBLE_DEVICES` must be exactly one `GPU-<uuid>`. The run is **refused** if the variable is unset, empty, an index, a list, equal to `GPU_PROIBIDA_UUID`, or outside `FALA_GPUS_PERMITIDAS` when that list is set.
+- For a GPU engine (`qwen`, `referencia`, or `kokoro --dispositivo cuda`), `CUDA_VISIBLE_DEVICES` must be exactly one `GPU-<uuid>`. The run is **refused** if the variable is unset, empty, an index, a list, equal to `GPU_PROIBIDA_UUID`, or outside `FALA_GPUS_PERMITIDAS` when that list is set. Like `gpu_guard.sh`, it is also refused when `nvidia-smi --query-gpu` (NVML, no CUDA context) is missing or fails, when the UUID is not on this host, and when the UUID is the GPU at index 0, even if `GPU_PROIBIDA_UUID` is not in the environment. `NVIDIA_VISIBLE_DEVICES`, `ROCR_VISIBLE_DEVICES`, `HIP_VISIBLE_DEVICES` and `GPU_DEVICE_ORDINAL` are removed from the environment.
 - VRAM is capped per process with `--fracao-vram` (default 0.30).
 - CPU engines force `CUDA_VISIBLE_DEVICES=""`.
 - `HF_HUB_OFFLINE=1`, so weights must already be on disk.

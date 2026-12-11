@@ -10,14 +10,15 @@ documentos, com números, horários, datas e placas por extenso em português do
 Etapas, nesta ordem:
 1. Estrutura, linha a linha: blocos de código, tabelas e imagens saem (e o fechamento "Os
    detalhes estão na tela." vai no fim); títulos, citações, réguas, ênfases e emoji perdem a marcação; link vira o
-   rótulo; URL sai.
+   rótulo; URL sai ("está em <URL>" vira "está no link na tela"; frase que vira toco sai inteira).
 2. Fontes: linha "Fonte:", "Fontes:" ou "Período:" (também com marcador de lista) sai; a
    frase "Fonte: ..." no meio da linha sai até o fim da linha; "— período: ..." no fim sai.
 3. Wiki e tela: frase (ou oração) com "link/botão da Wiki ... abaixo", "veja na tela" ou
    "abrir tela" sai; "artigo “X” da Wiki" vira "artigo X, da Wiki"; "A > B" e "A → B"
    viram "A, depois B".
 4. "hoje (03/12)" vira "hoje"; "ontem (02/12)" vira "ontem".
-5. CPF, CNPJ, RG, cartão mascarado, e-mail e telefone nunca são falados. O trecho sai;
+5. CPF, CNPJ, RG, cartão mascarado, e-mail e telefone (com ou sem DDD, 0800) nunca são falados, nem
+   qualquer sequência de 8 dígitos ou mais em grupos (cartão, CEP, protocolo). O trecho sai;
    se a frase fica sem conteúdo, vira "O documento está na tela." (ou "O contato está na
    tela.", para telefone e e-mail), no máximo uma vez cada.
 6. Listas: até 3 itens, todos; mais de 3, os 3 primeiros, "e mais N" e "A lista completa
@@ -187,11 +188,26 @@ página páginas foto fotos solicitação solicitações autorização autoriza�
 equipe equipes portaria portarias guarita guaritas viatura viaturas moto motos bicicleta bicicletas
 nova novas outra outras última últimas primeira primeiras antiga antigas aberta abertas fechada fechadas
 encerrada encerradas ativa ativas
+filha filhas senha senhas conta contas rua ruas loja lojas tela telas janela janelas lâmpada lâmpadas
+bateria baterias sirene sirenes rede redes lista listas ligação ligações versão versões opção opções
+sessão sessões vítima vítimas empresa empresas van vans viagem viagens criança crianças mulher mulheres
+funcionária funcionárias cobrança cobranças multa multas licença licenças
+ordem ordens informação informações instrução instruções liberação liberações configuração configurações
+ação ações operação operações situação situações violação violações resposta respostas pergunta perguntas
+consulta consultas busca buscas data datas madrugada madrugadas manhã manhãs tarde tardes região regiões
+cidade cidades festa festas reunião reuniões assembleia assembleias obra obras mudança mudanças
+rampa rampas escada escadas grade grades cerca cercas parede paredes luz luzes lente lentes tomada tomadas
+peça peças carta cartas correspondência correspondências embalagem embalagens retirada retiradas
+devolução devoluções biometria biometrias digital digitais face faces conexão conexões interrupção
+interrupções escala escalas folga folgas troca trocas denúncia denúncias reclamação reclamações
+advertência advertências infração infrações caminhonete caminhonetes carreta carretas ambulância ambulâncias
+eclusa eclusas avenida avenidas quadra quadras piscina piscinas academia academias churrasqueira churrasqueiras
+ocupada ocupadas reservada reservadas contestada contestadas
 """.split())
 
 
 def _proxima_palavra(resto: str) -> str:
-    m = re.match(r"\s+(?:mil\s+|milhões\s+de\s+|milhão\s+de\s+)?([^\W\d_][\w-]*)", resto)
+    m = re.match(r"\s+(?:mil\s+)?([^\W\d_][\w-]*)", resto)
     return m.group(1) if m else ""
 
 
@@ -199,6 +215,20 @@ def _fem_depois(resto: str) -> bool:
     """O número concorda com o substantivo comum seguinte ("2 entregas"); nome próprio ("Catraca 1 Garagem") não."""
     p = _proxima_palavra(resto)
     return bool(p) and p[0].islower() and p in _FEMININOS
+
+
+_LIGA_DEPOIS_DE_MILHAO = frozenset({"de", "do", "da", "dos", "das", "e", "ou"})
+
+
+def _cardinal_antes(n: int, resto: str) -> str:
+    """Inteiro por extenso que concorda com o que vem depois: "2 entregas" -> "duas"; "2.000.000 pessoas" ->
+    "dois milhões de pessoas"."""
+    txt = cardinal(n, _fem_depois(resto))
+    if n >= 10 ** 6 and n % 10 ** 6 == 0 and n < 10 ** 12:
+        m = re.match(r"\s+([^\W\d_][\w-]*)", resto)
+        if m and m.group(1)[0].islower() and m.group(1) not in _LIGA_DEPOIS_DE_MILHAO:
+            txt += " de"
+    return txt
 
 
 # ---------------------------------------------------------------------------
@@ -255,8 +285,14 @@ _RE_FONTE_PARENTESE = re.compile(r"\s*\(\s*Fontes?:[^)]*\)")
 _RE_PERIODO_FIM = re.compile(r"\s*[—–-]\s*per[íi]odo:.*$", re.IGNORECASE)
 _RE_IMAGEM = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 _RE_LINK_MD = re.compile(r"\[([^\]]+)\]\((?:[^()]|\([^)]*\))*\)")
-_RE_URL = re.compile(r"(?:\s+(?:em|no|na|pelo|pela|via|acesse|aqui)\s*:?)?\s*(?:https?://|www\.)[^\s<>()\[\]]+"
+_RE_URL = re.compile(r"(?:(?:^|\s+)(em|no|na|pelo|pela|via|acesse|aqui)\s*:?)?\s*(?:https?://|www\.)[^\s<>()\[\]]+"
                      r"[^\s<>()\[\].,;:!?”\"']", re.IGNORECASE)
+# O que a URL vira quando era o complemento ("está em <URL>" -> "está no link na tela").
+_URL_TROCA = {"em": "no link na tela", "no": "no link na tela", "na": "no link na tela", "aqui": "no link na tela",
+              "pelo": "pelo link na tela", "pela": "pelo link na tela", "via": "pelo link na tela",
+              "acesse": "acesse o link na tela"}
+_PENDENTES = frozenset({"é", "são", "de", "do", "da", "o", "a", "os", "as", "para", "com", "e", "ou", "no", "na",
+                        "pelo", "pela", "número", "seu", "sua", "nº"})
 _RE_EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\u2300-\u23FF\uFE0F\u200D\u20E3]")
 _RE_ENFASE = re.compile(r"\*\*|__|~~|`")
 _RE_ITALICO_SUB = re.compile(r"(?<![\w_])_(?=\S)([^_\n]+?)(?<=\S)_(?![\w_])")
@@ -274,16 +310,44 @@ _RE_DATA_REDUNDANTE = re.compile(r"\b(hoje|ontem|amanhã)\s*\(\s*\d{1,2}/\d{1,2}
 # Dados pessoais (regra 5).
 _D = r"[\d*xX•]"
 _PII_DOC = [
-    re.compile(r"(?<![\w*])" + _D + r"{2}\." + _D + r"{3}\." + _D + r"{3}/" + _D + r"{4}-" + _D + r"{2}(?![\w*])"),  # CNPJ
-    re.compile(r"(?<![\w*])" + _D + r"{3}\." + _D + r"{3}\." + _D + r"{3}-" + _D + r"{2}(?![\w*])"),  # CPF
-    re.compile(r"(?<![\w*.])\d{1,2}\.\d{3}\.\d{3}-[\dXx](?![\w*])"),  # RG
-    re.compile(r"\*{3,}[ .-]?\d+"),  # cartão ou documento mascarado: ****1234
+    # CNPJ (12.345.678/0001-90, 12345678/0001-90)
+    re.compile(r"(?<![\w*])" + _D + r"{2}\.?" + _D + r"{3}\.?" + _D + r"{3}/" + _D + r"{4}-?" + _D + r"{2}(?![\w*])"),
+    # CPF (123.456.789-09, 123456789-09)
+    re.compile(r"(?<![\w*])" + _D + r"{3}\.?" + _D + r"{3}\.?" + _D + r"{3}-" + _D + r"{2}(?![\w*])"),
+    re.compile(r"(?<![\w*.])\d{1,2}\.?\d{3}\.?\d{3}-[\dXx](?![\w*])"),  # RG (12.345.678-9, 12345678-X)
+    re.compile(r"(?<![\w-])[A-Z]{2}-?\d{1,2}\.?\d{3}\.?\d{3}(?:-[\dXx])?(?![\w*])"),  # RG com UF: MG-12.345.678
+    re.compile(r"(?<!\*)\*{3,}[ .-]?\d+"),  # cartão ou documento mascarado: ****1234
     re.compile(r"(?<![\w/])(?<!\d[.,])\d{11}(?:\d{3})?(?![\w/]|[.,]\d)"),  # CPF ou CNPJ sem pontuação
 ]
 _PII_CONTATO = [
-    re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"),
-    re.compile(r"(?<![\w/])(?:\+?55\s?)?\(?\d{2}\)?[\s.-]?9?\d{4}[\s.-]?\d{4}(?![\w/])"),
+    re.compile(r"(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+"),
+    # Com rótulo de telefone (ou "ligue", "ligou do"), qualquer 8 ou 9 dígitos: "Telefone: 3312-3398" (sem rótulo,
+    # parece intervalo). Só o grupo "dado" sai; o rótulo segue a regra dos outros ("O telefone ... foi salvo" fica
+    # com "O telefone").
+    re.compile(r"(?<!\w)(?:telefone|tel\.?|fone|celular|cel\.?|whats(?:app)?|contato|ligue(?:\s+para)?|ligar\s+para|"
+               r"ligou\s+(?:d[oae]|para))(?:\s+(?:n[º°o]\.?|número))?"
+               r"\s*:?\s*(?P<dado>(?:9[\s.]?)?\d{4}[\s.-]?\d{4})(?![\w/-]|[.,]\d|\s\d)", re.IGNORECASE),
+    # Com DDD: (11) 98765-4321, (11) 9 8765-4321, 011 98765-4321, +55 11 987654321. Nenhum telefone começa logo
+    # depois de "dígito + separador": "9545 5592 5415 3760" é cartão (rede de segurança), não "55 92 5415 3760".
+    re.compile(r"(?<![\w/])(?<!\d[\s.-])(?:\+?55[\s.-]?)?\(?0?\d{2}\)?[\s.-]?(?:9[\s.-]?)?\d{4}[\s.-]?\d{4}"
+               r"(?![\w/]|[\s.-]\d)"),
+    # Sem DDD: celular 98765-4321 / 9 8765-4321; fixo 3333-4444 (não "2025-2026" nem "2101-2104": os dois
+    # primeiros dígitos iguais dos dois lados são intervalo, não telefone).
+    re.compile(r"(?<![\w/.,-])(?<!\d[\s.-])9[\s.]?\d{4}-\d{4}(?![\w/-]|[.,]\d|\s\d)"),
+    re.compile(r"(?<![\w/.,-])(?<!\d[\s.-])(?!(\d\d)\d\d-\1)[2-5]\d{3}-\d{4}(?![\w/-]|[.,]\d|\s\d)"),
+    re.compile(r"(?<![\w/])(?<!\d[\s.-])0[3589]00[\s.-]?\d{3}[\s.-]?\d{4}(?![\w/]|[\s.-]\d)"),  # 0800 123 4567
 ]
+# Rede de segurança, depois dos contatos: 8 dígitos ou mais em grupos (espaço, ponto, hífen ou barra entre
+# eles) são identificador (cartão 1234 5678 9012 3456, RG 12345678-9, CEP, protocolo). Não pega milhar
+# ("12.345.678 acessos"), intervalo de anos ou de unidades ("2101-2104"), data nem data ISO.
+_PII_RESTO = re.compile(
+    r"(?<![\w.,/-])"
+    r"(?!\d{1,3}(?:\.\d{3})+(?![ \-/]?\d))"
+    r"(?!(?:19|20)\d\d ?[-–/] ?(?:19|20)\d\d(?!\d))"
+    r"(?!(\d\d)\d\d ?[-–] ?\1\d\d(?!\d))"
+    r"(?!\d{1,2}[./-]\d{1,2}[./-]\d{2,4}(?!\d))"
+    r"(?!\d{4}-\d{2}-\d{2}(?!\d))"
+    r"\d(?:[ .\-/]?\d){7,}(?![\w]|[.,/-]?\d)")
 _ROTULO_PII = (r"(?:(?:o|a|seu|sua|com|e)\s+)?(?:CPF|CNPJ|RG|documento|doc\.?|telefone|tel\.?|celular|cel\.?|fone|"
                r"whats(?:app)?|e-?mail|cartão)(?:\s+(?:n[º°o]\.?|número))?\s*(?::|é|=)?\s*")
 _RE_ROTULO_ANTES = re.compile(r"(?:\s*[,(]\s*|\s+|^)" + _ROTULO_PII + r"$", re.IGNORECASE)
@@ -302,17 +366,28 @@ _RE_UNIDADE_NUM = re.compile(r"\b([Aa]partamento|[Uu]nidade|[Ss]ala|[Cc]asa|[Ll]
 _RE_LUGAR_LETRA = re.compile(r"\b(" + _LUGAR + r")\s+([A-Z])(?![\w-])")
 _RE_HASH_TITULO = re.compile(r"#\s?(\d+)\s+[“\"«]([^”\"»]+)[”\"»](?=\s+[a-zà-ú])")
 _RE_HASH = re.compile(r"#\s?(\d+)(\s+(?=[“\"«A-ZÀ-Ú(]))?")
-_RE_DATA = re.compile(r"(?<![\d/])(\d{2})/(\d{2})(?:/(\d{4}|\d{2}))?(?![\d/])")
+# Data: "11/12", "1/12", "11/12/2026", "1/2/2026". Sem ano, o mês tem 2 dígitos ("24/7" e "1/3" não são datas).
+_RE_DATA_ANO = re.compile(r"(?<![\d/])(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})(?![\d/])")
+_RE_DATA = re.compile(r"(?<![\d/])(\d{1,2})/(\d{2})(?![\d/])")
+# O que sobra de "N/M" é uma razão ("3/5 câmeras" -> "três de cinco câmeras"); "24/7" é "vinte e quatro por sete".
+_RE_BARRA_NUM = re.compile(r"(?<![\w/.,])(\d+)/(\d+)(?![\w/]|[.,]\d)")
+_RE_DATA_ISO = re.compile(r"(?<![\d-])(\d{4})-(\d{2})-(\d{2})(?![\d-])")
+_RE_INTERVALO = re.compile(r"(?<=\d) ?[-–] ?(?=\d)")
+# "3x" e "1x" (vezes); "4x4" e "1920x1080" ficam.
+_RE_VEZES = re.compile(r"(?<![\w.,])(\d{1,3})x(?!\w)")
 _RE_HORA_TXT = r"(\d{1,2}):(\d{2})(?!\d|:\d)"
 _RE_DATA_HORA = re.compile(r"(?<![\d/])(\d{2}/\d{2}(?:/\d{4})?)\s+(?:às\s+)?(?=\d{1,2}:\d{2}(?!\d)(?!\s*[–-]\s*\d))")
-_RE_FAIXA_TRACO = re.compile(r"(?<![\d:])(?:(\d{2}/\d{2}(?:/\d{4})?)\s+)?" + r"(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})(?![\d:])")
+# "10:00-12:00" (com "de"/"das" antes, que a faixa já diz: "das dez ao meio-dia", não "das das").
+_RE_FAIXA_TRACO = re.compile(r"(?:\b([Dd]e|[Dd]as)\s+)?(?<![\d:])(?:(\d{2}/\d{2}(?:/\d{4})?)\s+)?"
+                             r"(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})(?![\d:])")
 _RE_FAIXA = re.compile(r"\b([Dd]e|[Dd]as|[Ee]ntre)\s+(?:as\s+)?" + _RE_HORA_TXT + r"\s+(a|às|até|e)\s+(?:as\s+)?" + _RE_HORA_TXT)
-_RE_FAIXA_H = re.compile(r"\b([Dd]e|[Dd]as)\s+(\d{1,2})h(\d{2})?\s+(a|às|até)\s+(\d{1,2})h(\d{2})?(?!\w)")
+_RE_FAIXA_H = re.compile(r"\b([Dd]e|[Dd]as)\s+(\d{1,2})h(?:(\d{2})(?:min)?)?\s+(a|às|até)\s+(\d{1,2})h"
+                         r"(?:(\d{2})(?:min)?)?(?!\w)")
 _RE_DESDE_HORA = re.compile(r"\b([Dd]esde|[Aa]té|[Aa]pós)\s+(?=\d{1,2}(?::\d{2}|h)(?!\d))")
 _RE_A_PARTIR_HORA = re.compile(r"\b([Aa]\s+partir\s+)de\s+(?=\d{1,2}(?::\d{2}|h)(?!\d))")
 _RE_REL_HORA = re.compile(r"\b(hoje|ontem|amanhã)\s+(?=\d{1,2}:\d{2}(?!\d))", re.IGNORECASE)
 _RE_HORA_PREP = re.compile(r"(?:\b([Àà]s|[Aa]s|[Dd]as|[Àà]|[Aa]o)\s+)?(?<![\d:])" + _RE_HORA_TXT)
-_RE_HORA_H = re.compile(r"(?:\b([Àà]s|[Aa]s|[Dd]as)\s+)?(?<![\w:])(\d{1,2})h(\d{2})?(?!\w)")
+_RE_HORA_H = re.compile(r"(?:\b([Àà]s|[Aa]s|[Dd]as)\s+)?(?<![\w:])(\d{1,2})h(?:(\d{2})(?:min)?)?(?!\w)")
 _RE_PORCENTO = re.compile(r"(?<![\d,.])(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?\s?%")
 _RE_ORDINAL = re.compile(r"(?<![\w.])(\d{1,3})\s?([ºª°])(?![\w])")
 _RE_DECIMAL = re.compile(r"(?<![\d.,])(\d{1,3}(?:\.\d{3})+|\d+),(\d+)(?![\d,])")
@@ -450,12 +525,15 @@ def normalizar(t: str, lexico: Optional[str] = None) -> str:
     t = _RE_FAIXA.sub(_faixa, t)
 
     def _faixa_traco(m: re.Match) -> str:
-        data, h1, m1, h2, m2 = m.groups()
+        prep, data, h1, m1, h2, m2 = m.groups()
         if not (_hora_valida(h1, m1) and _hora_valida(h2, m2)):
             return m.group(0)
         a, b = int(h1), int(h2)
-        txt = f"{_artigo('das', a)} {_hora(a, int(m1), True)} {_artigo('às', b)} {_hora(b, int(m2), True)}"
-        return f"{data}, {txt}" if data else txt
+        ini = _artigo("Das" if prep and prep[0].isupper() and not data else "das", a)
+        txt = f"{ini} {_hora(a, int(m1), True)} {_artigo('às', b)} {_hora(b, int(m2), True)}"
+        if data:
+            return f"{prep} {data}, {txt}" if prep else f"{data}, {txt}"
+        return txt
     t = _RE_FAIXA_TRACO.sub(_faixa_traco, t)
 
     def _faixa_h(m: re.Match) -> str:
@@ -470,8 +548,10 @@ def normalizar(t: str, lexico: Optional[str] = None) -> str:
     t = _RE_FAIXA_H.sub(_faixa_h, t)
 
     def _data_sub(m: re.Match) -> str:
-        txt = _data(m.group(1), m.group(2), m.group(3))
+        txt = _data(m.group(1), m.group(2), m.group(3) if m.re is _RE_DATA_ANO else None)
         return txt if txt else m.group(0)
+    t = _RE_DATA_ISO.sub(lambda m: _data(m.group(3), m.group(2), m.group(1)) or m.group(0), t)
+    t = _RE_DATA_ANO.sub(_data_sub, t)
     t = _RE_DATA.sub(_data_sub, t)
 
     def _hora_sub(m: re.Match) -> str:
@@ -504,7 +584,10 @@ def normalizar(t: str, lexico: Optional[str] = None) -> str:
         return f"{inteiro} por cento"
     t = _RE_PORCENTO.sub(_porcento, t)
     t = _RE_ORDINAL.sub(lambda m: ordinal(int(m.group(1)), fem=(m.group(2) == "ª")), t)
+    t = _RE_VEZES.sub(lambda m: f"{cardinal(int(m.group(1)), True)} {'vez' if int(m.group(1)) == 1 else 'vezes'}", t)
     t = _RE_NEGATIVO.sub(lambda m: "menos " + cardinal(int(m.group(1))), t)
+    # Intervalo de números ("2025-2026", "101-104"): "a".
+    t = _RE_INTERVALO.sub(" a ", t)
 
     # Número com unidade (km/h, min, kg...), decimal com vírgula.
     if re_unid is not None:
@@ -525,6 +608,9 @@ def normalizar(t: str, lexico: Optional[str] = None) -> str:
         return f"{cardinal(_int(m.group(1)))} vírgula {dec_txt}"
     t = _RE_DECIMAL.sub(_decimal, t)
 
+    t = _RE_BARRA_NUM.sub(lambda m: f"{m.group(1)} {'por' if (m.group(1), m.group(2)) == ('24', '7') else 'de'} "
+                                    f"{m.group(2)}", t)
+
     # "2 de 5 câmeras": os dois números concordam com o substantivo.
     def _num_de_num(m: re.Match) -> str:
         nome = m.group(3) or ""
@@ -533,9 +619,11 @@ def normalizar(t: str, lexico: Optional[str] = None) -> str:
     t = _RE_NUM_DE_NUM.sub(_num_de_num, t)
 
     # Milhares com ponto e inteiros, com concordância de gênero pela palavra seguinte.
-    t = _RE_MILHAR.sub(lambda m: cardinal(_int(m.group(1)), _fem_depois(m.string[m.end():])), t)
+    t = _RE_MILHAR.sub(lambda m: _cardinal_antes(_int(m.group(1)), m.string[m.end():]), t)
+    # Ponto entre dígitos que não é milhar ("versão 2.0", "1.2.3"): "ponto".
+    t = re.sub(r"(?<=\d)\.(?=\d)", " ponto ", t)
     t = re.sub(r"(?<=[^\W\d_])(?=\d)|(?<=\d)(?=[^\W\d_])", " ", t)
-    t = _RE_INTEIRO.sub(lambda m: cardinal(int(m.group(0)), _fem_depois(m.string[m.end():])) if len(m.group(0)) <= 12
+    t = _RE_INTEIRO.sub(lambda m: _cardinal_antes(int(m.group(0)), m.string[m.end():]) if len(m.group(0)) <= 12
                         else digitos(m.group(0)), t)
 
     # Letra única depois de nome de lugar ("bloco B", "torre A", "portão C").
@@ -563,7 +651,8 @@ def _trocar_pii(linha: str, regex: re.Pattern, marcador: str) -> str:
         m = regex.search(linha)
         if not m:
             return saida + linha
-        antes, depois = linha[:m.start()], linha[m.end():]
+        ini, fim = (m.span("dado") if "dado" in regex.groupindex else m.span())
+        antes, depois = linha[:ini], linha[fim:]
         abre = ""
         rot = _RE_ROTULO_ANTES.search(antes)
         # O rótulo ("CPF", "telefone") só sai junto com o dado quando é um aposto (", CPF X," ou "(CPF X)"),
@@ -597,7 +686,35 @@ def _remover_pii(linha: str) -> str:
         linha = _trocar_pii(linha, r, _M_DOC)
     for r in _PII_CONTATO:
         linha = _trocar_pii(linha, r, _M_CONTATO)
-    return linha
+    return _trocar_pii(linha, _PII_RESTO, _M_DOC)
+
+
+def _url_some(m: re.Match) -> str:
+    """A URL sai com a preposição; "acesse" é verbo e fica."""
+    prep = m.group(1)
+    return m.group(0)[:m.end(1) - m.start()] if prep and prep.lower() == "acesse" else ""
+
+
+def _url_troca(m: re.Match) -> str:
+    """'em <URL>' -> 'no link na tela'; sem preposição, a URL só sai."""
+    prep = m.group(1)
+    if not prep:
+        return ""
+    novo = _URL_TROCA[prep.lower()]
+    return m.group(0)[:m.start(1) - m.start()] + (_cap(novo) if prep[0].isupper() else novo)
+
+
+def _frase_sem_url(frase: str) -> Optional[str]:
+    """Frase com URL: "O manual está em <URL>." -> "O manual está no link na tela."; um toco ("Mais detalhes
+    em <URL>.", "O endereço é <URL>.", "Link: <URL>") sai inteiro (None)."""
+    sem = _RE_URL.sub(_url_some, frase)
+    if sem == frase:
+        return frase
+    palavras = re.findall(r"[^\W\d_]+", sem.lower())
+    corpo = sem.rstrip(" .!?")
+    if len(palavras) < 3 or corpo.endswith(":") or (corpo[-1:].isalpha() and palavras[-1] in _PENDENTES):
+        return None
+    return _RE_URL.sub(_url_troca, frase)
 
 
 def _limpar_markdown(linha: str, est: _Estado) -> str:
@@ -609,11 +726,9 @@ def _limpar_markdown(linha: str, est: _Estado) -> str:
         est.motivos.add("visivel")
         restam = []
         for frase in _frases(linha):
-            sem = _RE_URL.sub("", frase)
-            # "Mais detalhes em <URL>." vira um toco: a frase inteira sai.
-            if sem != frase and len(re.findall(r"[^\W\d_]+", sem)) < 3:
-                continue
-            restam.append(sem)
+            nova = _frase_sem_url(frase)
+            if nova is not None:
+                restam.append(nova)
         linha = " ".join(restam)
     linha = _RE_EMOJI.sub("", linha)
     linha = _RE_ENFASE.sub("", linha)
@@ -701,12 +816,15 @@ def _vazia(frase: str) -> bool:
     palavras = re.findall(r"[^\W\d_]+", frase.lower())
     if len(palavras) < 2:
         return True
-    pendentes = {"é", "são", "de", "do", "da", "o", "a", "os", "as", "para", "com", "e", "ou", "no", "na",
-                 "pelo", "pela", "número", "seu", "sua", "nº"}
+    pendentes = _PENDENTES
     corpo = re.sub(r"[\s.,;:!?]+$", "", frase)
     if re.search(r":$", corpo.strip()):
         return True
     return palavras[-1] in pendentes
+
+
+# Preposição que ficaria solta no meio da frase sem o dado ("ligou do <telefone> às 10:15" -> "ligou às ...").
+_RE_PREP_ANTES_PII = re.compile(r"\b(?:do|da|de|pelo|pela|para|no|na|ao|com)\s+([\ue000\ue001])(?=[\s,]*[^\W\d_])")
 
 
 def _resolver_pii(frase: str, est: _Estado) -> Optional[str]:
@@ -715,6 +833,7 @@ def _resolver_pii(frase: str, est: _Estado) -> Optional[str]:
     if not (tem_doc or tem_cont):
         return frase
     est.motivos.add("visivel")
+    frase = _RE_PREP_ANTES_PII.sub(r"\1", frase)
     limpa = _pontuar(frase.replace(_M_DOC, " ").replace(_M_CONTATO, " "))
     rotulo_solto = re.search(r"(?:[:=]|\b(?:é|são)\b)\s*(?:[\ue000\ue001]\s*)+[.!?;]?\s*$", frase)
     if limpa and not rotulo_solto and not _vazia(limpa):
@@ -733,7 +852,9 @@ def _resolver_pii(frase: str, est: _Estado) -> Optional[str]:
 # ---------------------------------------------------------------------------
 # Estrutura: parágrafos, listas, tabelas
 # ---------------------------------------------------------------------------
-_RE_HORA_INICIO = re.compile(r"^(?:(\d{2}/\d{2}(?:/\d{4})?)\s+(?:às\s+)?)?(\d{1,2}:\d{2})\s*[—–-]\s*(?!\d{1,2}:\d{2})")
+# Hora no início do item, com travessão ("14:32 — Fulano") ou já seguida de palavra ("21:00 entrega: ...").
+_RE_HORA_INICIO = re.compile(r"^(?:(\d{2}/\d{2}(?:/\d{4})?)\s+(?:às\s+)?)?(\d{1,2}:\d{2})"
+                             r"(?:\s*[—–-]\s*(?!\d{1,2}:\d{2})|\s+(?=[^\W\d_]))")
 _RE_DATA_INICIO = re.compile(r"^(\d{2}/\d{2}(?:/\d{4})?)\s*[—–-]\s*")
 _RE_CONTINUA = re.compile(r"^(?:\.\.\.|…)\s*mais\s+(.*)$", re.IGNORECASE)
 _RE_RODAPE_LISTA = re.compile(r"^(?:Mostrando\b|São\s+\d|Lista parcial\b|Outr[oa]s\s+\d|.*\b(?:demais|restantes?|"
@@ -1036,6 +1157,11 @@ def falavel(texto: str, max_chars: int = MAX_CHARS, *, lexico: Optional[str] = N
     texto = texto[:MAX_ENTRADA].replace("\r\n", "\n").replace("\r", "\n")
     # \ufeff sai como \u200b e \u2060: para o JavaScript (porte no PWA) ele é espaço, para o Python não.
     texto = texto.replace("\u00a0", " ").replace("\u200b", "").replace("\u2060", "").replace("\ufeff", "")
+    # Dígitos de outras escritas viram ASCII (os padrões com dígito literal, como "0800" e "9 8765", valem
+    # para eles também; o porte no PWA faz o mesmo).
+    texto = re.sub(r"(?![0-9])\d", lambda m: str(int(m.group(0))), texto)
+    # Espaços repetidos viram um: além de não mudarem a fala, evitam tempo quadrático nas expressões com \s*.
+    texto = re.sub(r"[^\S\n]{2,}", " ", texto)
     est = _Estado()
     brutas = _frases_do_texto(texto, est, lexico)
 
