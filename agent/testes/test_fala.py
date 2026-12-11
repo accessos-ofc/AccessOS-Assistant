@@ -27,6 +27,7 @@ import stat
 import struct
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -145,11 +146,17 @@ class TestConfigFala(unittest.TestCase):
         self.assertEqual(ConfigFala.do_ambiente({**env, "FALA_MOTOR_RESERVA": "piper"}, "reserva").motor, "piper")
         self.assertEqual(ConfigFala.do_ambiente(env, "reserva", motor="falso").motor, "falso")
         for ruim in ({**env, "FALA_MOTOR_PRINCIPAL": "xtts"}, {}, {"FALA_SOCKET": "rel.sock"},
-                     {**env, "FALA_FRACAO_VRAM": "0.95"}, {**env, "FALA_POCKET_IDIOMA": "pt BR"}):
+                     {**env, "FALA_FRACAO_VRAM": "0.95"}, {**env, "FALA_POCKET_IDIOMA": "pt BR"},
+                     {**env, "FALA_SERVIDOR_SIMULTANEAS": "2"}):
             with self.assertRaises(ValueError):
                 ConfigFala.do_ambiente(ruim, "principal")
         with self.assertRaises(ValueError):
             ConfigFala.do_ambiente(env, "terciario")
+        # Duas sínteses ao mesmo tempo só fora do qwen e da pocket (o modelo não aceita).
+        with self.assertRaises(ValueError):
+            ConfigFala.do_ambiente({**env, "FALA_SERVIDOR_SIMULTANEAS": "2"}, "reserva")
+        self.assertEqual(ConfigFala.do_ambiente({**env, "FALA_SERVIDOR_SIMULTANEAS": "2"}, "reserva",
+                                                motor="falso").simultaneas, 2)
 
     def test_validar_pedido(self):
         ok = {"v": 1, "op": "sintetizar", "segmentos": ["Olá."], "idioma": "pt-BR"}
@@ -336,6 +343,152 @@ class TestServidorFala(ComServidor):
 
 
 # ---------------------------------------------------------------------------- cliente contra servidor roteirizado
+class TestAdaptadoresComBibliotecaFalsa(unittest.TestCase):
+    """Os adaptadores qwen e pocket contra bibliotecas falsas com as ASSINATURAS reais
+    (faster-qwen3-tts 0.5.x e pocket-tts 4.x): sem torch nem pesos, confere o que cada um
+    passa para a biblioteca (caminho da referência, idioma, offline, `stop`)."""
+
+    def setUp(self):
+        import types
+        self.dir = _dir_curto()
+        self.ref = os.path.join(self.dir, "marca.wav")
+        self.ref_txt = os.path.join(self.dir, "marca.txt")
+        Path(self.ref).write_bytes(b"RIFF")
+        Path(self.ref_txt).write_text("Olá, eu sou a assistente.", encoding="utf-8")
+        self.modelo = os.path.join(self.dir, "pesos")
+        os.mkdir(self.modelo)
+        self.chamadas = chamadas = []
+
+        class Inferencia:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        torch = types.ModuleType("torch")
+        torch.inference_mode = lambda: Inferencia()
+        torch.set_num_threads = lambda n: chamadas.append(("threads", n))
+        torch.cuda = types.SimpleNamespace(is_available=lambda: True, device_count=lambda: 1,
+                                           set_per_process_memory_fraction=lambda f, d: chamadas.append(("vram", f, d)))
+
+        class FasterQwen3TTS:
+            sample_rate = 24000
+
+            @classmethod
+            def from_pretrained(cls, model_name, device="cuda", dtype=None, local_files_only=False):
+                chamadas.append(("qwen_carga", model_name, device, local_files_only))
+                return cls()
+
+            def generate_voice_clone_streaming(self, text, language, ref_audio=None, ref_text="", chunk_size=12,
+                                               voice_clone_prompt=None):
+                # Como a biblioteca: sf.read(str(ref_audio)) -- só um caminho de arquivo serve.
+                if not Path(str(ref_audio)).is_file():
+                    raise RuntimeError("Error opening")
+                chamadas.append(("qwen_gerar", language, ref_text, chunk_size))
+                import numpy as np
+                for _ in range(2):
+                    yield np.zeros(480, dtype=np.float32), 24000, {"t": 0.1}
+
+        qwen = types.ModuleType("faster_qwen3_tts")
+        qwen.FasterQwen3TTS = FasterQwen3TTS
+
+        class Tensor:
+            def __init__(self, n):
+                self.n = n
+
+            def detach(self):
+                return self
+
+            def to(self, _):
+                return self
+
+            def float(self):
+                return self
+
+            def numpy(self):
+                import numpy as np
+                return np.zeros(self.n, dtype=np.float32)
+
+        class TTSModel:
+            sample_rate = 24000
+
+            @classmethod
+            def load_model(cls, language=None, config=None, temp=None):
+                chamadas.append(("pocket_carga", language))
+                return cls()
+
+            def get_state_for_audio_prompt(self, audio_conditioning, truncate=False):
+                # Na pocket-tts uma str pode ser URL: o adaptador manda Path.
+                if not isinstance(audio_conditioning, Path):
+                    raise TypeError("str vira download")
+                return {"voz": True}
+
+            def generate_audio_stream(self, model_state, text_to_generate, max_tokens=50, frames_after_eos=None,
+                                      copy_state=True, stop=None):
+                chamadas.append(("pocket_gerar", stop is not None))
+                for _ in range(3):
+                    if stop is not None and stop.is_set():
+                        return
+                    yield Tensor(240)
+
+        pocket = types.ModuleType("pocket_tts")
+        pocket.TTSModel = TTSModel
+        # soundfile vem junto com a faster-qwen3-tts no venv real: o adaptador não pode ler o WAV
+        # e passar o array (a biblioteca só aceita o caminho).
+        soundfile = types.ModuleType("soundfile")
+        soundfile.read = lambda *a, **k: (__import__("numpy").zeros(10, dtype="float32"), 24000)
+        self._antes = {k: sys.modules.get(k) for k in ("torch", "faster_qwen3_tts", "pocket_tts", "soundfile")}
+        sys.modules.update(torch=torch, faster_qwen3_tts=qwen, pocket_tts=pocket, soundfile=soundfile)
+        self._cuda = os.environ.get("CUDA_VISIBLE_DEVICES")
+
+    def tearDown(self):
+        for k, v in self._antes.items():
+            if v is None:
+                sys.modules.pop(k, None)
+            else:
+                sys.modules[k] = v
+        if self._cuda is None:
+            os.environ.pop("CUDA_VISIBLE_DEVICES", None)
+        else:
+            os.environ["CUDA_VISIBLE_DEVICES"] = self._cuda
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def cfg(self, motor):
+        env = {"FALA_SOCKET": os.path.join(self.dir, "f.sock"), "FALA_SOCKET_RESERVA": os.path.join(self.dir, "r.sock"),
+               "FALA_REF_AUDIO": self.ref, "FALA_REF_TEXTO": self.ref_txt, "FALA_QWEN_MODELO": self.modelo}
+        return ConfigFala.do_ambiente(env, "principal", motor=motor)
+
+    def test_qwen(self):
+        from accessos_agente.voz.motores import criar_motor
+        os.environ["CUDA_VISIBLE_DEVICES"] = "GPU-12345678-1234-1234-1234-123456789abc"
+        m = criar_motor(self.cfg("qwen"))
+        m.carregar()
+        m.aquecer()
+        pcm = b"".join(m.gerar(["Bom dia.", "Tudo certo."], threading.Event()))
+        self.assertEqual(len(pcm), 4 * 480 * 2)
+        self.assertIn(("vram", 0.30, 0), self.chamadas)
+        self.assertIn(("qwen_carga", self.modelo, "cuda", True), self.chamadas)
+        self.assertIn(("qwen_gerar", "Portuguese", "Olá, eu sou a assistente.", 8), self.chamadas)
+        # Índice em vez de UUID: recusa antes de importar a biblioteca.
+        os.environ["CUDA_VISIBLE_DEVICES"] = "1"
+        with self.assertRaises(Exception):
+            criar_motor(self.cfg("qwen")).carregar()
+
+    def test_pocket(self):
+        from accessos_agente.voz.motores import criar_motor
+        os.environ["CUDA_VISIBLE_DEVICES"] = ""
+        m = criar_motor(self.cfg("pocket"))
+        m.carregar()
+        parar = threading.Event()
+        g = m.gerar(["Bom dia."], parar)
+        self.assertEqual(len(next(g)), 480)
+        parar.set()
+        self.assertEqual(list(g), [])
+        self.assertIn(("pocket_carga", "portuguese"), self.chamadas)
+        self.assertIn(("pocket_gerar", True), self.chamadas)
+
+
 class TestClienteFala(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.dir = _dir_curto()

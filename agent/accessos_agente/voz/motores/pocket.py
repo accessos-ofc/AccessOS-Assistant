@@ -46,7 +46,8 @@ class MotorPocket(Motor):
         if "language" not in kw:
             raise ErroMotor("TTSModel.load_model não aceita 'language' nesta versão")
         self.modelo = TTSModel.load_model(**kw)
-        self.voz = self.modelo.get_state_for_audio_prompt(cfg.ref_audio)
+        # Path, nunca str: na pocket-tts uma str pode ser URL (http/https/hf) e seria baixada.
+        self.voz = self.modelo.get_state_for_audio_prompt(Path(cfg.ref_audio))
         self.taxa_hz = int(getattr(self.modelo, "sample_rate", 24000) or 24000)
         self.conferir_taxa()
         self._stream = getattr(self.modelo, "generate_audio_stream", None)
@@ -61,7 +62,8 @@ class MotorPocket(Motor):
                 if self._stream is None:
                     yield para_pcm16(self.modelo.generate_audio(self.voz, seg))
                     continue
-                it = self._stream(self.voz, seg)
+                # `stop` (pocket-tts 4.x) para a geração por dentro, sem esperar o próximo pedaço.
+                it = self._stream(self.voz, seg, **kwargs_aceitos(self._stream, stop=parar))
                 try:
                     for pedaco in it:
                         yield para_pcm16(pedaco)

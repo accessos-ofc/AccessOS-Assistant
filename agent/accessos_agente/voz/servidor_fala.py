@@ -122,6 +122,13 @@ class ConfigFala:
                              "(os sockets ficam em ASSISTANT_DATA_DIR/run/voz/)")
         if not os.path.isabs(caminho) or len(caminho.encode()) > MAX_CAMINHO_SOCKET:
             raise ValueError(f"o socket da fala precisa ser absoluto e ter até {MAX_CAMINHO_SOCKET} bytes")
+        simultaneas = _int(env, "FALA_SERVIDOR_SIMULTANEAS", cls.simultaneas, 1, 2)
+        if motor in ("qwen", "pocket") and simultaneas != 1:
+            # Uma instância do modelo não aceita duas gerações ao mesmo tempo: no qwen, os grafos
+            # CUDA capturados no aquecimento usam buffers estáticos; na pocket-tts, o streaming
+            # não é thread-safe (documentado). Mais vazão = outro processo, não outra thread.
+            raise ValueError(f"FALA_SERVIDOR_SIMULTANEAS precisa ser 1 no motor {motor} "
+                             "(o modelo não aceita duas gerações ao mesmo tempo)")
         idioma = (env.get("FALA_POCKET_IDIOMA") or cls.pocket_idioma).strip()
         if not _RE_IDIOMA_POCKET.fullmatch(idioma):
             raise ValueError("FALA_POCKET_IDIOMA inválido")
@@ -130,7 +137,7 @@ class ConfigFala:
             socket=caminho,
             socket_grupo=(env.get("FALA_SOCKET_GRUPO") or "").strip(),
             motor=motor,
-            simultaneas=_int(env, "FALA_SERVIDOR_SIMULTANEAS", cls.simultaneas, 1, 2),
+            simultaneas=simultaneas,
             threads=_int(env, f"FALA_THREADS_{sufixo}", cls.threads, 1, 64),
             fracao_vram=_float(env, "FALA_FRACAO_VRAM", cls.fracao_vram, 0.05, 0.9),
             ref_audio=(env.get("FALA_REF_AUDIO") or "").strip(),
