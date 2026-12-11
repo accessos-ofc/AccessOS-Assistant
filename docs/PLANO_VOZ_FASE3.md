@@ -435,129 +435,63 @@ Parsers are strict, following the `assistant-voice.payloads.ts` pattern. Every u
 
 `deploy/nativo/amostras_fala.py` runs once per engine, each in its own venv, then builds a **blind** page. The phrases are **fictitious**.
 
-```python
-#!/usr/bin/env python3
-"""Gera amostras pt-BR para o teste de escuta da voz fase 3 (dados fictícios; nada de usuário).
+The script is in the repo (`deploy/nativo/amostras_fala.py`, stdlib plus the engine's own packages). It replaces the round-0 draft that used to be here. It differs from that draft in five ways:
 
-  $N_VENVS/venv-fala-qwen/bin/python -I amostras_fala.py --motor qwen --modelo /srv/dados/fala/modelos/qwen3-tts-0.6b-base \
-       --ref /srv/dados/fala/referencia/marca.wav --ref-texto /srv/dados/fala/referencia/marca.txt --saida DIR
-  $N_VENVS/venv-fala-pocket/bin/python -I amostras_fala.py --motor pocket --idioma portuguese_24l --ref ... --ref-texto ... --saida DIR
-  $N_VENVS/venv-fala-piper/bin/python -I amostras_fala.py --motor piper --modelo .../pt_BR-cadu-medium.onnx --saida DIR
-  python3 -I amostras_fala.py --pagina --saida DIR        # index.html cego (A/B/C) + chave.json (só para quem conduz)
-  ... --checar                                             # imprime assinaturas da API instalada antes de rodar
-"""
-import argparse, inspect, json, random, time, wave
-from pathlib import Path
+- It uses subcommands instead of flags.
+- It creates a **synthetic** reference voice, so no real person's voice is needed.
+- Kokoro-82M is added.
+- The page and answer key are written in separate places.
+- GPU use is refused unless the conditions below hold.
 
-FRASES = [  # já no formato "falável" (saída esperada do falavel), mais 2 cruas para ver como o motor lida sozinho
-    ("01", "Hoje, até agora, foram registrados mil duzentos e cinquenta acessos. Os detalhes estão na tela."),
-    ("02", "A placa bê, érre, á, dois, é, um, nove passou na portaria social às catorze e trinta e dois, liberada."),
-    ("03", "Encontrei cinco entregas pendentes. As três mais antigas são do bloco bê, apartamento cento e um; "
-           "do bloco cê, unidade doze zero três; e da torre á. E mais duas. A lista completa está na tela."),
-    ("04", "A Mariana Costa entrou às oito e quinze e saiu ao meio-dia."),
-    ("05", "O salão de festas está reservado para onze de dezembro, das dezenove às vinte e três horas."),
-    ("06", "Não encontrei nenhuma ocorrência aberta hoje. Quer que eu procure em outro período?"),
-    ("07", "Para cadastrar um visitante, abra o menu Portaria, depois Visitantes, e toque em Novo. "
-           "O passo a passo está no artigo Cadastro de visitantes, da Wiki."),
-    ("08", "Atenção: a câmera da garagem dois está sem sinal desde as três e quarenta da manhã."),
-    ("09", "A média de ocupação do estacionamento foi de oitenta e dois vírgula cinco por cento."),
-    ("10", "Achei duas pessoas com esse nome: João Pereira, do bloco á, e João Pereira Lima, da torre dois. Qual delas?"),
-    ("11", "Às 14:32 a placa ABC1D23 foi negada no Portão 2."),           # cru: dígitos/placa sem normalizar
-    ("12", "Total de 1.250 acessos em 11/12, 3 negados."),               # cru
-]
+Every phrase goes through `falavel` first. There are 12 fictitious answers (`01`–`12`) and two raw controls, `c1` and `c2`, which skip `falavel` and show what it changes.
 
-def salvar_wav(caminho, pcm16: bytes, taxa: int):
-    with wave.open(str(caminho), "wb") as w:
-        w.setnchannels(1); w.setsampwidth(2); w.setframerate(taxa); w.writeframes(pcm16)
+**Install (no sudo, one uv venv per engine).** Run `deploy/nativo/instalar_fala.sh [qwen|qwen-design|kokoro|pocket|piper|tudo|--verificar]`. It sources `ambiente.sh` and creates `$N_VENVS/venv-fala-<engine>`:
 
-def f32_para_pcm16(x):
-    import numpy as np
-    x = np.asarray(x, dtype="float32").reshape(-1)
-    return (np.clip(x, -1, 1) * 32767).astype("<i2").tobytes()
+- GPU engines get CUDA torch, from the same CUDA index as `venv-vllm`.
+- Kokoro and Pocket get **CPU** torch, from `download.pytorch.org/whl/cpu`.
+- Piper has no torch.
 
-# ---- adaptadores: confira as assinaturas com --checar; as APIs mudam entre versões ----
-def motor_qwen(a):
-    from faster_qwen3_tts import FasterQwen3TTS
-    m = FasterQwen3TTS.from_pretrained(a.modelo)
-    ref_txt = Path(a.ref_texto).read_text(encoding="utf-8").strip()
-    def gerar(t):
-        for item in m.generate_voice_clone_streaming(text=t, language="Portuguese", ref_audio=a.ref,
-                                                     ref_text=ref_txt, chunk_size=8):
-            audio, taxa = item[0], item[1]
-            yield f32_para_pcm16(audio), taxa
-    return gerar
+Each venv is checked: the wrong torch wheel aborts, a `pip freeze` is saved to `$N_LOGS`, and `checar` runs. Package pins follow §1.4 and can be overridden with `FALA_PIN_*`. **They have not been verified against the indexes yet.** Weights are not downloaded by this script (see §1.4).
 
-def motor_pocket(a):
-    from pocket_tts import TTSModel
-    m = TTSModel.load_model(language=a.idioma)
-    voz = m.get_state_for_audio_prompt(a.ref)
-    def gerar(t):
-        for audio in m.generate_audio_stream(voz, t):
-            yield f32_para_pcm16(audio.cpu().numpy()), m.sample_rate
-    return gerar
+**Run** each command with the venv's own `python -I`:
 
-def motor_piper(a):
-    from piper import PiperVoice
-    v = PiperVoice.load(a.modelo)
-    def gerar(t):
-        for c in v.synthesize(t):
-            yield c.audio_int16_bytes, c.sample_rate
-    return gerar
-
-MOTORES = {"qwen": motor_qwen, "pocket": motor_pocket, "piper": motor_piper}
-
-def gerar_amostras(a):
-    gerar = MOTORES[a.motor](a)
-    gerar("Aquecendo."); list(gerar("Aquecendo o motor de voz."))          # warm-up (CUDA graphs etc.)
-    pasta = Path(a.saida) / a.motor; pasta.mkdir(parents=True, exist_ok=True)
-    metricas = []
-    for fid, texto in FRASES:
-        t0 = time.perf_counter(); ttfa = None; partes = []; taxa = None
-        for pcm, taxa in gerar(texto):
-            if ttfa is None: ttfa = time.perf_counter() - t0
-            partes.append(pcm)
-        total = time.perf_counter() - t0
-        pcm = b"".join(partes); dur = len(pcm) / 2 / taxa
-        salvar_wav(pasta / f"{fid}.wav", pcm, taxa)
-        metricas.append({"frase": fid, "ttfa_s": round(ttfa, 3), "total_s": round(total, 2),
-                         "audio_s": round(dur, 2), "rtf_x": round(dur / total, 2), "taxa_hz": taxa})
-    (pasta / "metricas.json").write_text(json.dumps(metricas, indent=1))
-
-def montar_pagina(a):
-    raiz = Path(a.saida); motores = sorted(p.name for p in raiz.iterdir() if (p / "metricas.json").exists())
-    letras = dict(zip(random.sample(motores, len(motores)), "ABCDEF"))
-    (raiz / "chave.json").write_text(json.dumps(letras))                  # não mostrar a quem avalia
-    linhas = []
-    for fid, texto in FRASES:
-        cel = "".join(f'<td>{letras[m]}<br><audio controls preload="none" src="{m}/{fid}.wav"></audio></td>'
-                      for m in sorted(motores, key=lambda m: letras[m]))
-        linhas.append(f"<tr><td>{fid}</td><td>{texto}</td>{cel}</tr>")
-    (raiz / "index.html").write_text(
-        "<!doctype html><meta charset=utf-8><title>Teste de voz</title>"
-        "<p>Nota de 1 a 5 por voz: naturalidade, sotaque brasileiro, clareza de números e placas.</p>"
-        "<table border=1 cellpadding=6>" + "".join(linhas) + "</table>", encoding="utf-8")
-
-if __name__ == "__main__":
-    p = argparse.ArgumentParser()
-    p.add_argument("--motor", choices=MOTORES); p.add_argument("--modelo"); p.add_argument("--idioma", default="portuguese_24l")
-    p.add_argument("--ref"); p.add_argument("--ref-texto"); p.add_argument("--saida", required=True)
-    p.add_argument("--pagina", action="store_true"); p.add_argument("--checar", action="store_true")
-    a = p.parse_args()
-    if a.checar:
-        for nome in ("faster_qwen3_tts", "pocket_tts", "piper"):
-            try:
-                mod = __import__(nome); print(nome, [n for n in dir(mod) if not n.startswith("_")])
-            except ImportError:
-                pass
-    elif a.pagina:
-        montar_pagina(a)
-    else:
-        gerar_amostras(a)
+```bash
+P=deploy/nativo/amostras_fala.py; S=<data disk>/fala-amostras   # outside the repo
+python $P frases                                    # ids + spoken text (fixed fictitious phrases only)
+python $P checar                                    # installed versions + API signatures; GPUs hidden
+# 1) synthetic reference (venv-fala-qwen-design, GPU 1): Qwen3-TTS VoiceDesign 1.7B from a text description
+CUDA_VISIBLE_DEVICES=<GPU1-UUID> python $P referencia --voz feminina  --modelo $N_MODELS/qwen3-tts-1.7b-voicedesign --saida $S/ref
+CUDA_VISIBLE_DEVICES=<GPU1-UUID> python $P referencia --voz masculina --modelo $N_MODELS/qwen3-tts-1.7b-voicedesign --saida $S/ref
+# 2) one engine per run
+CUDA_VISIBLE_DEVICES=<GPU1-UUID> taskset -c 20-23 python $P gerar --motor qwen --modelo $N_MODELS/qwen3-tts-0.6b-base \
+    --ref $S/ref/sintetica-feminina.wav --ref-texto $S/ref/sintetica-feminina.txt --rotulo qwen-0.6b-feminina --saida $S
+taskset -c 16-19 python $P gerar --motor pocket --idiomas portuguese,portuguese_24l --ref $S/ref/sintetica-feminina.wav --threads 4 --saida $S
+taskset -c 16-19 python $P gerar --motor kokoro --vozes pf_dora,pm_alex,pm_santa --threads 4 --saida $S
+taskset -c 16-17 python $P gerar --motor piper --modelo $N_MODELS/piper/pt_BR-faber-medium.onnx --modelo $N_MODELS/piper/pt_BR-cadu-medium.onnx --saida $S
+# 3) blind page
+python $P pagina --saida $S          # $S/cego/index.html + $S/cego/<LETTER>/*.wav ; answer key in $S/chave.json
 ```
 
-Run it with Qwen pinned to `taskset -c 20-23` and `CUDA_VISIBLE_DEVICES=<GPU1-UUID>`, Pocket with `taskset -c 16-19 OMP_NUM_THREADS=4`, and Piper with `taskset -c 16-17`. Round 1 has **3 voices** (Qwen 0.6B, Pocket 24l, Piper cadu). Round 2, only if neither neural voice passes: Qwen 1.7B and Chatterbox pt-br, using the same reference.
+Repeat the `qwen` run with the masculine reference (label `qwen-0.6b-masculina`). Optionally, set `FALA_LEXICO` to an engine-specific copy of `fala_lexico.json`.
 
-The samples are synthetic and contain no personal data. Deliver them as an Artifact listening page (audio files uploaded as assets) or as a zip attachment. **2–3 native pt-BR listeners** score each voice from 1 to 5 on naturalness, Brazilian accent and number/plate clarity. Phrases 11–12 also show how much `falavel` matters.
+**GPU rules** (enforced before `torch` is imported):
+
+- For a GPU engine (`qwen`, `referencia`, or `kokoro --dispositivo cuda`), `CUDA_VISIBLE_DEVICES` must be exactly one `GPU-<uuid>`. The run is **refused** if the variable is unset, empty, an index, a list, equal to `GPU_PROIBIDA_UUID`, or outside `FALA_GPUS_PERMITIDAS` when that list is set.
+- VRAM is capped per process with `--fracao-vram` (default 0.30).
+- CPU engines force `CUDA_VISIBLE_DEVICES=""`.
+- `HF_HUB_OFFLINE=1`, so weights must already be on disk.
+
+**Output:**
+
+- WAVs go to `$S/<label>/<id>.wav`.
+- `metricas.json` holds, per phrase: time to first audio, total time, audio length and real-time factor. It also holds p50/p95, the VRAM peak and the §7.3 gate.
+- Nothing prints except ids and numbers, and no answer text from users is ever used.
+
+Share only `cego/` with listeners. The person running the test keeps `chave.json`.
+
+Round 1 has Qwen 0.6B (synthetic female and male references), Pocket `portuguese` / `portuguese_24l`, Kokoro `pf_dora` / `pm_alex` / `pm_santa`, and Piper `faber` / `cadu` as the baseline. Round 2, only if neither neural voice passes: Qwen 1.7B and Chatterbox pt-br, using the same reference.
+
+The samples are synthetic and contain no personal data. Deliver them as an Artifact listening page (audio files uploaded as assets) or as a zip attachment. **2–3 native pt-BR listeners** score each voice from 1 to 5 on naturalness, Brazilian accent and number/plate clarity. The raw controls `c1` and `c2` also show how much `falavel` matters.
 
 **Pass bar:** average ≥ 3.5, no listener hears a Portugal or Spanish accent, and no audible periodic echo (open issue on the 12 Hz models).
 
