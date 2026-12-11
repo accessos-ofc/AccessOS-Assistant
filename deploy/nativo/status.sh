@@ -40,7 +40,7 @@ mostrar_processo() {
   case "$papel" in
     vllm) religar="deploy/nativo/subir_vllm.sh --so-vigia" ;;
     voz) religar="deploy/nativo/subir_voz.sh --recriar" ;;
-    fala) religar="deploy/nativo/subir_fala.sh principal --recriar" ;;
+    fala) religar="deploy/nativo/subir_fala.sh principal --recriar"; parar="deploy/nativo/parar_fala.sh principal" ;;
     fala-reserva) religar="deploy/nativo/subir_fala.sh reserva --recriar"; parar="deploy/nativo/parar_fala.sh reserva" ;;
     *) religar="deploy/nativo/treinar.sh vigia" ;;
   esac
@@ -101,7 +101,7 @@ fi
 mostrar_processo treino "${N_RUN}/treino.pid" || true
 # STT da voz (fase 1): só aparece depois da primeira subir_voz.sh.
 if [[ -f "${N_RUN}/voz.info" || -f "${N_RUN}/voz.pid" ]] && mostrar_processo voz "${N_RUN}/voz.pid"; then
-  sock="$(sed -n 's/^STT_SOCKET=//p' "${N_RUN}/voz.info" 2>/dev/null | tail -1)"
+  sock="$(sed -n 's/^STT_SOCKET=//p' "${N_RUN}/voz.info" 2>/dev/null | tail -1) || true)"
   if [[ -n "$sock" ]] && saude="$(cd "${REPO_DIR}/agent" && STT_SOCKET="$sock" "$PY_HOST" -s -B -m accessos_agente.voz.servidor saude 2>/dev/null)"; then
     echo "   health: OK ${saude}"
   else

@@ -325,7 +325,7 @@ desenho: [`docs/PLANO_VOZ_FASE3.md`](../docs/PLANO_VOZ_FASE3.md).
 deploy/nativo/instalar_fala.sh qwen pocket     # venv-fala-qwen (torch CUDA) e venv-fala-pocket (torch CPU)
 # pesos com revisão fixada (PLANO §1.4) e voz da marca 0600 fora do repo (FALA_REF_AUDIO/_TEXTO)
 nvidia-smi -L                                  # anote o UUID da GPU 1; nunca a GPU 0
-taskset -cp "$(cat "$ASSISTANT_DATA_DIR/run/voz.pid")"   # CPUs reais do STT: FALA_CPUSET_* não pode cruzar
+for p in $(pgrep -s "$(cat "$ASSISTANT_DATA_DIR/run/voz.pid")"); do taskset -cp "$p"; done   # CPUs reais do STT (vale a linha do python; o PID do arquivo é o lançador, sem afinidade): FALA_CPUSET_* não pode cruzar
 # deploy/.env: FALA_GPU_UUID=<UUID da GPU 1>, FALA_GPUS_PERMITIDAS=<o mesmo>, FALA_QWEN_MODELO=...,
 #              FALA_REF_AUDIO=..., FALA_REF_TEXTO=..., FALA_HABILITADO=1
 deploy/nativo/subir_fala.sh reserva            # Pocket, CPUs 16-19

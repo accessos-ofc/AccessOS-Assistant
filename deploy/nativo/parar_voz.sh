@@ -25,7 +25,7 @@ case "${1:-}" in
 esac
 
 ARQ_PID="${N_RUN}/voz.pid"
-SOCK="$(sed -n 's/^STT_SOCKET=//p' "${N_RUN}/voz.info" 2>/dev/null | tail -1)"
+SOCK="$(sed -n 's/^STT_SOCKET=//p' "${N_RUN}/voz.info" 2>/dev/null | tail -1) || true)"
 limpar_socket() {
   # Só um socket (nunca outro tipo de arquivo) deixado por um STT que morreu.
   if [[ -n "$SOCK" && -S "$SOCK" && ! -L "$SOCK" ]]; then
