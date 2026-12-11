@@ -142,6 +142,15 @@ $PY -m accessos_agente perguntar "Quantas vezes a placa RVK3B17 passou hoje?"
 $PY testes/avaliar_agente.py --rotulo agente-socket-v2       # 171 perguntas pelo caminho completo
 ```
 
+Fala ponta a ponta (§12), entre processos: o backend real (Socket.IO), este agente com o vLLM falso
+e os dois servidores de fala com o motor falso (`testes/e2e_fala.py`), e o código de produção do PWA
+(`scripts/qa/assistant-fala-e2e.ts`). Roda a partir do backend; sem as duas variáveis o teste é pulado:
+
+```bash
+cd <backend> && ASSISTANT_E2E_AGENTE_DIR=<este repo>/agent ASSISTANT_E2E_PWA_DIR=<pwa> \
+  npx jest src/module/assistant/assistant-fala.e2e-agente.spec.ts
+```
+
 - `testes/test_ajuda.py`: corpus (hash, allowlist, sem segredo), busca, disponibilidade pelo menu,
   `tela_atual`, links, neutralização, recall@3 de `eval/busca` e o gerador (`--verificar` contra
   `AccessOS-infra`, quando o repositório está ao lado).
