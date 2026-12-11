@@ -4,6 +4,8 @@
 #   - GPU por PID: em que GPU cada processo do assistente aparece (e a GPU 0);
 #   - treino: PID e GPU, se houver um em execução;
 #   - voz (STT): PID, GPU, vigia, health e permissão do socket, depois da 1ª subir_voz.sh;
+#   - fala (TTS, principal e reserva): PID, GPU, vigia, saude, motor e socket, depois da 1ª
+#     subir_fala.sh, e se o último hello do agente levou o recurso "fala";
 #   - disco: espaço livre em / e no disco de ASSISTANT_DATA_DIR, tamanhos de
 #     logs, venvs, modelo e caches, e caches conhecidos no disco do sistema
 #     alterados depois da instalação (deve sair vazio).
@@ -38,6 +40,8 @@ mostrar_processo() {
   case "$papel" in
     vllm) religar="deploy/nativo/subir_vllm.sh --so-vigia" ;;
     voz) religar="deploy/nativo/subir_voz.sh --recriar" ;;
+    fala) religar="deploy/nativo/subir_fala.sh principal --recriar" ;;
+    fala-reserva) religar="deploy/nativo/subir_fala.sh reserva --recriar"; parar="deploy/nativo/parar_fala.sh reserva" ;;
     *) religar="deploy/nativo/treinar.sh vigia" ;;
   esac
   echo "-- ${papel} --"
@@ -107,6 +111,34 @@ if [[ -f "${N_RUN}/voz.info" || -f "${N_RUN}/voz.pid" ]] && mostrar_processo voz
   [[ -f "${N_RUN}/voz.info" ]] && sed 's/^/   info: /' "${N_RUN}/voz.info" | grep -E 'INICIO|STT_MODELO|STT_DEVICE|STT_GPU|NUMA|MEMORIA'
 fi
 
+# Fala (fase 3): cada papel só aparece depois da primeira subir_fala.sh.
+fala_vista=0
+for papel_fala in principal reserva; do
+  arq_papel="fala"; [[ "$papel_fala" == "reserva" ]] && arq_papel="fala-reserva"
+  [[ -f "${N_RUN}/${arq_papel}.info" || -f "${N_RUN}/${arq_papel}.pid" ]] || continue
+  fala_vista=1
+  mostrar_processo "$arq_papel" "${N_RUN}/${arq_papel}.pid" || continue
+  sock="$(sed -n 's/^FALA_SOCKET=//p' "${N_RUN}/${arq_papel}.info" 2>/dev/null | tail -1 || true)"
+  if [[ -n "$sock" ]] && saude="$(cd "${REPO_DIR}/agent" && FALA_SOCKET="$sock" FALA_SOCKET_RESERVA="$sock" "$PY_HOST" -s -B -m accessos_agente.voz.servidor_fala saude --papel "$papel_fala" 2>/dev/null)"; then
+    echo "   saude: OK ${saude}"
+  else
+    echo "   saude: sem resposta em ${sock:-?} (carregando/aquecendo o modelo ou com erro; veja ${N_LOGS}/${arq_papel}.log)"
+  fi
+  [[ -n "$sock" && -S "$sock" ]] && echo "   socket: ${sock} ($(stat -c '%a %U:%G' "$sock" 2>/dev/null))"
+  [[ -f "${N_RUN}/${arq_papel}.info" ]] && sed 's/^/   info: /' "${N_RUN}/${arq_papel}.info" | grep -E 'INICIO|FALA_MOTOR|FALA_GPU|NUMA|MEMORIA'
+done
+if (( fala_vista )); then
+  # O recurso só entra no hello: TTS que subiu depois do agente fica de fora até subir_agente.sh --recriar.
+  hello="$(grep -h "hello aceito" "${N_LOGS}"/agente.log 2>/dev/null | tail -1 || true)"
+  if [[ -z "$hello" ]]; then
+    echo "   agente: nenhum \"hello aceito\" em ${N_LOGS}/agente.log"
+  elif grep -q "'fala'" <<< "$hello"; then
+    echo "   agente: o último hello aceito levou o recurso \"fala\""
+  else
+    aviso "   agente: o último hello aceito NÃO levou \"fala\" (FALA_HABILITADO=0 ou servidor de fala fora na hora): a fala entra no próximo hello (deploy/nativo/subir_agente.sh --recriar)."
+  fi
+fi
+
 echo "-- GPUs --"
 if [[ -n "$GPUS" ]]; then
   awk -F', *' '{printf "   GPU %s %s  %s/%s MiB  util %s%%\n", $1, $2, $3, $4, $5}' <<< "$GPUS"
@@ -122,7 +154,7 @@ alerta="${PREFLIGHT_ALERTA_RAIZ_GB:-15}"
 livre_raiz="$(df -P -B1G / | awk 'NR == 2 {print $4}')"
 (( livre_raiz < alerta )) && aviso "   Disco do sistema com ${livre_raiz} GB livres (< ${alerta} GB): a produção está enchendo o disco; o assistente não grava lá."
 du -sh "$N_LOGS" "$N_VENVS" "$N_MODELS" "$N_CACHE" "$N_TREINO" 2>/dev/null | awk '{printf "   %-8s %s\n", $1, $2}'
-for l in "$N_LOGS"/vllm.log* "$N_LOGS"/treino*.log* "$N_LOGS"/voz.log* "$N_LOGS"/vigia-*.log; do
+for l in "$N_LOGS"/vllm.log* "$N_LOGS"/treino*.log* "$N_LOGS"/voz.log* "$N_LOGS"/fala*.log* "$N_LOGS"/vigia-*.log; do
   [[ -e "$l" ]] && printf '   log %-8s %s\n' "$(du -shL "$l" 2>/dev/null | awk '{print $1}')" "$l"
 done
 vaz="$(verificar_vazamentos)"

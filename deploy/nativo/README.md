@@ -24,6 +24,8 @@ Passo a passo copiável: [RUNBOOK.md, seção "Modo nativo (padrão)"](../RUNBOO
 | `parar_treino.sh` | O mesmo para o treino (`run/treino.pid`, marca `ACCESSOS_ASSISTANT_PAPEL=treino`) |
 | `subir_voz.sh` | Servidor de STT da voz, fase 1 (`python -m accessos_agente.voz.servidor`, `venv-voz`): CPU por padrão (`CUDA_VISIBLE_DEVICES` vazio); com `STT_DEVICE=cuda`, só em `STT_GPU_UUID` (nunca a GPU 0; GPU do vLLM aceita só com os processos da sessão do vLLM). NUMA1, nice/ionice, limite de memória, `run/voz.pid`, vigia com o papel `voz`, espera o health no unix socket e confere permissão 0600/0660, nenhuma porta TCP e GPU por PID (RUNBOOK N12) |
 | `parar_voz.sh` | Para a vigia e a sessão do STT (marca `ACCESSOS_ASSISTANT_PAPEL=voz`) e remove socket velho |
+| `subir_fala.sh [principal\|reserva]` | Servidor de fala, fase 3 (`python -m accessos_agente.voz.servidor_fala`, `venv-fala-<motor>`). Principal: `FALA_MOTOR_PRINCIPAL=qwen` só em `FALA_GPU_UUID` (por UUID; recusa vazio, índice, a GPU de índice 0, `GPU_PROIBIDA_UUID`, fora de `FALA_GPUS_PERMITIDAS` e menos de 8 GiB livres; depois `gpu_guard_antes`), VRAM limitada por `FALA_FRACAO_VRAM`. Reserva: `FALA_MOTOR_RESERVA=pocket` no CPU. CPUs fixas no NUMA1 (`FALA_CPUSET_*`, recusa sobreposição com o STT e com o outro servidor), limite de memória, `run/fala[-reserva].pid`, vigia com o papel `fala`/`fala-reserva`, espera o `saude` aquecido no unix socket, confere 0600/0660, nenhuma porta e GPU por PID (RUNBOOK N13) |
+| `parar_fala.sh [principal\|reserva\|tudo]` | Para a vigia e a sessão de cada servidor de fala (marcas `fala`, `fala-reserva`) e remove socket velho |
 | `status.sh` | PID, `/health`, `/v1/models`, GPU por PID, GPU 0, vigia (e como religá-la), violações, disco de `/` e de dados, logs, caches vazados no disco do sistema. Funciona com qualquer `MODO_EXECUCAO` |
 | `treinar.sh` | Mesmos comandos de `training/run_train.sh` (gerar, destilar, ambiente, tokens, carga, smoke, completo) no `venv-treino`; `vigia` religa a vigia de um treino em execução |
 | `avaliar.sh` | `eval/run_eval.py`, `compare.py` e `testes.py` com o Python do `venv-eval` (ou o `python3` do host) |
@@ -44,12 +46,14 @@ venvs/venv-treino           Unsloth 2026.11.8, transformers 5.17.0, TRL 1.15.0, 
 venvs/venv-eval             Python 3.12 puro (eval/ só usa a biblioteca padrão)
 venvs/venv-ferramentas      só se o host não tiver compilador C: ziglang (zig cc) -> ferramentas/bin/zig-cc, zig-c++
 venvs/venv-voz              só com "instalar.sh voz": faster-whisper, PyAV, numpy (requisitos/voz.lock.txt)
+venvs/venv-fala-{qwen,pocket,piper}  só com instalar_fala.sh: um venv por motor de TTS
 models/Qwen3.5-9B           snapshot BF16 + SHA256SUMS + .accessos-revision
 cache/{uv,pip,huggingface,vllm,torch,torchinductor,triton,cuda-compute,flashinfer-base,unsloth_compiled_cache,...}
 home/ config/ share/ state/ HOME e XDG_* isolados    tmp/  TMPDIR
 logs/vllm.log*  logs/vigia-*.log  logs/freeze-*.txt  logs/treino-atual.log  logs/violacoes/
 run/vllm.pid  run/vllm.info  run/treino.pid  run/treino.info  run/*.violacao
 run/voz.pid  run/voz.info  run/voz/stt.sock (0600, diretório 0700)   logs/voz.log*
+run/fala.pid  run/fala-reserva.pid  run/voz/fala.sock  run/voz/fala-reserva.sock (0600)   logs/fala*.log*
 treino/data  treino/output/<experimento>/{adapter,checkpoints,logs,...}
 ```
 

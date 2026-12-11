@@ -239,6 +239,7 @@ deploy/scripts/teste_carga_lora.sh accessos-lora-carga
 | Parar o vLLM | `deploy/nativo/parar_vllm.sh` |
 | Parar o treino | `deploy/nativo/parar_treino.sh` (checkpoints ficam; retome com `treinar.sh completo <nome> --retomar`) |
 | Subir / parar o STT da voz (N12) | `deploy/nativo/subir_voz.sh [--recriar]` / `deploy/nativo/parar_voz.sh` |
+| Subir / parar a fala (N13) | `deploy/nativo/subir_fala.sh reserva` e `principal` `[--recriar]` / `deploy/nativo/parar_fala.sh [principal\|reserva]` |
 | Religar a vigia (status.sh avisou que não está rodando) | `deploy/nativo/subir_vllm.sh --so-vigia` / `deploy/nativo/treinar.sh vigia` |
 | Remover tudo (mantém `treino/`) | `deploy/nativo/parar_treino.sh && deploy/nativo/parar_vllm.sh && deploy/scripts/remover_dados.sh` |
 
@@ -309,6 +310,55 @@ deploy/nativo/parar_voz.sh               # o agente segue no ar e responde STT_I
 | `STT_SOCKET longo demais` | caminho > 100 bytes | encurte `ASSISTANT_DATA_DIR` ou defina `STT_SOCKET` |
 | Muitos `STT_INDISPONIVEL (fila cheia)` no `agente.log` | mais gravações simultâneas que `STT_MAX_SIMULTANEAS` + `STT_FILA` | aumente com cuidado (CPU) ou use GPU |
 | `STT_TIMEOUT` frequente | CPU lento para o áudio (p95 alvo ≤ 5 s para 15 s de áudio) | `STT_THREADS`, modelo menor (`STT_MODELO`) ou GPU |
+
+### N13. Voz, fase 3: servidores de fala (TTS neural pt-BR)
+
+O agente sintetiza a resposta falada em **dois processos separados** de fala
+(`python -m accessos_agente.voz.servidor_fala`), cada um **só** num unix socket 0600 e **sem
+porta**: o **principal** (Qwen3-TTS 0.6B via faster-qwen3-tts, GPU 1, VRAM limitada a 30%) e o
+**reserva** (Pocket TTS, só CPU). O agente espera a vaga do principal por `FALA_ESPERA_S` (1,5 s)
+e vai ao reserva quando o principal está ocupado, fora do ar ou falha antes do primeiro áudio.
+Protocolo e privacidade: [`docs/PROTOCOLO_AGENTE.md` §12](../docs/PROTOCOLO_AGENTE.md);
+desenho: [`docs/PLANO_VOZ_FASE3.md`](../docs/PLANO_VOZ_FASE3.md).
+
+```bash
+deploy/nativo/instalar_fala.sh qwen pocket     # venv-fala-qwen (torch CUDA) e venv-fala-pocket (torch CPU)
+# pesos com revisão fixada (PLANO §1.4) e voz da marca 0600 fora do repo (FALA_REF_AUDIO/_TEXTO)
+nvidia-smi -L                                  # anote o UUID da GPU 1; nunca a GPU 0
+taskset -cp "$(cat "$ASSISTANT_DATA_DIR/run/voz.pid")"   # CPUs reais do STT: FALA_CPUSET_* não pode cruzar
+# deploy/.env: FALA_GPU_UUID=<UUID da GPU 1>, FALA_GPUS_PERMITIDAS=<o mesmo>, FALA_QWEN_MODELO=...,
+#              FALA_REF_AUDIO=..., FALA_REF_TEXTO=..., FALA_HABILITADO=1
+deploy/nativo/subir_fala.sh reserva            # Pocket, CPUs 16-19
+deploy/nativo/subir_fala.sh principal          # Qwen, GPU 1, CPUs 20-23 (aquece e captura os grafos CUDA)
+deploy/nativo/subir_agente.sh --recriar        # o hello passa a levar "fala"
+deploy/nativo/status.sh                        # seções fala e fala-reserva + "o último hello levou fala"
+deploy/nativo/parar_fala.sh                    # os dois; o PWA volta para a voz do aparelho
+```
+
+- **Ordem fixa:** servidores de fala → agente. Fala que sobe depois do agente só entra no
+  próximo `hello` (`subir_agente.sh --recriar`; `status.sh` avisa). Com um servidor fora, o
+  agente usa o outro; com os dois fora, responde `TTS_INDISPONIVEL` e o PWA usa a voz do aparelho.
+- **GPU (principal):** só `FALA_GPU_UUID`, por UUID. A subida recusa vazio, índice, a GPU de
+  índice 0 (pelo `nvidia-smi`), `GPU_PROIBIDA_UUID`, UUID fora de `FALA_GPUS_PERMITIDAS` (obrigatória),
+  menos de `FALA_MIN_LIVRE_MIB` (8192) livres e GPU com qualquer processo (`gpu_guard_antes`). A vigia
+  do papel `fala` mata a sessão se ela aparecer em outra GPU. O reserva roda com
+  `CUDA_VISIBLE_DEVICES` vazio e a vigia de `fala-reserva` mata se ele aparecer em qualquer GPU.
+- **CPUs:** principal `20-23`, reserva `16-19`, memória estrita no nó 1. A subida **recusa**
+  CPUs em comum com o STT (pela afinidade real do processo de STT, ou pelo `VOZ_CPUSET`, cujo padrão
+  `16-31,48-63` cruza os dois) e com o outro servidor de fala. Ajuste `FALA_CPUSET_*` ou
+  `VOZ_CPUSET` a partir de `numactl -H`; `--cpus-compartilhadas` aceita a sobreposição de propósito.
+- **Voz de referência:** arquivos 0600 do próprio usuário, fora do repositório (a subida recusa
+  outro modo). Voz é dado pessoal: contrato de consentimento antes de produção (PLANO §5).
+- **Logs** (`logs/fala.log`, `logs/fala-reserva.log`): só contagens (segmentos, caracteres, bytes),
+  taxa, tempos, motor e códigos; exceções de biblioteca só com o tipo. Nunca texto nem áudio.
+
+| Sintoma | Causa provável | Ação |
+| --- | --- | --- |
+| `hello aceito: ... recursos=[...]` sem `fala` | `FALA_HABILITADO` ≠ 1 ou os dois servidores fora na hora do `hello` | `status.sh`; suba a fala e `subir_agente.sh --recriar` |
+| `CPUs ... em comum` | `FALA_CPUSET_*` cruza o STT ou o outro servidor | ajuste os conjuntos (`numactl -H`) ou `--cpus-compartilhadas` |
+| `... MiB livres (< 8192)` | GPU 1 ocupada por outra coisa | libere a GPU 1 ou suba só o reserva |
+| `Fala principal sem saude em 600s` | pesos ausentes (offline), API da biblioteca diferente | `logs/fala.log` (só o tipo da exceção); `amostras_fala.py checar` no venv |
+| Muitos `TTS_OCUPADO` no `agente.log` | mais falas simultâneas que principal + reserva | normal em pico (o PWA usa a voz do aparelho); medir antes de subir `FALA_SIMULTANEAS` |
 
 Checklist "apto para validação" (nativo): preflight `tudo` aprovado; foto da
 GPU 0; `status.sh` mostra o vLLM só na GPU 2 e a vigia ativa; prova N8 vazia;

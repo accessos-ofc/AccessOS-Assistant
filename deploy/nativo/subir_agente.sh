@@ -10,7 +10,8 @@
 #   1. recusa se já houver um agente rodando (--recriar para antes o atual);
 #   2. confere venv-agente, ASSISTANT_BACKEND_URL e ASSISTANT_AGENT_TOKEN (sem imprimir o token);
 #   3. confere o vLLM e o modelo (python -m accessos_agente saude) e, com
-#      STT_HABILITADO=1, o STT da voz (só avisa: sem STT o agente sobe sem "voz");
+#      STT_HABILITADO=1, o STT da voz (só avisa: sem STT o agente sobe sem "voz") e, com
+#      FALA_HABILITADO=1, os servidores de fala (só avisa: sem eles o agente sobe sem "fala");
 #   4. lança em segundo plano com CUDA_VISIBLE_DEVICES vazio, CPUs no NUMA1,
 #      nice/ionice leves e limite de memória; PID em run/agente.pid, log em
 #      logs/agente.log (rotacionado);
@@ -85,6 +86,24 @@ if [[ "${STT_HABILITADO:-0}" == "1" ]]; then
     ok "STT da voz respondendo em ${STT_SOCKET}: o agente vai declarar \"voz\" no hello."
   else
     aviso "STT_HABILITADO=1, mas o STT não respondeu em ${STT_SOCKET} (deploy/nativo/subir_voz.sh): o agente sobe SEM voz; depois de subir o STT, rode subir_agente.sh --recriar."
+  fi
+fi
+
+# Fala (fase 3): o agente só declara "fala" no hello com FALA_HABILITADO=1 e o principal ou o
+# reserva respondendo ao saude (ordem de subida: servidores de fala, depois o agente).
+export FALA_SOCKET="${FALA_SOCKET:-${DADOS}/run/voz/fala.sock}"
+export FALA_SOCKET_RESERVA="${FALA_SOCKET_RESERVA:-${DADOS}/run/voz/fala-reserva.sock}"
+if [[ "${FALA_HABILITADO:-0}" == "1" ]]; then
+  fala_no_ar=""
+  for papel_fala in principal reserva; do
+    if (cd "$AGENT_DIR" && "$PY_AGENTE" -s -B -m accessos_agente.voz.servidor_fala saude --papel "$papel_fala" > /dev/null 2>&1); then
+      fala_no_ar+="${papel_fala} "
+    fi
+  done
+  if [[ -n "$fala_no_ar" ]]; then
+    ok "Servidor de fala respondendo (${fala_no_ar% }): o agente vai declarar \"fala\" no hello."
+  else
+    aviso "FALA_HABILITADO=1, mas nenhum servidor de fala respondeu (deploy/nativo/subir_fala.sh reserva e principal): o agente sobe SEM fala; depois de subir a fala, rode subir_agente.sh --recriar."
   fi
 fi
 
