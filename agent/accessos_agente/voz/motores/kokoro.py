@@ -22,7 +22,7 @@ import threading
 from pathlib import Path
 from typing import Any, Iterator, Sequence
 
-from . import ErroMotor, Motor, kwargs_aceitos, para_pcm16
+from . import ErroMotor, Motor, kwargs_aceitos, para_pcm16, silenciar_bibliotecas
 
 _FORMATO_UUID = re.compile(r"GPU-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 _VOZ_PTBR = re.compile(r"p[fm]_[a-z]{1,24}")
@@ -74,10 +74,16 @@ class MotorKokoro(Motor):
         modelo = modelo.to(self.device).eval()
         self.pipeline = KPipeline(**kwargs_aceitos(KPipeline.__init__, lang_code="p", repo_id="hexgrad/Kokoro-82M",
                                                    model=modelo, device=self.device))
+        # O EspeakBackend do phonemizer (criado pelo KPipeline 'p') volta o logger 'phonemizer' para
+        # WARNING; silencia de novo para os avisos de troca de idioma não chegarem ao log da fala.
+        silenciar_bibliotecas()
         # Caminho local do .pt: com o nome solto, a biblioteca baixaria a voz do Hub.
         self.voz = str(voz)
 
     def gerar(self, segmentos: Sequence[str], parar: threading.Event) -> Iterator[bytes]:
+        # Parada: o Kokoro sintetiza cada segmento numa chamada só (até 220 caracteres pelo falavel),
+        # então `parar` vale entre segmentos e entre resultados, não no meio de uma frase. No CPU
+        # isso segura a vaga do servidor por até ~1 s depois de um cancelamento.
         import torch
 
         with torch.inference_mode():

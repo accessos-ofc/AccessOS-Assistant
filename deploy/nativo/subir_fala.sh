@@ -17,7 +17,7 @@
 # Ordem (falha fechada):
 #   1. recusa se o papel já estiver rodando (--recriar para antes o atual) ou houver uma violação
 #      registrada em run/<papel>.violacao (--violacao-conferida);
-#   2. confere o venv do motor (venv-fala-<motor>), os pesos e a voz de referência (0600, fora do repo);
+#   2. confere o venv do motor (venv-fala-<motor> com _ trocado por -, ex.: kokoro_gpu -> venv-fala-kokoro-gpu), os pesos e a voz de referência (0600, fora do repo);
 #   3. CPUs: recusa CPUs em comum com o STT (pela afinidade REAL do processo de STT, se estiver no ar,
 #      senão pelo VOZ_CPUSET do .env) ou com o outro servidor de fala, salvo --cpus-compartilhadas;
 #      só então, com --recriar, para o servidor atual do papel;
@@ -105,7 +105,8 @@ conferir_violacao_anterior "$PAPEL" "$VIOLACAO_CONFERIDA"
 
 # 2. venv, pesos e voz de referência.
 [[ -x "$PY_FALA" ]] || abortar "venv-fala-${ALVO_FALA} não instalado. Rode: deploy/nativo/instalar_fala.sh ${ALVO_FALA}"
-"$PY_FALA" -I -c "import ${PACOTE}, numpy" 2>/dev/null \
+# Sem GPU visível: o import ainda não passou pela guarda de GPU (passo 4).
+CUDA_VISIBLE_DEVICES="" "$PY_FALA" -I -c "import ${PACOTE}, numpy" 2>/dev/null \
   || abortar "venv-fala-${ALVO_FALA} sem ${PACOTE}/numpy. Rode: deploy/nativo/instalar_fala.sh ${ALVO_FALA}"
 
 dentro_do_repo() { [[ "$(realpath -m -- "$1")/" == "$(realpath -m -- "$REPO_DIR")/"* ]]; }

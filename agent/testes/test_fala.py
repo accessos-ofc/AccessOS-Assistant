@@ -449,6 +449,8 @@ class TestAdaptadoresComBibliotecaFalsa(unittest.TestCase):
         class KPipeline:
             def __init__(self, lang_code, repo_id=None, model=True, trf=False, en_callable=None, device=None):
                 chamadas.append(("kokoro_pipe", lang_code, device))
+                # Como o EspeakBackend real do phonemizer: volta o logger para WARNING.
+                logging.getLogger("phonemizer").setLevel(logging.WARNING)
 
             def __call__(self, text, voice=None, speed=1, split_pattern=r"\n+", model=None):
                 # Nome solto baixaria a voz do Hub: o adaptador manda o caminho local do .pt.
@@ -545,6 +547,30 @@ class TestAdaptadoresComBibliotecaFalsa(unittest.TestCase):
         os.environ["CUDA_VISIBLE_DEVICES"] = "1"
         with self.assertRaises(ErroMotor):
             criar_motor(self.cfg("kokoro_gpu")).carregar()
+
+    def test_kokoro_recusas_e_logger(self):
+        from accessos_agente.voz.motores import ErroMotor, criar_motor
+        os.environ["CUDA_VISIBLE_DEVICES"] = ""
+        m = criar_motor(self.cfg("kokoro"))
+        m.carregar()
+        self.assertEqual(logging.getLogger("phonemizer").level, logging.ERROR)
+        for voz in ("../x", "af_heart", "pf_inexistente"):
+            self.chamadas.clear()
+            c = dataclasses.replace(self.cfg("kokoro"), kokoro_voz=voz)
+            with self.assertRaises(ErroMotor) as e:
+                criar_motor(c).carregar()
+            self.assertNotIn(voz, str(e.exception))
+            self.assertFalse([x for x in self.chamadas if x[0] in ("kokoro_modelo", "kokoro_pipe")])
+        os.remove(os.path.join(self.modelo, "config.json"))
+        with self.assertRaises(ErroMotor):
+            criar_motor(self.cfg("kokoro")).carregar()
+        Path(self.modelo, "config.json").write_text("{}", encoding="utf-8")
+        with self.assertRaises(ErroMotor):
+            criar_motor(self.cfg("kokoro_gpu")).carregar()  # CUDA_VISIBLE_DEVICES vazio
+        env = {"FALA_SOCKET": os.path.join(self.dir, "f.sock"), "FALA_KOKORO_MODELO": self.modelo}
+        for v in ("0.1", "3", "abc"):
+            with self.assertRaises(ValueError):
+                ConfigFala.do_ambiente(dict(env, FALA_KOKORO_VELOCIDADE=v), "principal", motor="kokoro")
 
     def test_kokoro_config(self):
         env = {"FALA_SOCKET": os.path.join(self.dir, "f.sock"), "FALA_KOKORO_MODELO": self.modelo,

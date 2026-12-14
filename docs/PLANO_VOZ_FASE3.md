@@ -476,10 +476,10 @@ The script is in the repo (`deploy/nativo/amostras_fala.py`, stdlib plus the eng
 
 Every phrase goes through `falavel` first. There are 12 fictitious answers (`01`–`12`) and two raw controls, `c1` and `c2`, which skip `falavel` and show what it changes.
 
-**Install (no sudo, one uv venv per engine).** Run `deploy/nativo/instalar_fala.sh [qwen|qwen-design|kokoro|pocket|piper|tudo|--verificar]`. It sources `ambiente.sh` and creates `$N_VENVS/venv-fala-<engine>`:
+**Install (no sudo, one uv venv per engine).** Run `deploy/nativo/instalar_fala.sh [qwen|qwen-design|kokoro|kokoro-gpu|pocket|piper|tudo|--verificar]`. It sources `ambiente.sh` and creates `$N_VENVS/venv-fala-<engine>`:
 
 - GPU engines get CUDA torch, from the same CUDA index as `venv-vllm`.
-- Kokoro and Pocket get **CPU** torch, from `download.pytorch.org/whl/cpu`.
+- Kokoro (`venv-fala-kokoro`, the CPU reserve) and Pocket get **CPU** torch, from `download.pytorch.org/whl/cpu`. `venv-fala-kokoro-gpu` (engine `kokoro_gpu`, the principal) gets **CUDA** torch from the same index as the qwen venv and runs under the same UUID guard as qwen. The Kokoro G2P chain is pinned (misaki 0.9.4, phonemizer-fork 3.3.2, espeakng-loader 0.2.4), because any change there changes the pt-BR pronunciation.
 - Piper has no torch.
 
 Each venv is checked: the wrong torch wheel aborts, a `pip freeze` is saved to `$N_LOGS`, and `checar` runs. Package pins follow §1.4 and can be overridden with `FALA_PIN_*`. **They have not been verified against the indexes yet.** Weights are not downloaded by this script (see §1.4).
@@ -686,3 +686,12 @@ O modelo da IA e o contrato com o backend **não mudam**, então não é preciso
   - the license of the `qwen-tts-hf` dependency;
   - the production STT CPU set.
 - **Possible new memory item:** the voice phase-3 decisions on PCM streaming, PWA-initiated `speak`, reuse of `ASSISTANT_VOICE` plus a kill switch, and the pending user decisions (GPU 1 use, brand voice, HF account). This is new from this design, not from the user.
+## Decision after the blind test (2026-12-14)
+
+The user rated the blind samples (1 to 5 for naturalness, accent and clarity). Voice D, Kokoro-82M `pf_dora`, got 5 in everything, as did F (`pm_santa`). Piper `faber` got 4. Both Qwen 0.6B voices got 1 and were marked as sounding European Portuguese. The user chose **D**.
+
+- Principal: engine `kokoro_gpu` on GPU 1 (by UUID, same guards as qwen, VRAM capped). Measured end to end through the socket: time to first audio p50 0.04 s, max 0.10 s, about 1 GB of VRAM.
+- Reserve: engine `kokoro` on CPU (NUMA1), same voice, so a fallback does not change the voice. Measured p50 0.81 s, max 0.93 s with the training on the same node.
+- Env: `FALA_MOTOR_PRINCIPAL=kokoro_gpu`, `FALA_MOTOR_RESERVA=kokoro`, `FALA_KOKORO_MODELO` (local folder with `config.json`, the `.pth` and `voices/pf_dora.pt`), `FALA_KOKORO_VOZ=pf_dora`, `FALA_KOKORO_VELOCIDADE=1.0`. The code defaults stay qwen/pocket; production sets these in `deploy/.env`.
+- Stopping: Kokoro synthesizes a whole segment (up to 220 characters) per call, so a cancel takes effect between segments, not mid-sentence.
+- Licenses: Kokoro code and weights are Apache-2.0 and misaki is MIT. espeak-ng (bundled by espeakng-loader) is GPL-3.0. Running it on our own server is not distribution, so this is fine for the hosted service. Shipping it to customers on-prem needs a license review first, the same as Piper.

@@ -28,7 +28,7 @@
 #   FALA_TORCH_INDEX_GPU  índice das wheels CUDA do torch (padrão: o CUDA do torch do venv-vllm; senão cu124)
 #   FALA_TORCH_GPU        especificador do torch CUDA (padrão: "torch")
 #   FALA_TORCH_CPU        especificador do torch CPU (padrão: "torch")
-#   FALA_PIN_FASTER_QWEN, FALA_PIN_TRANSFORMERS_QWEN, FALA_PIN_QWEN_TTS, FALA_PIN_KOKORO, FALA_PIN_POCKET, FALA_PIN_PIPER
+#   FALA_PIN_FASTER_QWEN, FALA_PIN_TRANSFORMERS_QWEN, FALA_PIN_QWEN_TTS, FALA_PIN_KOKORO, FALA_PIN_MISAKI, FALA_PIN_PHONEMIZER, FALA_PIN_ESPEAKNG_LOADER, FALA_PIN_POCKET, FALA_PIN_PIPER
 #                         versões dos pacotes (padrões do §1.4; vazio = sem pino). Depois do teste de
 #                         escuta, o motor escolhido ganha requisitos/fala-<motor>.in + lock por hash.
 set -euo pipefail
@@ -65,6 +65,10 @@ PY_VERSAO="${FALA_PYTHON:-$PY_PADRAO}"
 PIN_FASTER_QWEN="${FALA_PIN_FASTER_QWEN-0.5.4}"
 PIN_QWEN_TTS="${FALA_PIN_QWEN_TTS-}"
 PIN_KOKORO="${FALA_PIN_KOKORO-0.9.4}"
+# Cadeia de fonemas pt-BR da voz em produção (pf_dora): mudar qualquer um muda a pronúncia.
+PIN_MISAKI="${FALA_PIN_MISAKI-0.9.4}"
+PIN_PHONEMIZER="${FALA_PIN_PHONEMIZER-3.3.2}"
+PIN_ESPEAKNG_LOADER="${FALA_PIN_ESPEAKNG_LOADER-0.2.4}"
 PIN_POCKET="${FALA_PIN_POCKET-4.0.1}"
 PIN_PIPER="${FALA_PIN_PIPER-1.9.0}"
 # transformers 5.24.1 (testado) transformou MimiModel.upsample em property: o tokenizer 12 Hz do qwen-tts-hf 0.1.1
@@ -83,7 +87,7 @@ for arg in "$@"; do
     qwen|qwen-design|kokoro|kokoro-gpu|pocket|piper) ALVOS+=("$arg") ;;
     tudo) ALVOS=(qwen qwen-design kokoro kokoro-gpu pocket piper) ;;
     --verificar) VERIFICAR=1 ;;
-    -h|--help) sed -n '2,32p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '2,33p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) abortar "Alvo desconhecido '${arg}'. Use: qwen, qwen-design, kokoro, kokoro-gpu, pocket, piper, tudo ou --verificar." ;;
   esac
 done
@@ -186,11 +190,11 @@ instalar_motor() {
         ;;
       kokoro)
         pip_instalar "$venv" --index-url "$INDICE_CPU" "$TORCH_CPU"
-        pip_instalar "$venv" "$(com_pino kokoro "$PIN_KOKORO")" "misaki[en]" espeakng-loader numpy soundfile "huggingface_hub"
+        pip_instalar "$venv" "$(com_pino kokoro "$PIN_KOKORO")" "$(com_pino "misaki[en]" "$PIN_MISAKI")" "$(com_pino phonemizer-fork "$PIN_PHONEMIZER")" "$(com_pino espeakng-loader "$PIN_ESPEAKNG_LOADER")" numpy soundfile "huggingface_hub"
         ;;
       kokoro-gpu)
         pip_instalar "$venv" --index-url "$(indice_gpu)" "$TORCH_GPU"
-        pip_instalar "$venv" "$(com_pino kokoro "$PIN_KOKORO")" "misaki[en]" espeakng-loader numpy soundfile "huggingface_hub"
+        pip_instalar "$venv" "$(com_pino kokoro "$PIN_KOKORO")" "$(com_pino "misaki[en]" "$PIN_MISAKI")" "$(com_pino phonemizer-fork "$PIN_PHONEMIZER")" "$(com_pino espeakng-loader "$PIN_ESPEAKNG_LOADER")" numpy soundfile "huggingface_hub"
         ;;
       pocket)
         pip_instalar "$venv" --index-url "$INDICE_CPU" "$TORCH_CPU"
