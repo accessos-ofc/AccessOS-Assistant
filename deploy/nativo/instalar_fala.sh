@@ -27,7 +27,7 @@
 #   FALA_TORCH_INDEX_GPU  índice das wheels CUDA do torch (padrão: o CUDA do torch do venv-vllm; senão cu124)
 #   FALA_TORCH_GPU        especificador do torch CUDA (padrão: "torch")
 #   FALA_TORCH_CPU        especificador do torch CPU (padrão: "torch")
-#   FALA_PIN_FASTER_QWEN, FALA_PIN_QWEN_TTS, FALA_PIN_KOKORO, FALA_PIN_POCKET, FALA_PIN_PIPER
+#   FALA_PIN_FASTER_QWEN, FALA_PIN_TRANSFORMERS_QWEN, FALA_PIN_QWEN_TTS, FALA_PIN_KOKORO, FALA_PIN_POCKET, FALA_PIN_PIPER
 #                         versões dos pacotes (padrões do §1.4; vazio = sem pino). Depois do teste de
 #                         escuta, o motor escolhido ganha requisitos/fala-<motor>.in + lock por hash.
 set -euo pipefail
@@ -66,6 +66,9 @@ PIN_QWEN_TTS="${FALA_PIN_QWEN_TTS-}"
 PIN_KOKORO="${FALA_PIN_KOKORO-0.9.4}"
 PIN_POCKET="${FALA_PIN_POCKET-4.0.1}"
 PIN_PIPER="${FALA_PIN_PIPER-1.9.0}"
+# transformers 5.24.1 (testado) transformou MimiModel.upsample em property: o tokenizer 12 Hz do qwen-tts-hf 0.1.1
+# falha com AttributeError ao carregar. 5.15.1 é o mínimo aceito pelo faster-qwen3-tts 0.5.4 e funciona.
+PIN_TRANSFORMERS_QWEN="${FALA_PIN_TRANSFORMERS_QWEN-5.15.1}"
 TORCH_GPU="${FALA_TORCH_GPU:-torch}"
 TORCH_CPU="${FALA_TORCH_CPU:-torch}"
 INDICE_CPU="https://download.pytorch.org/whl/cpu"
@@ -172,7 +175,8 @@ instalar_motor() {
       qwen)
         pip_instalar "$venv" --index-url "$(indice_gpu)" "$TORCH_GPU"
         # Não instalar qwen-tts aqui: faster-qwen3-tts traz qwen-tts-hf e transformers 5 (§1.4).
-        pip_instalar "$venv" "$(com_pino faster-qwen3-tts "$PIN_FASTER_QWEN")" numpy soundfile "huggingface_hub"
+        pip_instalar "$venv" "$(com_pino faster-qwen3-tts "$PIN_FASTER_QWEN")" "$(com_pino transformers "$PIN_TRANSFORMERS_QWEN")" \
+          numpy soundfile "huggingface_hub"
         ;;
       qwen-design)
         pip_instalar "$venv" --index-url "$(indice_gpu)" "$TORCH_GPU"
