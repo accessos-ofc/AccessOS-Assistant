@@ -5,6 +5,7 @@
 #   venv-fala-qwen         Qwen3-TTS 0.6B Base via faster-qwen3-tts (torch CUDA)
 #   venv-fala-qwen-design  Qwen3-TTS 1.7B VoiceDesign via qwen-tts (torch CUDA): só para criar a
 #                          voz de referência sintética (amostras_fala.py referencia)
+#   venv-fala-kokoro-gpu   Kokoro-82M na GPU (torch CUDA): motor kokoro_gpu, principal da voz D (pf_dora)
 #   venv-fala-kokoro       Kokoro-82M, vozes pt-BR pf_dora, pm_alex, pm_santa (torch CPU; espeak-ng
 #                          vem do espeakng-loader, sem apt)
 #   venv-fala-pocket       Kyutai Pocket TTS portuguese / portuguese_24l (torch CPU)
@@ -79,14 +80,14 @@ VERIFICAR=0
 ALVOS=()
 for arg in "$@"; do
   case "$arg" in
-    qwen|qwen-design|kokoro|pocket|piper) ALVOS+=("$arg") ;;
-    tudo) ALVOS=(qwen qwen-design kokoro pocket piper) ;;
+    qwen|qwen-design|kokoro|kokoro-gpu|pocket|piper) ALVOS+=("$arg") ;;
+    tudo) ALVOS=(qwen qwen-design kokoro kokoro-gpu pocket piper) ;;
     --verificar) VERIFICAR=1 ;;
     -h|--help) sed -n '2,32p' "${BASH_SOURCE[0]}"; exit 0 ;;
-    *) abortar "Alvo desconhecido '${arg}'. Use: qwen, qwen-design, kokoro, pocket, piper, tudo ou --verificar." ;;
+    *) abortar "Alvo desconhecido '${arg}'. Use: qwen, qwen-design, kokoro, kokoro-gpu, pocket, piper, tudo ou --verificar." ;;
   esac
 done
-(( ${#ALVOS[@]} )) || ALVOS=(qwen qwen-design kokoro pocket piper)
+(( ${#ALVOS[@]} )) || ALVOS=(qwen qwen-design kokoro kokoro-gpu pocket piper)
 
 # Nenhuma GPU durante a instalação (os imports de conferência não criam contexto CUDA).
 export CUDA_VISIBLE_DEVICES=""
@@ -163,7 +164,7 @@ registrar() {
 
 instalar_motor() {
   local alvo="$1" venv="${FALA_VENVS}/venv-fala-$1" previsto=3 livre
-  case "$alvo" in qwen|qwen-design) previsto=8 ;; esac
+  case "$alvo" in qwen|qwen-design|kokoro-gpu) previsto=8 ;; esac
   echo; echo "-- venv-fala-${alvo} --"
   if (( ! VERIFICAR )) && [[ ! -x "${venv}/bin/python" ]]; then
     livre="$(livre_gb "$FALA_VENVS")"
@@ -187,6 +188,10 @@ instalar_motor() {
         pip_instalar "$venv" --index-url "$INDICE_CPU" "$TORCH_CPU"
         pip_instalar "$venv" "$(com_pino kokoro "$PIN_KOKORO")" "misaki[en]" espeakng-loader numpy soundfile "huggingface_hub"
         ;;
+      kokoro-gpu)
+        pip_instalar "$venv" --index-url "$(indice_gpu)" "$TORCH_GPU"
+        pip_instalar "$venv" "$(com_pino kokoro "$PIN_KOKORO")" "misaki[en]" espeakng-loader numpy soundfile "huggingface_hub"
+        ;;
       pocket)
         pip_instalar "$venv" --index-url "$INDICE_CPU" "$TORCH_CPU"
         pip_instalar "$venv" "$(com_pino pocket-tts "$PIN_POCKET")" numpy "huggingface_hub"
@@ -197,7 +202,7 @@ instalar_motor() {
     esac
   fi
   case "$alvo" in
-    qwen|qwen-design) conferir_torch "$venv" gpu ;;
+    qwen|qwen-design|kokoro-gpu) conferir_torch "$venv" gpu ;;
     kokoro|pocket) conferir_torch "$venv" cpu ;;
   esac
   registrar "$venv"

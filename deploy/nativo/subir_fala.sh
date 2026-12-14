@@ -21,15 +21,15 @@
 #   3. CPUs: recusa CPUs em comum com o STT (pela afinidade REAL do processo de STT, se estiver no ar,
 #      senão pelo VOZ_CPUSET do .env) ou com o outro servidor de fala, salvo --cpus-compartilhadas;
 #      só então, com --recriar, para o servidor atual do papel;
-#   4. GPU (motor qwen): só FALA_GPU_UUID, por UUID. Recusa vazio, índice, a GPU de índice 0 (pelo
+#   4. GPU (motores qwen e kokoro_gpu): só FALA_GPU_UUID, por UUID. Recusa vazio, índice, a GPU de índice 0 (pelo
 #      nvidia-smi, mesmo sem GPU_PROIBIDA_UUID), GPU_PROIBIDA_UUID, UUID fora de FALA_GPUS_PERMITIDAS
 #      (obrigatória) e menos de FALA_MIN_LIVRE_MIB (8192) livres; depois a guarda comum
 #      (gpu_guard_antes: nenhum processo na GPU). CUDA_DEVICE_ORDER=PCI_BUS_ID,
 #      CUDA_VISIBLE_DEVICES=<UUID>, VRAM limitada a FALA_FRACAO_VRAM (0,30) no processo.
-#      Motor de CPU (pocket, piper): CUDA_VISIBLE_DEVICES vazio, GPU nenhuma;
+#      Motor de CPU (kokoro, pocket, piper): CUDA_VISIBLE_DEVICES vazio, GPU nenhuma;
 #   5. lança em segundo plano com numactl/taskset (memória estrita no FALA_CPUSET_MEMS, padrão 1),
 #      nice/ionice leves, threads fixas e limite de memória; PID em run/<papel>.pid, log em logs/;
-#   6. vigia de GPU do papel (qwen: só FALA_GPU_UUID; CPU: qualquer GPU é violação);
+#   6. vigia de GPU do papel (qwen/kokoro_gpu: só FALA_GPU_UUID; CPU: qualquer GPU é violação);
 #   7. espera o `saude` aquecido no socket (carga + aquecimento, que captura os grafos CUDA);
 #   8. confere a permissão do socket, que a sessão não escuta porta nenhuma e a GPU por PID.
 #
@@ -80,9 +80,10 @@ else
 fi
 case "$MOTOR" in
   qwen) PACOTE="faster_qwen3_tts" ;;
+  kokoro_gpu|kokoro) PACOTE="kokoro" ;;
   pocket) PACOTE="pocket_tts" ;;
   piper) PACOTE="piper"; aviso "Motor piper: só linha de base (GPL-3, processo separado); nunca em pacote entregue a cliente." ;;
-  *) abortar "Motor '${MOTOR}' inválido para ${PAPEL_FALA} (qwen, pocket ou piper)." ;;
+  *) abortar "Motor '${MOTOR}' inválido para ${PAPEL_FALA} (qwen, kokoro_gpu, kokoro, pocket ou piper)." ;;
 esac
 [[ "$THREADS" =~ ^[0-9]+$ ]] && (( THREADS >= 1 && THREADS <= 64 )) || abortar "Threads inválidas: ${THREADS}."
 
@@ -90,7 +91,8 @@ ARQ_PID="${N_RUN}/${PAPEL}.pid"
 ARQ_STATUS="${N_RUN}/${PAPEL}.status"
 ARQ_INFO="${N_RUN}/${PAPEL}.info"
 LOG="${N_LOGS}/${PAPEL}.log"
-VENV_FALA="${N_VENVS}/venv-fala-${MOTOR}"
+ALVO_FALA="${MOTOR//_/-}"   # kokoro_gpu -> venv-fala-kokoro-gpu (alvo do instalar_fala.sh)
+VENV_FALA="${N_VENVS}/venv-fala-${ALVO_FALA}"
 PY_FALA="${VENV_FALA}/bin/python"
 AGENT_DIR="${REPO_DIR}/agent"
 
@@ -102,9 +104,9 @@ fi
 conferir_violacao_anterior "$PAPEL" "$VIOLACAO_CONFERIDA"
 
 # 2. venv, pesos e voz de referência.
-[[ -x "$PY_FALA" ]] || abortar "venv-fala-${MOTOR} não instalado. Rode: deploy/nativo/instalar_fala.sh ${MOTOR}"
+[[ -x "$PY_FALA" ]] || abortar "venv-fala-${ALVO_FALA} não instalado. Rode: deploy/nativo/instalar_fala.sh ${ALVO_FALA}"
 "$PY_FALA" -I -c "import ${PACOTE}, numpy" 2>/dev/null \
-  || abortar "venv-fala-${MOTOR} sem ${PACOTE}/numpy. Rode: deploy/nativo/instalar_fala.sh ${MOTOR}"
+  || abortar "venv-fala-${ALVO_FALA} sem ${PACOTE}/numpy. Rode: deploy/nativo/instalar_fala.sh ${ALVO_FALA}"
 
 dentro_do_repo() { [[ "$(realpath -m -- "$1")/" == "$(realpath -m -- "$REPO_DIR")/"* ]]; }
 conferir_arquivo_privado() {
@@ -126,6 +128,12 @@ case "$MOTOR" in
     ;;
   pocket)
     conferir_arquivo_privado FALA_REF_AUDIO "${FALA_REF_AUDIO:-}"
+    ;;
+  kokoro_gpu|kokoro)
+    [[ -n "${FALA_KOKORO_MODELO:-}" && -d "${FALA_KOKORO_MODELO}" ]] || abortar "FALA_KOKORO_MODELO precisa apontar para a pasta local do Kokoro-82M (config.json, .pth e voices/)."
+    voz_k="${FALA_KOKORO_VOZ:-pf_dora}"
+    [[ "$voz_k" =~ ^p[fm]_[a-z]{1,24}$ ]] || abortar "FALA_KOKORO_VOZ inválida: ${voz_k} (só vozes pt-BR: pf_* ou pm_*)."
+    [[ -f "${FALA_KOKORO_MODELO}/voices/${voz_k}.pt" ]] || abortar "Voz ${voz_k} não está em FALA_KOKORO_MODELO/voices/."
     ;;
   piper)
     [[ -n "${FALA_PIPER_MODELO:-}" && -f "${FALA_PIPER_MODELO}" ]] || abortar "FALA_PIPER_MODELO precisa apontar para o .onnx da voz."
@@ -218,8 +226,8 @@ fi
 
 # 4. GPU.
 GPU_PERMITIDAS=""
-if [[ "$MOTOR" == "qwen" ]]; then
-  e_placeholder "${FALA_GPU_UUID:-}" && abortar "O motor qwen exige FALA_GPU_UUID no .env (UUID de nvidia-smi -L; nunca vazio, nunca índice, nunca a GPU 0)."
+if [[ "$MOTOR" == "qwen" || "$MOTOR" == "kokoro_gpu" ]]; then
+  e_placeholder "${FALA_GPU_UUID:-}" && abortar "O motor ${MOTOR} exige FALA_GPU_UUID no .env (UUID de nvidia-smi -L; nunca vazio, nunca índice, nunca a GPU 0)."
   [[ "$FALA_GPU_UUID" =~ $FORMATO_UUID_GPU ]] || abortar "FALA_GPU_UUID não tem formato de UUID de GPU (índice não é aceito)."
   e_placeholder "${FALA_GPUS_PERMITIDAS:-}" && abortar "FALA_GPUS_PERMITIDAS não está preenchido no .env (lista de UUIDs que a fala pode usar)."
   [[ ",${FALA_GPUS_PERMITIDAS,,}," == *",${FALA_GPU_UUID,,},"* ]] || abortar "FALA_GPU_UUID (${FALA_GPU_UUID}) fora de FALA_GPUS_PERMITIDAS. Abortado."
@@ -270,8 +278,8 @@ abortar_matando() {
 if command -v nvidia-smi >/dev/null 2>&1; then
   iniciar_vigia "$PAPEL" "$PID" "$GPU_PERMITIDAS" \
     || abortar_matando "A vigia de GPU não pôde ser iniciada: fala ${PAPEL_FALA} parada (falha fechada)."
-elif [[ "$MOTOR" == "qwen" ]]; then
-  abortar_matando "Motor qwen sem nvidia-smi: não dá para vigiar a GPU."
+elif [[ "$MOTOR" == "qwen" || "$MOTOR" == "kokoro_gpu" ]]; then
+  abortar_matando "Motor ${MOTOR} sem nvidia-smi: não dá para vigiar a GPU."
 else
   aviso "Sem nvidia-smi: fala ${PAPEL_FALA} no CPU sem vigia de GPU (limite de memória: ${MEM_MODO})."
 fi

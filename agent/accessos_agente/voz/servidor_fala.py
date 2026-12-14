@@ -103,6 +103,9 @@ class ConfigFala:
     qwen_chunk: int = 8
     pocket_idioma: str = "portuguese"
     piper_modelo: str = ""
+    kokoro_modelo: str = ""
+    kokoro_voz: str = "pf_dora"
+    kokoro_velocidade: float = 1.0
     aquecer: bool = True
     max_audio_s: float = MAX_AUDIO_S
 
@@ -123,7 +126,7 @@ class ConfigFala:
         if not os.path.isabs(caminho) or len(caminho.encode()) > MAX_CAMINHO_SOCKET:
             raise ValueError(f"o socket da fala precisa ser absoluto e ter até {MAX_CAMINHO_SOCKET} bytes")
         simultaneas = _int(env, "FALA_SERVIDOR_SIMULTANEAS", cls.simultaneas, 1, 2)
-        if motor in ("qwen", "pocket") and simultaneas != 1:
+        if motor in ("qwen", "pocket", "kokoro", "kokoro_gpu") and simultaneas != 1:
             # Uma instância do modelo não aceita duas gerações ao mesmo tempo: no qwen, os grafos
             # CUDA capturados no aquecimento usam buffers estáticos; na pocket-tts, o streaming
             # não é thread-safe (documentado). Mais vazão = outro processo, não outra thread.
@@ -146,6 +149,9 @@ class ConfigFala:
             qwen_chunk=_int(env, "FALA_QWEN_CHUNK", cls.qwen_chunk, 1, 64),
             pocket_idioma=idioma,
             piper_modelo=(env.get("FALA_PIPER_MODELO") or "").strip(),
+            kokoro_modelo=(env.get("FALA_KOKORO_MODELO") or "").strip(),
+            kokoro_voz=(env.get("FALA_KOKORO_VOZ") or cls.kokoro_voz).strip(),
+            kokoro_velocidade=_float(env, "FALA_KOKORO_VELOCIDADE", cls.kokoro_velocidade, 0.5, 2.0),
             aquecer=(env.get("FALA_AQUECER") or "1").strip() != "0",
         )
 

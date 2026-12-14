@@ -2,7 +2,7 @@
 
 Interface comum, síncrona (roda numa thread do servidor):
 
-    motor.nome       "qwen", "pocket", "piper" ou "falso" (^[a-z0-9_]{1,32}$, só para log e status)
+    motor.nome       "qwen", "kokoro_gpu", "kokoro", "pocket", "piper" ou "falso" (^[a-z0-9_]{1,32}$, só para log e status)
     motor.taxa_hz    taxa do PCM gerado (uma de TAXAS_FALA)
     motor.device     "cuda" ou "cpu"
     motor.gerar(segmentos, parar) -> iterador de bytes PCM s16le mono, pedaço a pedaço do motor
@@ -23,7 +23,7 @@ from typing import Any, Callable, Iterator, Sequence
 from .. import TAXAS_FALA
 
 FRASE_AQUECIMENTO = "Olá! O assistente do AccessOS está pronto para falar."
-MOTORES = ("qwen", "pocket", "piper", "falso")
+MOTORES = ("qwen", "kokoro_gpu", "kokoro", "pocket", "piper", "falso")
 
 
 class ErroMotor(Exception):
@@ -121,7 +121,7 @@ def silenciar_bibliotecas() -> None:
     for chave, valor in (("TQDM_DISABLE", "1"), ("HF_HUB_DISABLE_PROGRESS_BARS", "1"),
                          ("HF_HUB_DISABLE_TELEMETRY", "1"), ("TOKENIZERS_PARALLELISM", "false")):
         os.environ.setdefault(chave, valor)
-    for nome in ("transformers", "huggingface_hub", "faster_qwen3_tts", "qwen_tts", "pocket_tts", "piper",
+    for nome in ("transformers", "huggingface_hub", "faster_qwen3_tts", "qwen_tts", "pocket_tts", "piper", "kokoro", "misaki",
                  "phonemizer", "torch", "urllib3", "httpx", "numba"):
         logging.getLogger(nome).setLevel(logging.ERROR)
 
@@ -131,6 +131,12 @@ def criar_motor(cfg: Any) -> Motor:
     if cfg.motor == "qwen":
         from .qwen import MotorQwen
         return MotorQwen(cfg)
+    if cfg.motor == "kokoro_gpu":
+        from .kokoro import MotorKokoroGPU
+        return MotorKokoroGPU(cfg)
+    if cfg.motor == "kokoro":
+        from .kokoro import MotorKokoro
+        return MotorKokoro(cfg)
     if cfg.motor == "pocket":
         from .pocket import MotorPocket
         return MotorPocket(cfg)

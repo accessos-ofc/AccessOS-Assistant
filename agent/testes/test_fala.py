@@ -434,12 +434,42 @@ class TestAdaptadoresComBibliotecaFalsa(unittest.TestCase):
 
         pocket = types.ModuleType("pocket_tts")
         pocket.TTSModel = TTSModel
+
+        class KModel:
+            def __init__(self, repo_id=None, config=None, model=None, disable_complex=False):
+                chamadas.append(("kokoro_modelo", Path(config).name, Path(model).name))
+
+            def to(self, dev):
+                chamadas.append(("kokoro_dev", dev))
+                return self
+
+            def eval(self):
+                return self
+
+        class KPipeline:
+            def __init__(self, lang_code, repo_id=None, model=True, trf=False, en_callable=None, device=None):
+                chamadas.append(("kokoro_pipe", lang_code, device))
+
+            def __call__(self, text, voice=None, speed=1, split_pattern=r"\n+", model=None):
+                # Nome solto baixaria a voz do Hub: o adaptador manda o caminho local do .pt.
+                if not Path(voice).is_file():
+                    raise RuntimeError("voz baixada do Hub")
+                chamadas.append(("kokoro_gerar", Path(voice).name, speed))
+                for _ in range(2):
+                    yield types.SimpleNamespace(audio=Tensor(120))
+
+        kokoro = types.ModuleType("kokoro")
+        kokoro.KModel, kokoro.KPipeline = KModel, KPipeline
+        Path(self.modelo, "config.json").write_text("{}", encoding="utf-8")
+        Path(self.modelo, "kokoro-v1_0.pth").write_bytes(b"x")
+        os.mkdir(os.path.join(self.modelo, "voices"))
+        Path(self.modelo, "voices", "pf_dora.pt").write_bytes(b"x")
         # soundfile vem junto com a faster-qwen3-tts no venv real: o adaptador não pode ler o WAV
         # e passar o array (a biblioteca só aceita o caminho).
         soundfile = types.ModuleType("soundfile")
         soundfile.read = lambda *a, **k: (__import__("numpy").zeros(10, dtype="float32"), 24000)
-        self._antes = {k: sys.modules.get(k) for k in ("torch", "faster_qwen3_tts", "pocket_tts", "soundfile")}
-        sys.modules.update(torch=torch, faster_qwen3_tts=qwen, pocket_tts=pocket, soundfile=soundfile)
+        self._antes = {k: sys.modules.get(k) for k in ("torch", "faster_qwen3_tts", "pocket_tts", "soundfile", "kokoro")}
+        sys.modules.update(torch=torch, faster_qwen3_tts=qwen, pocket_tts=pocket, soundfile=soundfile, kokoro=kokoro)
         self._cuda = os.environ.get("CUDA_VISIBLE_DEVICES")
 
     def tearDown(self):
@@ -456,7 +486,8 @@ class TestAdaptadoresComBibliotecaFalsa(unittest.TestCase):
 
     def cfg(self, motor):
         env = {"FALA_SOCKET": os.path.join(self.dir, "f.sock"), "FALA_SOCKET_RESERVA": os.path.join(self.dir, "r.sock"),
-               "FALA_REF_AUDIO": self.ref, "FALA_REF_TEXTO": self.ref_txt, "FALA_QWEN_MODELO": self.modelo}
+               "FALA_REF_AUDIO": self.ref, "FALA_REF_TEXTO": self.ref_txt, "FALA_QWEN_MODELO": self.modelo,
+               "FALA_KOKORO_MODELO": self.modelo}
         return ConfigFala.do_ambiente(env, "principal", motor=motor)
 
     def test_qwen(self):
@@ -487,6 +518,41 @@ class TestAdaptadoresComBibliotecaFalsa(unittest.TestCase):
         self.assertEqual(list(g), [])
         self.assertIn(("pocket_carga", "portuguese"), self.chamadas)
         self.assertIn(("pocket_gerar", True), self.chamadas)
+
+    def test_kokoro_cpu_e_gpu(self):
+        from accessos_agente.voz.motores import ErroMotor, criar_motor
+        os.environ["CUDA_VISIBLE_DEVICES"] = ""
+        m = criar_motor(self.cfg("kokoro"))
+        m.carregar()
+        parar = threading.Event()
+        g = m.gerar(["Bom dia.", "Tudo certo."], parar)
+        self.assertEqual(len(next(g)), 240)
+        parar.set()
+        self.assertEqual(list(g), [])
+        self.assertIn(("kokoro_modelo", "config.json", "kokoro-v1_0.pth"), self.chamadas)
+        self.assertIn(("kokoro_pipe", "p", "cpu"), self.chamadas)
+        self.assertIn(("kokoro_gerar", "pf_dora.pt", 1.0), self.chamadas)
+        self.assertNotIn("vram", [c[0] for c in self.chamadas])
+        # kokoro (CPU) com GPU visível e kokoro_gpu sem UUID: recusa antes de importar a biblioteca.
+        os.environ["CUDA_VISIBLE_DEVICES"] = "GPU-12345678-1234-1234-1234-123456789abc"
+        with self.assertRaises(ErroMotor):
+            criar_motor(self.cfg("kokoro")).carregar()
+        mg = criar_motor(self.cfg("kokoro_gpu"))
+        mg.carregar()
+        self.assertEqual(len(b"".join(mg.gerar(["Bom dia."], threading.Event()))), 2 * 240)
+        self.assertIn(("kokoro_dev", "cuda"), self.chamadas)
+        self.assertIn(("vram", 0.30, 0), self.chamadas)
+        os.environ["CUDA_VISIBLE_DEVICES"] = "1"
+        with self.assertRaises(ErroMotor):
+            criar_motor(self.cfg("kokoro_gpu")).carregar()
+
+    def test_kokoro_config(self):
+        env = {"FALA_SOCKET": os.path.join(self.dir, "f.sock"), "FALA_KOKORO_MODELO": self.modelo,
+               "FALA_KOKORO_VOZ": "pm_alex", "FALA_KOKORO_VELOCIDADE": "1.1"}
+        c = ConfigFala.do_ambiente(env, "principal", motor="kokoro_gpu")
+        self.assertEqual((c.motor, c.kokoro_voz, c.kokoro_velocidade), ("kokoro_gpu", "pm_alex", 1.1))
+        with self.assertRaises(ValueError):
+            ConfigFala.do_ambiente(dict(env, FALA_SERVIDOR_SIMULTANEAS="2"), "principal", motor="kokoro")
 
 
 class TestClienteFala(unittest.IsolatedAsyncioTestCase):
